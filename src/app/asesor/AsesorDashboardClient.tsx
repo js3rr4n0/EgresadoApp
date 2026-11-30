@@ -4,12 +4,23 @@ import { useState, useEffect } from "react";
 import { responderSolicitudAsesor, getDetallePropuestaAsesor } from "@/app/actions/asesor";
 import Link from "next/link";
 import type { EntradaBandejaAsesor } from "@/app/actions/registrosActividad";
-import BandejaRevisionGlobal from "./BandejaRevisionGlobal";
-import BandejaFichasAsesor from "./BandejaFichasAsesor";
 import type { EntradaBandejaFicha } from "@/app/actions/bandejaFichas";
 import type { ProcesoAsesor } from "@/lib/procesosAsesorServidor";
 import EncabezadoCoordinacion from "@/components/coordinador/EncabezadoCoordinacion";
-import { BloquesModalidad, DetalleAntesEjecucion, DetalleEjecucion, PestanasAsesor, TarjetaProceso, type AvancePasantia, type PestanaAsesor, type PorRevisarProceso } from "./ProcesosAsesor";
+import {
+  AvanceCronograma,
+  BloquesModalidad,
+  DetalleAntesEjecucion,
+  PendientesProceso,
+  PestanasAsesor,
+  ResumenRevision,
+  TarjetaProceso,
+  TarjetaRevisionEgresado,
+  type AvancePasantia,
+  type GrupoRevision,
+  type PendienteRevision,
+  type PestanaAsesor,
+} from "./ProcesosAsesor";
 
 interface AsesorDashboardClientProps {
   /** S1/S2 (specs/DASHBOARD_ASESOR.md): procesos con su etapa y pendientes. */
@@ -157,13 +168,29 @@ export default function AsesorDashboardClient({
   // S2: procesos por pestaña y números de cada una (pendientes del asesor en rojo)
   const antes = procesos.filter((p) => p.pestana === "propuesta");
   const enEjecucion = procesos.filter((p) => p.pestana === "ejecucion");
-  // S4: lo que espera revisión por proceso (de las dos bandejas) y el avance de cada pasantía
-  const porRevisar = new Map<number, PorRevisarProceso>();
-  for (const e of [...(bandejaFichas ?? []), ...bandeja]) {
-    const prev = porRevisar.get(e.propuestaId);
-    if (!prev) porRevisar.set(e.propuestaId, { cantidad: 1, diasMax: e.diasEsperando, href: e.href });
-    else porRevisar.set(e.propuestaId, { cantidad: prev.cantidad + 1, diasMax: Math.max(prev.diasMax, e.diasEsperando), href: e.diasEsperando > prev.diasMax ? e.href : prev.href });
-  }
+  // Ajuste del 30-nov-2026: las entregas por revisar de las dos bandejas (proyecto e investigación; pasantía) se reparten
+  // por egresado (proceso) y por tipo, en lugar de mostrarse en dos listas globales.
+  const pendientes: PendienteRevision[] = [
+    ...(bandejaFichas ?? []).map((e) => ({ clave: e.clave, propuestaId: e.propuestaId, grupo: e.tipo as GrupoRevision, titulo: e.titulo, detalle: e.detalle, diasEsperando: e.diasEsperando, href: e.href })),
+    ...bandeja.map((e) => ({ clave: e.clave, propuestaId: e.propuestaId, grupo: (e.tipo === "semana" ? "semana" : "informe") as GrupoRevision, titulo: e.titulo, detalle: e.detalle, diasEsperando: e.diasEsperando, href: e.href })),
+  ];
+  const porRevisar = new Map<number, PendienteRevision[]>();
+  for (const e of pendientes) porRevisar.set(e.propuestaId, [...(porRevisar.get(e.propuestaId) ?? []), e]);
+  const masAntigua = (id: number) => Math.max(...(porRevisar.get(id) ?? []).map((x) => x.diasEsperando));
+  // En ejecución: primero los que tienen entregas por revisar (el que más espera, arriba); luego los que están al día
+  const ejConPendientes = procesos.filter((p) => p.pestana === "ejecucion" && porRevisar.has(p.id)).sort((a, b) => masAntigua(b.id) - masAntigua(a.id));
+  const ejAlDia = procesos.filter((p) => p.pestana === "ejecucion" && !porRevisar.has(p.id));
+  const pendientesEjecucion = pendientes.filter((e) => ejConPendientes.some((p) => p.id === e.propuestaId));
+  const accionesEjecucion = (p: ProcesoAsesor) =>
+    p.tipo === "pasantia" ? (
+      <Link href={`/asesor/seguimiento/${p.id}`} className="rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-gray-800 hover:bg-gray-50">
+        Seguimiento de actividades
+      </Link>
+    ) : (
+      <Link href={`/asesor/ejecucion/${p.id}`} className="rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-gray-800 hover:bg-gray-50">
+        Ejecución del equipo
+      </Link>
+    );
   const avance = new Map<number, AvancePasantia>(
     seguimiento.map((x: { propuestaId: number; estatus?: { id: string; label: string }[]; mesActual: number | null; semanaActual: number | null; porcentajeAvance: number }) => [
       x.propuestaId,
@@ -172,7 +199,7 @@ export default function AsesorDashboardClient({
   );
   const conteo = {
     propuesta: { total: antes.length, pendientes: antes.filter((p) => p.pendientesAsesor > 0).length },
-    ejecucion: { total: enEjecucion.length, pendientes: enEjecucion.filter((p) => porRevisar.has(p.id)).length },
+    ejecucion: { total: enEjecucion.length, pendientes: ejConPendientes.length },
   };
 
   return (
@@ -239,44 +266,63 @@ export default function AsesorDashboardClient({
           procesos={antes}
           vacio="No tienes procesos antes de la ejecución. Cuando aceptes una solicitud de propuesta, aparecerá aquí."
           tarjeta={(p) => (
-            <TarjetaProceso p={p}>
+            <TarjetaProceso p={p} resaltar={p.pendientesAsesor > 0 || porRevisar.has(p.id)}>
               <DetalleAntesEjecucion p={p} />
+              {/* Si el equipo envió el plan, aquí mismo se revisa */}
+              {porRevisar.has(p.id) && <PendientesProceso pendientes={porRevisar.get(p.id)!} diasPlazo={diasPlazoRevision} />}
             </TarjetaProceso>
           )}
         />
       )}
 
-      {/* Bandeja global de revisión: semanas e informes por revisar de todos los estudiantes */}
-      {etapa === "ejecucion" && bandejaFichas && <BandejaFichasAsesor entradas={bandejaFichas} diasPlazo={diasPlazoRevision} />}
-      {etapa === "ejecucion" && seguimiento.length > 0 && <BandejaRevisionGlobal entradas={bandeja} diasPlazo={diasPlazoRevision} />}
-
-      {/* S2: procesos en ejecución por modalidad (reemplaza la tabla «Mis propuestas») */}
+      {/* En ejecución (ajuste del 30-nov-2026): un egresado por tarjeta con lo suyo por revisar, agrupado por tipo */}
       {etapa === "ejecucion" && (
-        <BloquesModalidad
-          procesos={enEjecucion}
-          vacio="No tienes procesos en ejecución."
-          conPendiente={(p) => porRevisar.has(p.id)}
-          tarjeta={(p) => (
-            <TarjetaProceso
-              p={p}
-              resaltar={porRevisar.has(p.id)}
-              acciones={
-                p.tipo === "pasantia" ? (
-                  <Link href={`/asesor/seguimiento/${p.id}`} className="rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-gray-800 hover:bg-gray-50">
-                    Seguimiento de actividades
-                  </Link>
-                ) : (
-                  <Link href={`/asesor/ejecucion/${p.id}`} className="rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-gray-800 hover:bg-gray-50">
-                    Ejecución del equipo
-                  </Link>
-                )
-              }
-            >
-              {/* S4: lo que espera revisión y, en pasantía, el avance del cronograma */}
-              <DetalleEjecucion porRevisar={porRevisar.get(p.id) ?? null} avance={avance.get(p.id) ?? null} />
-            </TarjetaProceso>
+        <>
+          {enEjecucion.length > 0 && <ResumenRevision pendientes={pendientesEjecucion} egresados={ejConPendientes.length} diasPlazo={diasPlazoRevision} />}
+
+          {ejConPendientes.length > 0 && (
+            <section className="space-y-3">
+              <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-2">
+                <h2 className="text-lg font-bold text-card-dark">
+                  Por revisar <span className="text-sm font-semibold text-muted">· {ejConPendientes.length} {ejConPendientes.length === 1 ? "egresado o equipo" : "egresados o equipos"}</span>
+                </h2>
+                <span className="text-xs text-muted">Primero el que más espera</span>
+              </header>
+              {ejConPendientes.map((p) => (
+                <TarjetaRevisionEgresado
+                  key={p.id}
+                  p={p}
+                  pendientes={porRevisar.get(p.id)!}
+                  diasPlazo={diasPlazoRevision}
+                  avance={avance.get(p.id) ?? null}
+                  acciones={accionesEjecucion(p)}
+                />
+              ))}
+            </section>
           )}
-        />
+
+          {(ejAlDia.length > 0 || enEjecucion.length === 0) && (
+            <section className="space-y-3">
+              {ejConPendientes.length > 0 && (
+                <header className="border-b border-border pb-2">
+                  <h2 className="text-lg font-bold text-card-dark">
+                    Al día <span className="text-sm font-semibold text-muted">· nada por revisar</span>
+                  </h2>
+                </header>
+              )}
+              <BloquesModalidad
+                procesos={ejAlDia}
+                vacio="No tienes procesos en ejecución."
+                conPendiente={() => false}
+                tarjeta={(p) => (
+                  <TarjetaProceso p={p} resaltar={false} acciones={accionesEjecucion(p)}>
+                    {avance.get(p.id) && <AvanceCronograma avance={avance.get(p.id)!} />}
+                  </TarjetaProceso>
+                )}
+              />
+            </section>
+          )}
+        </>
       )}
 
       {/* ------------------------------------------------------------- */}

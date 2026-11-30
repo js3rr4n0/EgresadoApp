@@ -17,17 +17,19 @@ export interface AlcanceCoordinacion {
   sinConfiguracion: boolean;
 }
 
-export async function alcanceCoordinacion(usuario: { id: number; rol: string }, periodoPedido?: number): Promise<AlcanceCoordinacion> {
+async function cohortesConfiguradas() {
   const lista = await db
     .selectDistinct({ id: periodos.id, nombre: periodos.nombre, inicio: periodos.inicioRecepcion })
     .from(periodos)
     .innerJoin(cohorteFacultades, eq(cohorteFacultades.periodoId, periodos.id))
     .orderBy(desc(periodos.inicioRecepcion));
-  const cohortes = lista.map((c) => ({ id: c.id, nombre: c.nombre }));
-  if (!cohortes.length) return { cohortes, cohorte: null, datos: null, carreras: new Set(), sinConfiguracion: false };
+  return lista.map((c) => ({ id: c.id, nombre: c.nombre }));
+}
 
+/** Carreras que la persona ve en la configuración de una cohorte. */
+async function lectorCarreras(usuario: { id: number; rol: string }) {
   const [yo] = await db.select({ facultadId: usuarios.facultadId }).from(usuarios).where(eq(usuarios.id, usuario.id));
-  const carrerasDe = (datos: DatosConfiguracion) => {
+  return (datos: DatosConfiguracion) => {
     const carreras = new Set<number>();
     for (const f of datos.facultades) {
       if (!f.config) continue;
@@ -42,6 +44,28 @@ export async function alcanceCoordinacion(usuario: { id: number; rol: string }, 
     }
     return carreras;
   };
+}
+
+/**
+ * Seguimiento del coordinador (specs/SEGUIMIENTO_COORDINADOR.md, respuesta 2): sus carreras en cada cohorte, porque los
+ * procesos en ejecución son de cohortes anteriores a la que está recibiendo propuestas. Solo las cohortes con carreras.
+ */
+export async function alcancePorCohorte(usuario: { id: number; rol: string }): Promise<{ id: number; nombre: string; carreras: Set<number> }[]> {
+  const cohortes = await cohortesConfiguradas();
+  const carrerasDe = await lectorCarreras(usuario);
+  const lista = [];
+  for (const c of cohortes) {
+    const datos = await leerConfiguracionCohorte(c.id);
+    const carreras = datos ? carrerasDe(datos) : new Set<number>();
+    if (carreras.size) lista.push({ ...c, carreras });
+  }
+  return lista;
+}
+
+export async function alcanceCoordinacion(usuario: { id: number; rol: string }, periodoPedido?: number): Promise<AlcanceCoordinacion> {
+  const cohortes = await cohortesConfiguradas();
+  if (!cohortes.length) return { cohortes, cohorte: null, datos: null, carreras: new Set(), sinConfiguracion: false };
+  const carrerasDe = await lectorCarreras(usuario);
 
   const pedida = cohortes.find((c) => c.id === periodoPedido);
   if (pedida) {

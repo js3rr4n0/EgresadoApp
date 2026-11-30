@@ -133,6 +133,29 @@ Tarjeta de cada proceso:
   asignadas por un momento. Restaurado (asesor 39). Se cambió «Al día: nada por revisar» por «Nada por revisar» para que
   no choque con el estatus «Atrasado» de la pasantía.
 
+### S5. «En ejecución» por egresado (ajuste del 30-nov-2026)
+Comentario de la reunión: las dos bandejas («Por revisar» de proyecto e investigación y «Bandeja de revisión» de pasantía)
+mezclaban egresados y tipos (registros, objetivos, informes, informe final…) y eran casi lo mismo. El asesor revisa
+egresado por egresado.
+
+**Hecha (30-nov-2026).**
+- Se quitaron las dos bandejas (`BandejaFichasAsesor.tsx` y `BandejaRevisionGlobal.tsx` borrados). Sus entregas se
+  reparten por proceso.
+- Arriba, una línea de resumen (`ResumenRevision`): «9 entregas por revisar de 5 egresados o equipos. Revisa uno por uno,
+  empezando por el que más espera», con la más antigua y cuántas pasan del plazo recomendado; o «Estás al día».
+- **Por revisar**: una tarjeta por egresado o equipo (`TarjetaRevisionEgresado`), de cualquier modalidad, el que más
+  espera primero. A la izquierda: modalidad, número, cohorte, nombres, título, carrera y empresa, «N por revisar · la más
+  antigua, hace X días», en pasantía el avance del cronograma, «Ver progreso» y «Seguimiento de actividades» o
+  «Ejecución del equipo». A la derecha (`PendientesProceso`): las entregas **agrupadas por tipo en el orden del trabajo**
+  (plan, subperíodos, registros de actividades, productos por objetivo, informes de período, informe final), cada una
+  con los días de espera (en rojo si pasan del plazo) y «Revisar».
+- **Al día**: los demás procesos en ejecución, por modalidad, con su avance (pasantía) y sus accesos.
+- El número rojo de la pestaña cuenta egresados o equipos con algo por revisar.
+- Antes de la ejecución: si el equipo envió el plan, la tarjeta lo muestra con «Revisar» (antes solo salía en la bandeja).
+- Probado con `ases.salud.conf@uni.test` y los nueve procesos en ejecución del asesor 39 asignados por un momento: cinco
+  egresados con pendientes (subperíodo e informe de período en pasantía, registros en proyecto e investigación) y cuatro
+  al día. Restaurado (asesor 39).
+
 ## 4. Preguntas
 
 1. **¿Desde cuándo cuentan los 21 días?** Las notas dicen «después de aceptar la propuesta». El informe del administrador

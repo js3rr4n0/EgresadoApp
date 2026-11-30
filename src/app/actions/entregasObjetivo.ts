@@ -6,6 +6,7 @@
 import { db } from "@/lib/db";
 import { entregasObjetivo, notificaciones, productosObjetivo, propuestas } from "@/lib/schema";
 import { getSession } from "@/lib/session";
+import { registrarEvento } from "@/lib/bitacora";
 import { and, asc, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { aplanar, productosDe } from "@/lib/fichas/planTrabajo";
@@ -87,6 +88,14 @@ export async function guardarEntregaObjetivo(
       .onConflictDoUpdate({ target: [entregasObjetivo.propuestaId, entregasObjetivo.nodoId], set: valores });
 
     if (enviar) {
+      await registrarEvento({
+        propuestaId,
+        actorId: plan.miId,
+        actorRol: "egresado",
+        tipo: "objetivo_enviado",
+        descripcion: `Entregó los productos y la conclusión del objetivo ${ctx.objetivo.codigo} "${ctx.objetivo.titulo}".`,
+        referencia: `objetivo:${objetivoId}`,
+      });
       const [p] = await db.select({ asesorId: propuestas.asesorId, numero: propuestas.numero }).from(propuestas).where(eq(propuestas.id, propuestaId));
       if (p?.asesorId) {
         await db.insert(notificaciones).values({
@@ -166,6 +175,15 @@ export async function revisarEntregaObjetivo(propuestaId: number, objetivoId: st
     .update(entregasObjetivo)
     .set({ estado: decision === "aprobar" ? "aprobado" : "observado", comentarioAsesor: texto || null, revisadoPor: session.userId, revisadoEn: new Date() })
     .where(eq(entregasObjetivo.id, ctx.entrega.id));
+  await registrarEvento({
+    propuestaId,
+    actorId: session.userId,
+    actorRol: "asesor",
+    tipo: decision === "aprobar" ? "objetivo_aprobado" : "objetivo_observado",
+    descripcion: `${decision === "aprobar" ? "Aprobó los productos" : "Hizo observaciones a los productos"} del objetivo ${ctx.objetivo.codigo} "${ctx.objetivo.titulo}".`,
+    detalle: texto || null,
+    referencia: `objetivo:${objetivoId}`,
+  });
   await db.insert(notificaciones).values({
     usuarioId: ctx.entrega.egresadoId,
     tipo: decision === "aprobar" ? "entrega_objetivo_aprobada" : "entrega_objetivo_observada",

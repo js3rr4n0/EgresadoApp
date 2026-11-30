@@ -6,6 +6,7 @@
 import { db } from "@/lib/db";
 import { detallesProyecto, integrantesProyecto, notificaciones, planesTrabajo, propuestas, usuarios } from "@/lib/schema";
 import { getSession } from "@/lib/session";
+import { registrarEvento } from "@/lib/bitacora";
 import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { fichaDePropuesta } from "@/lib/fichas/fichaDePropuesta";
@@ -14,7 +15,7 @@ import { fechaLimiteDictamen } from "@/lib/fichas/protocolo";
 import { reglaObjetivosDe, reglaUniforme, rangoObjetivos, rangoPorPersona, type RangoObjetivos } from "@/lib/fichas/objetivos";
 
 const fechaCorta = (d: Date) => d.toLocaleDateString("es-SV", { day: "numeric", month: "long", year: "numeric" });
-import { cambioNoPermitido, normalizarArbol, numerar, validarPlanEquipo, type NodoPlan, type ProblemaPlan, objetivosCoinciden, sincronizarObjetivos, problemasPeriodos, type ObjetivoPropuesta } from "@/lib/fichas/planTrabajo";
+import { cambioNoPermitido, columnasPlan, normalizarArbol, numerar, validarPlanEquipo, type NodoPlan, type ProblemaPlan, objetivosCoinciden, sincronizarObjetivos, problemasPeriodos, type ObjetivoPropuesta } from "@/lib/fichas/planTrabajo";
 import { COMPONENTES_CIERRE, COMPONENTES_INVESTIGACION, type Espacio } from "@/lib/fichas/tipos";
 import { arbolConCitas, metodologiaValida, pideMetodologia } from "@/lib/fichas/metodologiaPlan";
 import { leerApartado, parteVacia, textoParte, tipoApartado } from "@/lib/fichas/apartadosAcademicos";
@@ -72,15 +73,6 @@ async function objetivosDePropuesta(propuestaId: number): Promise<{ general: str
 
 type Resultado<T = object> = ({ success: true } & T) | { success: false; error: string; problemas?: ProblemaPlan[] };
 
-function columnasDe(etapa: EtapaPlan, ejec: EtapaEjecucion) {
-  const periodos = Math.min(ejec.periodos, 36);
-  if (etapa.granularidad === "periodo") return Array.from({ length: periodos }, (_, p) => ({ periodo: p + 1, sub: null, texto: `P${p + 1}` }));
-  return Array.from({ length: periodos * ejec.subperiodos }, (_, i) => {
-    const periodo = Math.floor(i / ejec.subperiodos) + 1;
-    const sub = (i % ejec.subperiodos) + 1;
-    return { periodo, sub, texto: `P${periodo}·S${sub}` };
-  });
-}
 
 async function equipoDe(propuestaId: number, liderId: number): Promise<IntegrantePlan[]> {
   const [lider] = await db.select({ id: usuarios.id, nombre: usuarios.nombreCompleto, carnet: usuarios.carnet }).from(usuarios).where(eq(usuarios.id, liderId));
@@ -156,7 +148,7 @@ export async function getPlanTrabajo(propuestaId: number): Promise<Resultado<{ d
   if (!ficha?.version || !etapa || !ejec) return { success: false, error: "La ficha de esta propuesta no tiene plan de trabajo." };
   if (!ESTADOS_CON_PLAN.includes(prop.estado)) return { success: false, error: "El plan de trabajo se elabora después de aprobada la propuesta." };
 
-  const columnas = columnasDe(etapa, ejec);
+  const columnas = columnasPlan(etapa, ejec);
   let [fila] = await db.select().from(planesTrabajo).where(eq(planesTrabajo.propuestaId, propuestaId));
   if (!fila) {
     if (rol !== "lider" && rol !== "integrante") return { success: false, error: "El equipo todavía no ha empezado su plan de trabajo." };
@@ -298,6 +290,7 @@ export async function enviarPlanTrabajo(propuestaId: number): Promise<Resultado>
   await db.update(planesTrabajo).set({ estado: "enviado", enviadoEn }).where(eq(planesTrabajo.propuestaId, propuestaId));
   const [prop] = await db.select({ asesorId: propuestas.asesorId, numero: propuestas.numero }).from(propuestas).where(eq(propuestas.id, propuestaId));
   const que = datos.protocolo ? "el protocolo y el plan de trabajo" : "el plan de trabajo";
+  await registrarEvento({ propuestaId, actorId: datos.miId, actorRol: "egresado", tipo: "plan_enviado", descripcion: `Envió ${que} al asesor para revisión.`, referencia: "plan" });
   const plazo = datos.protocolo
     ? ` Dictamen a más tardar el ${fechaCorta(fechaLimiteDictamen(enviadoEn, { revision: { diasRevision: datos.protocolo.diasRevision, diasHabiles: datos.protocolo.diasHabiles } }))}.`
     : "";
@@ -324,6 +317,15 @@ export async function revisarPlanTrabajo(propuestaId: number, decision: "aprobar
     .update(planesTrabajo)
     .set({ estado: decision === "aprobar" ? "aprobado" : "observado", comentarioAsesor: texto || null, revisadoPor: datos.miId, revisadoEn: new Date() })
     .where(eq(planesTrabajo.propuestaId, propuestaId));
+  await registrarEvento({
+    propuestaId,
+    actorId: datos.miId,
+    actorRol: "asesor",
+    tipo: decision === "aprobar" ? "plan_aprobado" : "plan_observado",
+    descripcion: `${decision === "aprobar" ? "Aprobó" : "Hizo observaciones a"} ${datos.protocolo ? "el protocolo y el plan de trabajo" : "el plan de trabajo"}.`.replace("a el ", "al "),
+    detalle: texto || null,
+    referencia: "plan",
+  });
   await notificarEquipo(
     propuestaId,
     decision === "aprobar" ? "plan_trabajo_aprobado" : "plan_trabajo_observado",

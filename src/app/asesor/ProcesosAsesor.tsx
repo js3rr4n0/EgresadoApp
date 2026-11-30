@@ -222,12 +222,100 @@ export function DetalleAntesEjecucion({ p }: { p: ProcesoAsesor }) {
   );
 }
 
-export interface PorRevisarProceso {
-  cantidad: number;
-  /** Días que lleva esperando lo más antiguo. */
-  diasMax: number;
-  /** Lo más antiguo, para ir directo. */
+// ───────────────────────── En ejecución: revisión por egresado (ajuste del 30-nov-2026) ─────────────────────────
+// Antes había dos bandejas globales («Por revisar» de proyecto e investigación y «Bandeja de revisión» de pasantía) que
+// mezclaban egresados y tipos. Ahora cada egresado tiene su tarjeta con lo que espera revisión, agrupado por tipo.
+
+export type GrupoRevision = "plan" | "semana" | "registro" | "objetivo" | "informe" | "informe_final";
+
+export const GRUPOS_REVISION: { clave: GrupoRevision; nombre: string; ayuda: string }[] = [
+  { clave: "plan", nombre: "Plan de trabajo", ayuda: "Plan o protocolo enviado" },
+  { clave: "semana", nombre: "Subperíodos", ayuda: "Actividades registradas del subperíodo" },
+  { clave: "registro", nombre: "Registros de actividades", ayuda: "Avance de actividades del cronograma" },
+  { clave: "objetivo", nombre: "Productos por objetivo", ayuda: "Productos entregados de un objetivo" },
+  { clave: "informe", nombre: "Informes de período", ayuda: "Informe del período" },
+  { clave: "informe_final", nombre: "Informe final", ayuda: "Capítulos o informe final" },
+];
+
+export interface PendienteRevision {
+  clave: string;
+  propuestaId: number;
+  grupo: GrupoRevision;
+  titulo: string;
+  detalle: string;
+  diasEsperando: number;
   href: string;
+}
+
+/** Resumen de una línea en lugar de las dos bandejas. */
+export function ResumenRevision({ pendientes, egresados, diasPlazo }: { pendientes: PendienteRevision[]; egresados: number; diasPlazo: number }) {
+  if (!pendientes.length) {
+    return (
+      <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-3 text-sm font-bold text-emerald-800">
+        Estás al día: ningún egresado tiene entregas esperando tu revisión.
+      </p>
+    );
+  }
+  const masAntigua = Math.max(...pendientes.map((p) => p.diasEsperando));
+  const fuera = pendientes.filter((p) => p.diasEsperando > diasPlazo).length;
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl border border-red-200 bg-white px-5 py-3 shadow-sm">
+      <p className="text-sm text-gray-900">
+        <span className="font-bold text-brand-red">
+          {pendientes.length} {pendientes.length === 1 ? "entrega" : "entregas"} por revisar
+        </span>{" "}
+        de {egresados} {egresados === 1 ? "egresado o equipo" : "egresados o equipos"}. Revisa uno por uno, empezando por el que más espera.
+      </p>
+      <p className="text-xs text-gray-600">
+        La más antigua espera {masAntigua} día{masAntigua === 1 ? "" : "s"}
+        {fuera > 0 ? ` · ${fuera} fuera del plazo recomendado de ${diasPlazo} días` : ` · plazo recomendado: ${diasPlazo} días`}
+      </p>
+    </div>
+  );
+}
+
+/** Lo que un egresado tiene por revisar, agrupado por tipo en el orden del trabajo. */
+export function PendientesProceso({ pendientes, diasPlazo }: { pendientes: PendienteRevision[]; diasPlazo: number }) {
+  if (!pendientes.length) return null;
+  return (
+    <div className="space-y-3">
+      {GRUPOS_REVISION.map((g) => {
+        const deG = pendientes.filter((p) => p.grupo === g.clave).sort((a, b) => b.diasEsperando - a.diasEsperando);
+        if (!deG.length) return null;
+        return (
+          <section key={g.clave} className="overflow-hidden rounded-lg border border-border">
+            <header className="flex items-baseline justify-between gap-2 border-b border-border bg-gray-50 px-3 py-1.5">
+              <h4 className="text-xs font-bold text-gray-900">
+                {g.nombre} <span className="font-semibold text-brand-red">· {deG.length}</span>
+              </h4>
+              <span className="text-[10px] text-muted">{g.ayuda}</span>
+            </header>
+            <ul className="divide-y divide-border">
+              {deG.map((p) => {
+                const tarde = p.diasEsperando > diasPlazo;
+                return (
+                  <li key={p.clave} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-semibold text-gray-900">{p.titulo}</span>
+                      {p.detalle && <span className="block truncate text-[11px] text-gray-500">{p.detalle}</span>}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className={`text-[11px] ${tarde ? "font-bold text-red-700" : "text-gray-600"}`}>
+                        {p.diasEsperando === 0 ? "hoy" : `${p.diasEsperando} día${p.diasEsperando === 1 ? "" : "s"}`}
+                      </span>
+                      <Link href={p.href} className="rounded-lg bg-brand-red px-3 py-1 text-[11px] font-bold text-white hover:bg-brand-red-hover">
+                        Revisar
+                      </Link>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
 }
 
 export interface AvancePasantia {
@@ -245,45 +333,74 @@ const ESTILO_ESTATUS_EJ: Record<string, string> = {
   al_dia: "border-emerald-200 bg-emerald-50 text-emerald-800",
 };
 
-/**
- * S4 (specs/DASHBOARD_ASESOR.md): lo que el asesor ve de un proceso en ejecución: lo que espera su revisión (de las
- * bandejas) y, en pasantía, el avance del cronograma que antes salía en «Seguimiento de actividades».
- */
-export function DetalleEjecucion({ porRevisar, avance }: { porRevisar: PorRevisarProceso | null; avance: AvancePasantia | null }) {
+/** En pasantía: estatus, período y subperíodo actuales y la barra de avance del cronograma. */
+export function AvanceCronograma({ avance }: { avance: AvancePasantia }) {
   return (
-    <div className="space-y-2.5">
-      {porRevisar ? (
-        <Link href={porRevisar.href} className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 hover:bg-red-100">
-          <span className="text-xs font-bold text-red-800">
-            Pendiente · {porRevisar.cantidad} {porRevisar.cantidad === 1 ? "entrega por revisar" : "entregas por revisar"}
-          </span>
-          <span className="text-[11px] text-red-800">
-            {porRevisar.diasMax === 0 ? "enviada hoy" : `la más antigua, hace ${porRevisar.diasMax} día${porRevisar.diasMax === 1 ? "" : "s"}`}
-          </span>
-        </Link>
-      ) : (
-        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">Nada por revisar</p>
-      )}
-      {avance && (
-        <div className="space-y-1.5">
-          {avance.estatus.length > 0 && (
-            <div className="flex flex-wrap gap-1">
-              {avance.estatus.map((e) => (
-                <span key={e.id} className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${ESTILO_ESTATUS_EJ[e.id] ?? ESTILO_ESTATUS_EJ.al_dia}`}>{e.label}</span>
-              ))}
-            </div>
-          )}
-          <div className="flex items-center gap-2">
-            <span className="shrink-0 text-[11px] text-gray-600">
-              {avance.periodo != null ? `Período ${avance.periodo}${avance.subperiodo != null ? `, subperíodo ${avance.subperiodo}` : ""}` : "Cronograma"}
-            </span>
-            <div className="h-2 flex-1 overflow-hidden rounded-full bg-gray-200" role="progressbar" aria-valuenow={avance.porcentaje} aria-valuemin={0} aria-valuemax={100} aria-label="Avance del cronograma">
-              <div className="h-full rounded-full bg-brand-red" style={{ width: `${avance.porcentaje}%` }} />
-            </div>
-            <span className="shrink-0 text-[11px] font-bold text-gray-700">{avance.porcentaje}%</span>
-          </div>
+    <div className="space-y-1.5">
+      {avance.estatus.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {avance.estatus.map((e) => (
+            <span key={e.id} className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${ESTILO_ESTATUS_EJ[e.id] ?? ESTILO_ESTATUS_EJ.al_dia}`}>{e.label}</span>
+          ))}
         </div>
       )}
+      <div className="flex items-center gap-2">
+        <span className="shrink-0 text-[11px] text-gray-600">
+          {avance.periodo != null ? `Período ${avance.periodo}${avance.subperiodo != null ? `, subperíodo ${avance.subperiodo}` : ""}` : "Cronograma"}
+        </span>
+        <div className="h-2 flex-1 overflow-hidden rounded-full bg-gray-200" role="progressbar" aria-valuenow={avance.porcentaje} aria-valuemin={0} aria-valuemax={100} aria-label="Avance del cronograma">
+          <div className="h-full rounded-full bg-brand-red" style={{ width: `${avance.porcentaje}%` }} />
+        </div>
+        <span className="shrink-0 text-[11px] font-bold text-gray-700">{avance.porcentaje}%</span>
+      </div>
     </div>
+  );
+}
+
+const NOMBRE_MODALIDAD_TARJETA: Record<string, string> = { pasantia: "Pasantía", proyecto: "Proyecto", investigacion: "Investigación" };
+
+/**
+ * Tarjeta de un egresado (o equipo) con lo que espera tu revisión. A lo ancho: a la izquierda quién y qué, a la derecha
+ * las entregas por tipo.
+ */
+export function TarjetaRevisionEgresado({
+  p,
+  pendientes,
+  diasPlazo,
+  avance,
+  acciones,
+}: {
+  p: ProcesoAsesor;
+  pendientes: PendienteRevision[];
+  diasPlazo: number;
+  avance: AvancePasantia | null;
+  acciones?: React.ReactNode;
+}) {
+  const masAntigua = Math.max(...pendientes.map((x) => x.diasEsperando));
+  return (
+    <article id={`proceso-${p.id}`} className="scroll-mt-6 rounded-xl border border-red-200 bg-white p-4 shadow-sm">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="min-w-0 space-y-2">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">
+            {NOMBRE_MODALIDAD_TARJETA[p.tipo] ?? p.tipo} · N.º {p.numero} · Cohorte {p.cohorte}
+          </p>
+          <h3 className="text-base font-bold leading-snug text-card-dark">{p.egresados.join(", ")}</h3>
+          <p className="text-xs text-gray-700">{p.titulo}</p>
+          <p className="text-[11px] text-muted">{[p.carnet && p.egresados.length === 1 ? p.carnet : null, p.carrera, p.empresa].filter(Boolean).join(" · ")}</p>
+          <p className="text-xs font-bold text-brand-red">
+            {pendientes.length} por revisar · la más antigua, hace {masAntigua} día{masAntigua === 1 ? "" : "s"}
+          </p>
+          {/* Sin las etiquetas «por revisar» o «por aprobar»: ya están en la lista de la derecha */}
+          {avance && <AvanceCronograma avance={{ ...avance, estatus: avance.estatus.filter((e) => e.id !== "semana" && e.id !== "informe") }} />}
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Link href={`/asesor/propuestas/${p.id}`} className="rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-gray-800 hover:bg-gray-50">
+              Ver progreso
+            </Link>
+            {acciones}
+          </div>
+        </div>
+        <PendientesProceso pendientes={pendientes} diasPlazo={diasPlazo} />
+      </div>
+    </article>
   );
 }

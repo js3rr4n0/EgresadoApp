@@ -8,6 +8,7 @@ import { cartasAceptacion, entregasObjetivo, evidenciasPlan, informesPlan, notif
 import type { EntregaObjetivo } from "@/lib/fichas/entregasObjetivo";
 import { limpiarModificacion } from "@/lib/fichas/bitacora";
 import { getSession } from "@/lib/session";
+import { registrarEvento } from "@/lib/bitacora";
 import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { fichaDePropuesta } from "@/lib/fichas/fichaDePropuesta";
@@ -238,6 +239,14 @@ export async function guardarRegistroPlan(
       .onConflictDoUpdate({ target: [registrosPlan.propuestaId, registrosPlan.nodoId, registrosPlan.periodo], set: { ...valores, egresadoId: plan.miId } });
 
     if (enviar) {
+      await registrarEvento({
+        propuestaId,
+        actorId: plan.miId,
+        actorRol: "egresado",
+        tipo: "registro_enviado",
+        descripcion: `Envió el registro de ${nodo.codigo} "${nodo.titulo || "Sin título"}" (período ${periodo}${limpio.avance !== null ? `, ${limpio.avance} %` : ""}).`,
+        referencia: `registro:${nodoId}:${periodo}`,
+      });
       const [prop] = await db.select().from(registrosPlan).where(and(eq(registrosPlan.propuestaId, propuestaId), eq(registrosPlan.nodoId, nodoId), eq(registrosPlan.periodo, periodo)));
       const { propuestas } = await import("@/lib/schema");
       const [p] = await db.select({ asesorId: propuestas.asesorId, numero: propuestas.numero }).from(propuestas).where(eq(propuestas.id, propuestaId));
@@ -270,6 +279,15 @@ export async function revisarRegistroPlan(propuestaId: number, registroId: numbe
     .set({ estado: decision === "aprobar" ? "aprobado" : "observado", comentarioAsesor: texto || null, revisadoPor: session.userId, revisadoEn: new Date() })
     .where(eq(registrosPlan.id, registroId));
   const nodo = aplanar(res.datos.plan.plan.arbol).find((n) => n.id === reg.nodoId);
+  await registrarEvento({
+    propuestaId,
+    actorId: session.userId,
+    actorRol: "asesor",
+    tipo: decision === "aprobar" ? "registro_aprobado" : "registro_observado",
+    descripcion: `${decision === "aprobar" ? "Aprobó" : "Hizo observaciones a"} el registro de ${nodo?.codigo ?? ""} "${nodo?.titulo ?? "actividad"}" (período ${reg.periodo}).`.replace("a el ", "al "),
+    detalle: texto || null,
+    referencia: `registro:${reg.nodoId}:${reg.periodo}`,
+  });
   await db.insert(notificaciones).values({
     usuarioId: reg.egresadoId,
     tipo: decision === "aprobar" ? "registro_plan_aprobado" : "registro_plan_observado",
@@ -310,6 +328,7 @@ export async function enviarInformeIndividual(propuestaId: number, periodo: numb
     return { success: false, error: "La ficha exige que el asesor apruebe todas tus actividades del período antes del informe." };
   }
   await guardarInforme(propuestaId, periodo, plan.miId);
+  await registrarEvento({ propuestaId, actorId: plan.miId, actorRol: "egresado", tipo: "informe_enviado", descripcion: `Entregó su informe individual del período ${periodo}.`, referencia: `informe:${periodo}:${plan.miId}` });
   revalidatePath("/egresado/ejecucion");
   return { success: true };
 }
@@ -332,6 +351,7 @@ export async function enviarInformeGeneral(propuestaId: number, periodo: number)
   if (faltan.length > 0) return { success: false, error: `Falta el informe individual de: ${faltan.map((i) => i.nombre).join(", ")}.` };
 
   await guardarInforme(propuestaId, periodo, null);
+  await registrarEvento({ propuestaId, actorId: plan.miId, actorRol: "egresado", tipo: "informe_enviado", descripcion: `Envió el informe ${modoInforme === "unico" ? "" : "general "}del período ${periodo} al asesor.`, referencia: `informe:${periodo}` });
   const { propuestas } = await import("@/lib/schema");
   const [p] = await db.select({ asesorId: propuestas.asesorId, numero: propuestas.numero }).from(propuestas).where(eq(propuestas.id, propuestaId));
   if (p?.asesorId) await db.insert(notificaciones).values({ usuarioId: p.asesorId, tipo: "informe_plan_enviado", mensaje: `Propuesta #${p.numero}: el equipo envió el informe general del período ${periodo}.` });
@@ -354,6 +374,15 @@ export async function revisarInformeGeneral(propuestaId: number, periodo: number
     .update(informesPlan)
     .set({ estado: decision === "aprobar" ? "aprobado" : "observado", comentarioAsesor: texto || null, revisadoPor: plan.miId, revisadoEn: new Date() })
     .where(and(eq(informesPlan.propuestaId, propuestaId), eq(informesPlan.periodo, periodo), isNull(informesPlan.egresadoId)));
+  await registrarEvento({
+    propuestaId,
+    actorId: plan.miId,
+    actorRol: "asesor",
+    tipo: decision === "aprobar" ? "informe_aprobado" : "informe_observado",
+    descripcion: `${decision === "aprobar" ? "Aprobó" : "Hizo observaciones a"} el informe del período ${periodo}.`.replace("a el ", "al "),
+    detalle: texto || null,
+    referencia: `informe:${periodo}`,
+  });
   if (decision === "aprobar") {
     // El general aprueba también los individuales con los que se armó.
     await db

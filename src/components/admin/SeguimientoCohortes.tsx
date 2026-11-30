@@ -270,21 +270,18 @@ function InformeRecepcion({ datos, base }: { datos: { rango: { desde: string; ha
   );
 }
 
-/** Avisos de retraso: el sistema todavía no los envía; se muestra un ejemplo (specs/SEGUIMIENTO_COHORTES.md §2). */
-function avisosEjemplo(f: FilaPreEjecucion): string {
-  if (f.diasTranscurridos < 14) return "Ejemplo: sin avisos";
-  return f.diasTranscurridos > DIAS_PREEJECUCION ? "Ejemplo: 2 avisos (día 14 y día 21) a ambos" : "Ejemplo: 1 aviso (día 14) a ambos";
-}
+/** Avisos de retraso: los recordatorios enviados desde el seguimiento del coordinador (specs/SEGUIMIENTO_COORDINADOR.md, G5). */
+const avisosDe = (f: { avisos: string }) => f.avisos;
 
 function InformePreEjecucion({ datos, base }: { datos: { hoy: string; rango: { desde: string | null; hasta: string | null; automatico: boolean }; enPreEjecucion: FilaPreEjecucion[]; iniciadas: FilaPreEjecucion[]; cumplimiento: { dia7: number; dia14: number; dia21: number; pasaron21: number } }; base: string }) {
   const { enPreEjecucion, iniciadas, cumplimiento } = datos;
   const requisito = (f: FilaPreEjecucion, k: ClaveRequisito) => (f.requisitos[k] === "no_aplica" ? "No aplica" : f.requisitos[k] ? `Entregado ${fechaCorta(f.requisitos[k] as string)}` : "Pendiente");
   const csv = () => descargar(`pre-ejecucion-${base}`, [
     ["Propuesta", "Estado", "Modalidad", "Título", "Egresado", "Carnet", "Integrantes", "Carrera", "Asesor", "Coordinador", "Aprobada", "Días transcurridos",
-      "Días para los 21", "Días de retraso", ...CLAVES.map((k) => NOMBRE_REQUISITO[k]), "Completó el día", "Fin estimado", "Riesgo de baja", "Avisos de retraso (ejemplo)"],
+      "Días para los 21", "Días de retraso", ...CLAVES.map((k) => NOMBRE_REQUISITO[k]), "Completó el día", "Fin estimado", "Riesgo de baja", "Avisos de retraso"],
     ...[...enPreEjecucion, ...iniciadas].map((f) => [f.propuestaId, f.inicioEjecucion ? `Inició ${f.inicioEjecucion}` : "En pre-ejecución", MODALIDAD[f.modalidad] ?? f.modalidad, f.titulo,
       f.egresado, f.carnet, f.integrantes.join(", "), f.carrera, f.asesor, f.coordinador, f.fechaAprobacion, f.diasTranscurridos,
-      f.inicioEjecucion ? "" : f.diasRestantes, f.diasRetraso, ...CLAVES.map((k) => requisito(f, k)), f.diaCompleto ?? "", f.finEstimado, f.riesgoBaja ? "Sí" : "No", avisosEjemplo(f)]),
+      f.inicioEjecucion ? "" : f.diasRestantes, f.diasRetraso, ...CLAVES.map((k) => requisito(f, k)), f.diaCompleto ?? "", f.finEstimado, f.riesgoBaja ? "Sí" : "No", avisosDe(f)]),
   ]);
   return (
     <section className="space-y-4">
@@ -349,14 +346,14 @@ function InformePreEjecucion({ datos, base }: { datos: { hoy: string; rango: { d
                   <div>{fechaCorta(f.finEstimado)}</div>
                   {f.riesgoBaja && <div className="mt-1 inline-block text-[10px] font-bold uppercase rounded bg-red-50 text-brand-red px-1.5 py-0.5">Riesgo de baja</div>}
                 </td>
-                <td className="p-2 text-xs text-muted italic min-w-[150px]">{avisosEjemplo(f)}</td>
+                <td className="p-2 text-xs text-gray-700 min-w-[150px]">{avisosDe(f)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <p className="text-[11px] text-muted">
-        «Avisos de retraso» es un ejemplo: el sistema todavía no envía avisos automáticos de retraso (cuántos y en qué fecha se registrarán cuando existan).
+        «Avisos de retraso» son los recordatorios que la coordinación envió desde su seguimiento: cuántos, a quién y la fecha del último.
       </p>
     </section>
   );
@@ -394,7 +391,7 @@ function InformeSeguimiento({ datos, base }: { datos: DatosFinalizando; base: st
   const csv = () => descargar(`seguimiento-${base}-${datos.corte}`, [
     ["Corte", datos.corte],
     [],
-    ["Propuesta", "Modalidad", "Título", "Egresado", "Integrantes", "Carrera", "Asesor", "Estado", "Días de retraso", "Atrasado en", "Entregados", "Vencidos", "Total", "Entregados tarde", "Observados por el asesor", "Informe final", "Avisos de retraso (ejemplo)"],
+    ["Propuesta", "Modalidad", "Título", "Egresado", "Integrantes", "Carrera", "Asesor", "Estado", "Días de retraso", "Atrasado en", "Entregados", "Vencidos", "Total", "Entregados tarde", "Observados por el asesor", "Informe final", "Avisos de retraso"],
     ...filas.map((f) => [f.propuestaId, MODALIDAD[f.modalidad] ?? f.modalidad, f.titulo, f.egresado, f.integrantes.join(", "), f.carrera, f.asesor, ESTADO_SEG[f.estado].texto,
       f.diasRetraso, f.atrasadoEn.join("; "), f.entregados, f.vencidos, f.total, f.entregadosTarde, f.observados, f.informeFinal, avisosSeguimiento(f)]),
     [],
@@ -440,14 +437,14 @@ function InformeSeguimiento({ datos, base }: { datos: DatosFinalizando; base: st
       <TablaTrabajos filas={filas} />
       <p className="text-[11px] text-muted">
         Un trabajo está retrasado si al corte tiene un informe vencido sin enviar; los días son los del informe más atrasado. «Observados» son los
-        informes a los que el asesor pidió correcciones (lo que se puede ver de los problemas que han tenido). «Avisos de retraso» es un ejemplo.
+        informes a los que el asesor pidió correcciones (lo que se puede ver de los problemas que han tenido). «Avisos de retraso» son los recordatorios que envió la coordinación.
       </p>
     </section>
   );
 }
 
 function avisosSeguimiento(f: FilaSeguimiento) {
-  return f.estado === "retrasado" ? `Ejemplo: ${Math.min(3, 1 + Math.floor(f.diasRetraso / 7))} aviso(s) a ambos` : "Ejemplo: sin avisos";
+  return f.avisos;
 }
 
 function TablaTrabajos({ filas, terminados = false }: { filas: FilaSeguimiento[]; terminados?: boolean }) {
@@ -555,9 +552,9 @@ function InformeTerminados({ datos, base }: { datos: DatosFinalizando; base: str
   const { filas } = datos;
   const conFinal = filas.filter((f) => f.informeFinal !== "pendiente");
   const csv = () => descargar(`terminados-${base}-${datos.corte}`, [
-    ["Propuesta", "Modalidad", "Título", "Egresado", "Carrera", "Asesor", "Estado", "Informe final", "Entregas", "Avisos de alerta en el proceso (ejemplo)", "Presentación pública (ejemplo)"],
+    ["Propuesta", "Modalidad", "Título", "Egresado", "Carrera", "Asesor", "Estado", "Informe final", "Entregas", "Avisos de retraso", "Presentación pública (ejemplo)"],
     ...filas.map((f) => [f.propuestaId, MODALIDAD[f.modalidad] ?? f.modalidad, f.titulo, f.egresado, f.carrera, f.asesor, ESTADO_SEG[f.estado].texto, f.informeFinal,
-      `${f.entregados} de ${f.total}`, `Ejemplo: ${f.entregadosTarde + f.observados}`, f.informeFinal === "aprobado" ? "Ejemplo: pendiente de programar" : ""]),
+      `${f.entregados} de ${f.total}`, f.avisos, f.informeFinal === "aprobado" ? "Ejemplo: pendiente de programar" : ""]),
   ]);
   return (
     <section className="space-y-4">
@@ -577,7 +574,7 @@ function InformeTerminados({ datos, base }: { datos: DatosFinalizando; base: str
       </div>
       <TablaTrabajos filas={filas} terminados />
       <p className="text-[11px] text-muted">
-        La presentación pública y los avisos de alerta son un ejemplo: el sistema todavía no agenda presentaciones ni envía avisos automáticos.
+        La presentación pública es un ejemplo: el sistema todavía no agenda presentaciones.
       </p>
     </section>
   );

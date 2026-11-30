@@ -190,7 +190,7 @@ export default function DocumentosPropuestaSection({
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-100 pb-4">
         <div>
           <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-            <span>📋 Documentos de Validación Obligatorios</span>
+            <span>Documentos de validación obligatorios</span>
             <span
               className={`text-xs px-2.5 py-0.5 rounded-full font-bold uppercase ${
                 docsData.allRequiredUploaded
@@ -220,7 +220,7 @@ export default function DocumentosPropuestaSection({
           }`}
         >
           <span>{message.text}</span>
-          <button onClick={() => setMessage(null)} className="text-slate-400 hover:text-slate-600">✕</button>
+          <button onClick={() => setMessage(null)} className="text-slate-400 hover:text-slate-600" aria-label="Cerrar"><svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg></button>
         </div>
       )}
 
@@ -228,7 +228,7 @@ export default function DocumentosPropuestaSection({
       {docsData.allRequiredUploaded ? (
         <div className="bg-emerald-50 border-2 border-emerald-300 p-4 rounded-xl flex items-center gap-3">
           <div className="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-base shrink-0">
-            ✓
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
           </div>
           <div>
             <p className="font-extrabold text-emerald-950 text-sm">
@@ -242,7 +242,7 @@ export default function DocumentosPropuestaSection({
       ) : (
         <div className="bg-amber-50 border-2 border-amber-300 p-4 rounded-xl flex items-start gap-3">
           <div className="w-9 h-9 rounded-full bg-amber-500 text-white flex items-center justify-center font-bold text-base shrink-0">
-            🔒
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
           </div>
           <div>
             <p className="font-extrabold text-amber-950 text-sm">
@@ -294,7 +294,7 @@ export default function DocumentosPropuestaSection({
                       : "bg-amber-100 text-amber-900 border border-amber-300"
                   }`}
                 >
-                  {isUploaded ? "✓ Subido" : "Pendiente"}
+                  {isUploaded ? "Subido" : "Pendiente"}
                 </span>
               </div>
 
@@ -306,7 +306,7 @@ export default function DocumentosPropuestaSection({
                       onClick={() => openDocument(doc.archivoUrl, docItem.label)}
                       className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2 px-3 rounded-xl transition-colors text-center inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
                     >
-                      <span>📄 Ver PDF Documento</span>
+                      <span>Ver PDF</span>
                     </button>
                     {canUpload && (
                       <button
@@ -316,7 +316,7 @@ export default function DocumentosPropuestaSection({
                         className="bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold py-2 px-3 rounded-xl border border-rose-200 transition-colors cursor-pointer shrink-0"
                         title="Eliminar Documento"
                       >
-                        {isDeleting ? "..." : "🗑️ Eliminar"}
+                        {isDeleting ? "Eliminando…" : "Eliminar"}
                       </button>
                     )}
                   </div>
@@ -324,7 +324,7 @@ export default function DocumentosPropuestaSection({
                   {canUpload && (
                     <div className="pt-2 border-t border-emerald-200/70">
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                        🔄 Reemplazar por un nuevo PDF:
+                        Reemplazar por un nuevo PDF:
                       </label>
                       <input
                         type="file"
@@ -373,34 +373,32 @@ export default function DocumentosPropuestaSection({
       {currentEstado === "en_ejecucion" ? (
         <div className="bg-emerald-50 border-2 border-emerald-400 p-5 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-emerald-900 font-extrabold text-sm shadow-xs">
           <div className="flex items-center gap-3">
-            <span className="text-2xl">🎉</span>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white"><svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg></span>
             <div className="text-left">
-              <p className="text-sm font-extrabold text-emerald-900">¡Felicidades! Esta propuesta ya se encuentra en ejecución.</p>
+              <p className="text-sm font-extrabold text-emerald-900">Esta propuesta ya está en ejecución.</p>
               <p className="text-xs text-emerald-700 font-medium">El plan de trabajo ha iniciado oficialmente para el egresado y el asesor.</p>
             </div>
           </div>
           <span className="px-3.5 py-1.5 bg-emerald-600 text-white rounded-xl text-xs font-black uppercase tracking-wider shrink-0 shadow-xs">
-            ✓ En Ejecución
+            En ejecución
           </span>
         </div>
       ) : canStartPlan ? (
         <div className="bg-slate-50 border-2 border-slate-200 p-5 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xs">
           <div>
             <h4 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
-              <span>🚀 Dar Inicio al Plan de Trabajo</span>
+              <span>Dar inicio al plan de trabajo</span>
             </h4>
             <p className="text-xs text-slate-500 mt-0.5">
               Al hacer clic en este botón, el estado de la propuesta cambiará a <strong className="text-emerald-700 font-bold">En ejecución</strong> para el egresado y el asesor.
             </p>
             {planPendiente && (
               <p className="text-[11px] text-amber-800 font-bold mt-1.5 flex items-center gap-1">
-                <span>🔒</span>
                 <span>Falta que el asesor apruebe {queSigue}: {TEXTO_PLAN[estadoPlan ?? ""] ?? estadoPlan}.</span>
               </p>
             )}
             {!docsData.allRequiredUploaded && (
               <p className="text-[11px] text-amber-800 font-bold mt-1.5 flex items-center gap-1">
-                <span>🔒</span>
                 <span>Se requiere subir y verificar todos los documentos obligatorios ({totalRequiredCount}/{totalRequiredCount}) para habilitar el inicio del plan.</span>
               </p>
             )}
@@ -415,8 +413,7 @@ export default function DocumentosPropuestaSection({
               <span>Procesando...</span>
             ) : (
               <>
-                <span>🚀</span>
-                <span>Dar Inicio al Plan de Trabajo</span>
+                <span>Dar inicio al plan de trabajo</span>
               </>
             )}
           </button>

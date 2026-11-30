@@ -4,6 +4,7 @@
 
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { avisosPorPropuesta, textoAvisos } from "@/lib/recordatoriosServidor";
 import { alcanceAdmin, type Alcance } from "@/lib/permisos";
 import {
   carreras, empresas, facultades, fichasVersiones, historialEstados, informesFinalesFicha, informesMensuales,
@@ -192,6 +193,8 @@ export interface FilaPreEjecucion extends CalculoPreEjecucion {
   presentacion: string;
   inicioEjecucion: string | null;
   requisitos: Record<ClaveRequisito, EstadoRequisito>;
+  /** G5 (specs/SEGUIMIENTO_COORDINADOR.md): recordatorios enviados desde el seguimiento del coordinador. */
+  avisos: string;
 }
 
 export async function getInformePreEjecucion(periodoId: number, filtro: FiltroInforme): Promise<Resultado<{
@@ -230,6 +233,7 @@ export async function getInformePreEjecucion(periodoId: number, filtro: FiltroIn
   const persona = (id: number | null) => gente.find((g) => g.id === id);
 
   const filas: FilaPreEjecucion[] = [];
+  const avisosPre = await avisosPorPropuesta(enRango.map((p) => p.id));
   for (const p of enRango) {
     const lider = persona(p.egresadoId);
     if (!lider || !enAlcance(lider, filtro)) continue;
@@ -243,7 +247,7 @@ export async function getInformePreEjecucion(periodoId: number, filtro: FiltroIn
       ...calculo, propuestaId: p.id, modalidad: p.tipo, titulo: p.titulo ?? "(sin título)", egresado: lider.nombre, carnet: lider.carnet,
       integrantes: miembros.filter((m) => m.propuestaId === p.id).map((m) => persona(m.egresadoId)?.nombre ?? "").filter(Boolean),
       carrera: lider.carrera ?? "Sin carrera", asesor: persona(p.asesorId)?.nombre ?? null, coordinador: persona(p.coordinadorId)?.nombre ?? null,
-      fechaAprobacion, presentacion, inicioEjecucion, requisitos: d.requisitos,
+      fechaAprobacion, presentacion, inicioEjecucion, requisitos: d.requisitos, avisos: textoAvisos(avisosPre.get(p.id)),
     });
   }
   const enPreEjecucion = filas.filter((f) => !f.inicioEjecucion).sort((a, b) => a.diasRestantes - b.diasRestantes);
@@ -271,6 +275,8 @@ export interface FilaSeguimiento extends CalculoSeguimiento {
   /** Solo le falta el informe final (o el último período). */
   soloFalta: "final" | "mas";
   informeFinal: "aprobado" | "entregado" | "pendiente";
+  /** G5: recordatorios enviados desde el seguimiento del coordinador. */
+  avisos: string;
 }
 
 export interface FilaAsesor {
@@ -329,6 +335,7 @@ export async function getInformeFinalizando(periodoId: number, filtro: FiltroInf
   };
 
   const filas: FilaSeguimiento[] = [];
+  const avisosSeg = await avisosPorPropuesta(props.map((p) => p.id));
   for (const p of props) {
     const lider = persona(p.egresadoId);
     if (!lider || !enAlcance(lider, filtro)) continue;
@@ -370,6 +377,7 @@ export async function getInformeFinalizando(periodoId: number, filtro: FiltroInf
       empresaId: p.empresaId, empresa: listaEmpresas.find((e) => e.id === p.empresaId)?.nombre ?? null,
       empresaHabilitada: listaEmpresas.find((e) => e.id === p.empresaId)?.habilitada ?? null,
       entregas, soloFalta: sinEnviar.length === 1 && sinEnviar[0] === entregas.at(-1) ? "final" : "mas", informeFinal,
+      avisos: textoAvisos(avisosSeg.get(p.id)),
     });
   }
   filas.sort((a, b) => b.diasRetraso - a.diasRetraso || a.egresado.localeCompare(b.egresado, "es"));

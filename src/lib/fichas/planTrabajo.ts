@@ -2,7 +2,7 @@
 // Lo usa la vista de ejemplo del constructor y lo usará el editor del plan del egresado (entrega P3).
 import {
   cierreDe, COMPONENTES_CIERRE, componentesDe, documentoSolicitado, esCronogramaInvestigacion, productosObjetivo,
-  type ClaveComponente, type ConfigComponente, type EtapaPlan,
+  type ClaveComponente, type ConfigComponente, type EtapaEjecucion, type EtapaPlan,
 } from "./tipos";
 import type { ParrafoCitado } from "./fuentes";
 import { leerMetodologia, pideMetodologia, problemasMetodologia } from "./metodologiaPlan";
@@ -50,6 +50,17 @@ export interface NodoPlan {
  * Hoja del plan, es decir, lo que se planifica y se registra: una actividad o subactividad sin hijos o, en el cronograma
  * de investigación, un elemento del proceso sin subactividades.
  */
+/** Columnas del cronograma: un período o un subperíodo por columna, según la ficha. */
+export function columnasPlan(etapa: EtapaPlan, ejec: EtapaEjecucion) {
+  const periodos = Math.min(ejec.periodos, 36);
+  if (etapa.granularidad === "periodo") return Array.from({ length: periodos }, (_, p) => ({ periodo: p + 1, sub: null, texto: `P${p + 1}` }));
+  return Array.from({ length: periodos * ejec.subperiodos }, (_, i) => {
+    const periodo = Math.floor(i / ejec.subperiodos) + 1;
+    const sub = (i % ejec.subperiodos) + 1;
+    return { periodo, sub, texto: `P${periodo}·S${sub}` };
+  });
+}
+
 export const esHojaPlan = (n: Pick<NodoPlan, "hijos" | "nivel" | "componente">) => n.hijos.length === 0 && (n.nivel >= 4 || !!n.componente);
 
 /** Objetivos específicos del plan (sin el bloque de preparación del informe final). */

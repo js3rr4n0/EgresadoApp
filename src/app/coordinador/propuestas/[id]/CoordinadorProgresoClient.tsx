@@ -100,9 +100,9 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
         <div className="flex items-center gap-4">
           <Link
-            href="/coordinador"
+            href={asesor ? "/coordinador/seguimiento" : "/coordinador"}
             className="flex items-center justify-center w-10 h-10 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition-all border border-slate-200"
-            title="Regresar a Mis propuestas asignadas"
+            title={asesor ? "Volver al seguimiento" : "Volver a las propuestas por revisar"}
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -111,7 +111,7 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl md:text-2xl font-extrabold text-slate-900">
-                Revisión de Propuesta #{propuestaNumero}
+                {asesor ? "Proceso" : "Revisión de la propuesta"} N.º {propuestaNumero}
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-rose-50 text-brand-red border border-rose-200">
                 {getTipoLabel(propuestaTipo)}
@@ -142,7 +142,7 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl transition-colors shadow-xs"
               >
-                📊 Exportar Gantt (PDF 1 pág)
+                Exportar Gantt (PDF, 1 página)
               </a>}
               <a
                 href={`/coordinador/propuestas/${propuestaId}/imprimir`}
@@ -150,15 +150,15 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 bg-brand-red hover:bg-brand-red-dark text-white font-bold text-xs px-3.5 py-2.5 rounded-xl transition-colors shadow-xs"
               >
-                📄 Ver Documento PDF ↗
+                Ver documento PDF
               </a>
             </>
           )}
           <Link
-            href="/coordinador"
+            href={asesor ? "/coordinador/seguimiento" : "/coordinador"}
             className="inline-flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-4 py-2.5 rounded-xl transition-colors border border-slate-200"
           >
-            <span>← Volver al Panel</span>
+            <span>Volver</span>
           </Link>
         </div>
 
@@ -168,17 +168,15 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <h3 className="font-extrabold text-slate-900 text-base flex items-center gap-2">
-                <span className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-sm">
-                  👤
-                </span>
                 Asignación de Docente Asesor
               </h3>
               <button
                 type="button"
                 onClick={() => setShowAsesorModal(false)}
                 className="text-slate-400 hover:text-slate-600 p-1 font-bold text-lg"
+                aria-label="Cerrar"
               >
-                ✕
+                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
             </div>
 
@@ -249,7 +247,7 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
               : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
           }`}
         >
-          <span>📋 Validar Documentos Obligatorios</span>
+          <span>Documentos obligatorios</span>
         </button>
 
         <button
@@ -260,7 +258,7 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
               : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
           }`}
         >
-          <span>📄 Documento PDF (Hoja Oficial)</span>
+          <span>Documento PDF (hoja oficial)</span>
         </button>
 
         <button
@@ -271,7 +269,7 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
               : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
           }`}
         >
-          <span>👤 Estudiante, Empresa y Actores</span>
+          <span>Egresado, empresa y actores</span>
         </button>
 
         <button
@@ -282,7 +280,7 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
               : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
           }`}
         >
-          <span>📝 Detalles y Objetivos del Proyecto</span>
+          <span>Detalles y objetivos</span>
         </button>
 
         <button
@@ -293,7 +291,7 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
               : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
           }`}
         >
-          <span>📅 Plan de Trabajo ({actividades.length})</span>
+          <span>Plan de trabajo ({actividades.length})</span>
         </button>
 
         <button
@@ -304,7 +302,7 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
               : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
           }`}
         >
-          <span>📜 Histórico</span>
+          <span>Histórico</span>
           {historial.length > 0 && (
             <span className="px-2 py-0.5 rounded-full text-xs bg-rose-100 text-brand-red font-extrabold">
               {historial.length}
@@ -329,7 +327,7 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
       {activeTab === "pdf" && propuestaId > 0 && (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col min-h-[700px]">
           <div className="bg-slate-100 p-3.5 border-b border-slate-200 flex items-center justify-between px-6 text-xs text-slate-600">
-            <span className="font-bold text-slate-800">📄 Hoja Oficial de Inscripción de Trabajo de Graduación</span>
+            <span className="font-bold text-slate-800">Hoja oficial de Inscripción de Trabajo de Graduación</span>
             <div className="flex items-center gap-3">
               <a
                 href={`/coordinador/propuestas/${propuestaId}/imprimir?ganttOnly=true`}
@@ -337,7 +335,7 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
                 rel="noopener noreferrer"
                 className="font-bold text-indigo-600 hover:underline"
               >
-                Gantt 1 pág 📊
+                Gantt (1 página)
               </a>
               <a
                 href={`/coordinador/propuestas/${propuestaId}/imprimir`}
@@ -345,7 +343,7 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
                 rel="noopener noreferrer"
                 className="font-bold text-brand-red hover:underline flex items-center gap-1"
               >
-                Abrir en Pestaña Completa ↗
+                Abrir en otra pestaña
               </a>
             </div>
           </div>

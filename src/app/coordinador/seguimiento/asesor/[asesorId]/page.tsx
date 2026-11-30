@@ -4,6 +4,8 @@ import { getSession } from "@/lib/session";
 import { getBitacoraAsesor } from "@/app/actions/bitacora";
 import { leerFiltroBitacora, type FiltroBitacora } from "@/lib/bitacoraEventos";
 import BitacoraLista from "@/components/BitacoraLista";
+import EncabezadoCoordinacion from "@/components/coordinador/EncabezadoCoordinacion";
+import { NOMBRE_MODALIDAD } from "@/lib/filtrosListado";
 
 export default async function BitacoraAsesorCoordinadorPage({
   params,
@@ -27,22 +29,16 @@ export default async function BitacoraAsesorCoordinadorPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
-        <div>
-          <h1 className="text-xl font-extrabold text-card-dark">
-            Bitácora del asesor{res.success && res.asesor ? `: ${res.asesor.nombreCompleto}` : ""}
-          </h1>
-          <p className="text-xs text-muted mt-1 font-semibold">
-            Actividad registrada en los procesos de todos los egresados en pasantía que atiende el asesor.
-          </p>
-        </div>
-        <Link
-          href="/coordinador/seguimiento"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs transition-colors shadow-2xs w-fit"
-        >
-          Volver al seguimiento
-        </Link>
-      </div>
+      <EncabezadoCoordinacion
+        titulo={`Bitácora del asesor${res.success && res.asesor ? `: ${res.asesor.nombreCompleto}` : ""}`}
+        extra={
+          <Link href="/coordinador/seguimiento?etapa=asesores" className="inline-block rounded-lg border border-rose-300/60 bg-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-white/20">
+            Volver al seguimiento
+          </Link>
+        }
+      >
+        Lo registrado en todos los procesos que atiende el asesor, de pasantía, proyecto e investigación.
+      </EncabezadoCoordinacion>
 
       {!res.success || !res.eventos ? (
         <div className="p-5 bg-red-50 text-red-700 border border-red-200 rounded-xl text-sm font-bold">{res.error}</div>
@@ -50,14 +46,14 @@ export default async function BitacoraAsesorCoordinadorPage({
         <>
           {res.egresados && res.egresados.length > 0 && (
             <div className="bg-white border border-border rounded-2xl p-4 shadow-sm flex flex-wrap items-center gap-2 text-[11px]">
-              <span className="font-bold uppercase text-slate-400">Egresados:</span>
+              <span className="font-bold uppercase text-slate-400">Procesos:</span>
               {res.egresados.map((e) => (
                 <Link
                   key={e.propuestaId}
                   href={`/coordinador/seguimiento/bitacora/${e.propuestaId}`}
                   className="px-2.5 py-1 rounded-lg border border-slate-200 font-bold text-slate-700 hover:bg-slate-100"
                 >
-                  {e.nombreCompleto} ({e.carnet})
+                  {e.nombreCompleto} · {NOMBRE_MODALIDAD[e.tipo] ?? e.tipo} N.º {e.numero}
                 </Link>
               ))}
             </div>

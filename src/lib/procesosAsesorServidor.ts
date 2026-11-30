@@ -2,7 +2,7 @@ import "server-only";
 // Panel del asesor (specs/DASHBOARD_ASESOR.md, S1): cada proceso del asesor con su etapa, el conteo de los 21 días desde
 // la presentación y los requisitos con quién debe actuar. Usa el mismo cálculo que el informe del administrador.
 
-import { and, eq, inArray, notInArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, notInArray, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { carreras, empresas, integrantesProyecto, periodos, propuestas, usuarios } from "@/lib/schema";
 import { calcularPreEjecucion, isoDia, DIAS_PREEJECUCION } from "@/lib/seguimientoCohortes";
@@ -29,27 +29,44 @@ export interface ProcesoAsesor {
   dias: { transcurridos: number; restantes: number; retraso: number; total: number } | null;
   requisitos: RequisitoProceso[];
   pendientesAsesor: number;
+  asesorId: number | null;
 }
 
+const COLUMNAS_PROCESO = {
+  id: propuestas.id,
+  numero: propuestas.numero,
+  tipo: propuestas.tipo,
+  titulo: propuestas.titulo,
+  estado: propuestas.estado,
+  supervisorId: propuestas.supervisorId,
+  enviadaEn: propuestas.enviadaEn,
+  fechaAprobacion: propuestas.fechaAprobacion,
+  egresadoId: propuestas.egresadoId,
+  empresaId: propuestas.empresaId,
+  periodoId: propuestas.periodoId,
+  asesorId: propuestas.asesorId,
+};
+
+const leerFilas = (condicion: SQL | undefined) => db.select(COLUMNAS_PROCESO).from(propuestas).where(condicion);
+
 export async function procesosAsesor(asesorId: number): Promise<ProcesoAsesor[]> {
-  const hoy = isoDia(new Date());
-  const props = await db
-    .select({
-      id: propuestas.id,
-      numero: propuestas.numero,
-      tipo: propuestas.tipo,
-      titulo: propuestas.titulo,
-      estado: propuestas.estado,
-      supervisorId: propuestas.supervisorId,
-      enviadaEn: propuestas.enviadaEn,
-      fechaAprobacion: propuestas.fechaAprobacion,
-      egresadoId: propuestas.egresadoId,
-      empresaId: propuestas.empresaId,
-      periodoId: propuestas.periodoId,
-    })
-    .from(propuestas)
-    .where(and(eq(propuestas.asesorId, asesorId), notInArray(propuestas.estado, ["anulada", "rechazada"])));
+  return armarProcesos(await leerFilas(and(eq(propuestas.asesorId, asesorId), notInArray(propuestas.estado, ["anulada", "rechazada"]))));
+}
+
+/**
+ * Seguimiento del coordinador (specs/SEGUIMIENTO_COORDINADOR.md, G1): los mismos procesos, pero de una lista de
+ * propuestas ya filtrada por el alcance. Solo las que tienen asesor.
+ */
+export async function procesosDePropuestas(ids: number[]): Promise<ProcesoAsesor[]> {
+  if (!ids.length) return [];
+  return armarProcesos(await leerFilas(and(inArray(propuestas.id, ids), isNotNull(propuestas.asesorId), notInArray(propuestas.estado, ["anulada", "rechazada"]))));
+}
+
+type FilaProceso = Awaited<ReturnType<typeof leerFilas>>[number];
+
+async function armarProcesos(props: FilaProceso[]): Promise<ProcesoAsesor[]> {
   if (!props.length) return [];
+  const hoy = isoDia(new Date());
   const ids = props.map((p) => p.id);
 
   const [lideres, miembros, emps, cohortes, datos] = await Promise.all([
@@ -100,6 +117,7 @@ export async function procesosAsesor(asesorId: number): Promise<ProcesoAsesor[]>
       dias,
       requisitos,
       pendientesAsesor: pendientesAsesor(etapa, requisitos),
+      asesorId: p.asesorId,
     });
   }
   return lista.sort((a, b) => compararUrgencia({ ...a, diasRestantes: a.dias?.restantes ?? null }, { ...b, diasRestantes: b.dias?.restantes ?? null }));

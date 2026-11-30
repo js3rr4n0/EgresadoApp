@@ -23,6 +23,24 @@ export const TIPOS_EVENTO = {
   periodo_cerrado: "Cierre de período",
   informe_final_elemento: "Informe final",
   carta_finalizacion_verificada: "Carta de finalización verificada",
+  // Proyecto e investigación (specs/SEGUIMIENTO_COORDINADOR.md, G4)
+  plan_enviado: "Plan de trabajo enviado",
+  plan_aprobado: "Plan de trabajo aprobado",
+  plan_observado: "Plan de trabajo con observaciones",
+  registro_enviado: "Registro de actividad enviado",
+  registro_aprobado: "Registro de actividad aprobado",
+  registro_observado: "Registro con observaciones",
+  objetivo_enviado: "Productos del objetivo enviados",
+  objetivo_aprobado: "Productos del objetivo aprobados",
+  objetivo_observado: "Productos con observaciones",
+  capitulo_enviado: "Informe final enviado a revisión",
+  capitulo_aprobado: "Capítulo aprobado",
+  capitulo_observado: "Capítulo con observaciones",
+  informe_final_entregado: "Versión final entregada",
+  informe_final_aprobado: "Informe final aprobado",
+  informe_final_devuelto: "Informe final devuelto",
+  // Seguimiento del coordinador (G5)
+  recordatorio: "Recordatorio de coordinación",
 } as const;
 
 export type TipoEvento = keyof typeof TIPOS_EVENTO;

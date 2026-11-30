@@ -675,6 +675,113 @@ export interface EntradaBandejaAsesor {
 }
 
 /**
+ * Resumen de una pasantía en ejecución: avance, estatus y lo que espera la revisión del asesor. Lo usan el panel del
+ * asesor y el seguimiento del coordinador (specs/SEGUIMIENTO_COORDINADOR.md, G1).
+ */
+async function resumenPasantia(prop: typeof propuestas.$inferSelect) {
+  const { actividades: acts, registros } = await ensureRegistros(prop.id);
+  if (acts.length === 0) return null;
+
+  const registrosPorActividad = new Map(registros.map((r) => [r.actividadId, r]));
+  const grupos = calcularHabilitacion(acts, registrosPorActividad);
+  const grupoActual = grupoActualDe(grupos);
+
+  const completadas = registros.filter((r) => ESTADOS_REGISTRADOS.includes(r.estado)).length;
+  const porcentajeAvance = Math.round((completadas / acts.length) * 100);
+  const pendientesRevision = contarSemanasPorRevisar(grupos);
+
+  const [egresado] = await db.select().from(usuarios).where(eq(usuarios.id, prop.egresadoId)).limit(1);
+  const infResult = await ensureInformesMensuales(prop.id);
+  const totalInformes = (await reglasPasantiaDePropuesta(prop.id)).periodos;
+  const informes = "informes" in infResult && infResult.informes ? infResult.informes : [];
+  const datosEgresado = { nombreCompleto: egresado?.nombreCompleto ?? "", carnet: egresado?.carnet ?? "" };
+
+  const semanasPendientes: EntradaBandejaAsesor[] = grupos
+    .filter((g) => estadoSemanaAsesor(g.actividades.map((x) => x.registro?.estado || "pendiente")) === "por_revisar")
+    .map((g) => {
+      const envios = g.actividades.map((x) => x.registro?.enviadoEn?.getTime() ?? 0);
+      const enviadoEn = Math.max(...envios) > 0 ? new Date(Math.max(...envios)) : null;
+      const dias = diasDesde(enviadoEn);
+      const porRevisar = g.actividades.filter((x) => x.registro?.estado === "enviado").length;
+      return {
+        clave: `s-${prop.id}-${g.periodo}.${g.semana}`,
+        tipo: "semana" as const,
+        propuestaId: prop.id,
+        egresado: datosEgresado,
+        titulo: `Período ${g.periodo}, Subperíodo ${g.semana}`,
+        detalle: `${porRevisar} de ${g.actividades.length} actividad${g.actividades.length === 1 ? "" : "es"} por revisar`,
+        enviadoEn,
+        diasEsperando: dias,
+        fueraDePlazo: dias > DIAS_PLAZO_REVISION,
+        href: `/asesor/seguimiento/${prop.id}/semana/${g.periodo}/${g.semana}`,
+      };
+    });
+  const informesPendientes: EntradaBandejaAsesor[] = informes
+    .filter((i) => i.estado === "enviado")
+    .map((i) => {
+      const dias = diasDesde(i.enviadoEn);
+      return {
+        clave: `i-${i.id}`,
+        tipo: "informe" as const,
+        propuestaId: prop.id,
+        egresado: datosEgresado,
+        titulo: nombreInforme(i.numero, totalInformes),
+        detalle: i.cumplimiento === "fuera_de_tiempo" ? "Entregado fuera de tiempo" : "Por aprobar",
+        enviadoEn: i.enviadoEn,
+        diasEsperando: dias,
+        fueraDePlazo: dias > DIAS_PLAZO_REVISION,
+        href: `/asesor/seguimiento/${prop.id}/informe/${i.id}`,
+      };
+    });
+
+  // Estatus del estudiante para el panel: lo que requiere la atención del asesor o del estudiante.
+  const hoy = hoyISOElSalvador();
+  const periodosProp = await getPeriodosPropuesta(prop.id);
+  const enCorreccion = grupos.filter(
+    (g) => estadoSemanaAsesor(g.actividades.map((x) => x.registro?.estado || "pendiente")) === "en_correccion"
+  ).length;
+  const informesAtrasados = informes.filter((i) => {
+    if (i.estado === "enviado" || i.estado === "aprobado") return false;
+    const entrega = periodosProp.find((p) => p.num === i.numero)?.fin ?? i.fechaLimite;
+    return entrega < hoy;
+  });
+  // Seguimiento del coordinador (G2): informe sin enviar que vence en los próximos 7 días.
+  const proximoInforme = informes
+    .filter((i) => i.estado !== "enviado" && i.estado !== "aprobado")
+    .map((i) => ({ numero: i.numero, entrega: periodosProp.find((p) => p.num === i.numero)?.fin ?? i.fechaLimite }))
+    .filter((i) => i.entrega >= hoy)
+    .sort((x, y) => x.entrega.localeCompare(y.entrega))[0];
+  const diasProximo = proximoInforme
+    ? Math.round((new Date(`${proximoInforme.entrega}T00:00:00`).getTime() - new Date(`${hoy}T00:00:00`).getTime()) / 86_400_000)
+    : null;
+  const estatus: { id: "semana" | "informe" | "correccion" | "atrasado" | "al_dia"; label: string }[] = [
+    ...(semanasPendientes.length ? [{ id: "semana" as const, label: semanasPendientes.length > 1 ? `${semanasPendientes.length} subperíodos por revisar` : "Subperíodo por revisar" }] : []),
+    ...(informesPendientes.length ? [{ id: "informe" as const, label: informesPendientes.length > 1 ? `${informesPendientes.length} informes por aprobar` : "Informe por aprobar" }] : []),
+    ...(enCorreccion ? [{ id: "correccion" as const, label: "En corrección" }] : []),
+    ...(informesAtrasados.length
+      ? [{ id: "atrasado" as const, label: `Atrasado (Informe #${informesAtrasados.map((i) => i.numero).join(", #")})` }]
+      : []),
+  ];
+  if (estatus.length === 0) estatus.push({ id: "al_dia", label: "Al día" });
+
+  return {
+    propuestaId: prop.id,
+    numero: prop.numero,
+    egresado: datosEgresado,
+    estatus,
+    bandeja: [...semanasPendientes, ...informesPendientes],
+    porcentajeAvance,
+    mesActual: grupoActual?.periodo ?? null,
+    semanaActual: grupoActual?.semana ?? null,
+    pendientesRevision,
+    informesPorRevisar: informes.filter((i) => i.estado === "enviado").length,
+    informesAtrasados: informesAtrasados.map((i) => i.numero),
+    informes: informes.map((i) => ({ id: i.id, numero: i.numero, cerrado: i.cerrado, estado: i.estado })),
+    informePorVencer: proximoInforme && diasProximo !== null && diasProximo <= 7 ? { numero: proximoInforme.numero, dias: diasProximo } : null,
+  };
+}
+
+/**
  * Resumen del seguimiento de los estudiantes del asesor y su bandeja global de revisión: las semanas enviadas y los
  * informes por aprobar de todos sus estudiantes, ordenados por días de espera (lo más urgente primero).
  */
@@ -696,98 +803,7 @@ export async function getResumenSeguimientoAsesor() {
         )
       );
 
-    const resumen = await Promise.all(
-      props.map(async (prop) => {
-        const { actividades: acts, registros } = await ensureRegistros(prop.id);
-        if (acts.length === 0) return null;
-
-        const registrosPorActividad = new Map(registros.map((r) => [r.actividadId, r]));
-        const grupos = calcularHabilitacion(acts, registrosPorActividad);
-        const grupoActual = grupoActualDe(grupos);
-
-        const completadas = registros.filter((r) => ESTADOS_REGISTRADOS.includes(r.estado)).length;
-        const porcentajeAvance = Math.round((completadas / acts.length) * 100);
-        const pendientesRevision = contarSemanasPorRevisar(grupos);
-
-        const [egresado] = await db.select().from(usuarios).where(eq(usuarios.id, prop.egresadoId)).limit(1);
-        const infResult = await ensureInformesMensuales(prop.id);
-        const totalInformes = (await reglasPasantiaDePropuesta(prop.id)).periodos;
-        const informes = "informes" in infResult && infResult.informes ? infResult.informes : [];
-        const datosEgresado = { nombreCompleto: egresado?.nombreCompleto ?? "", carnet: egresado?.carnet ?? "" };
-
-        const semanasPendientes: EntradaBandejaAsesor[] = grupos
-          .filter((g) => estadoSemanaAsesor(g.actividades.map((x) => x.registro?.estado || "pendiente")) === "por_revisar")
-          .map((g) => {
-            const envios = g.actividades.map((x) => x.registro?.enviadoEn?.getTime() ?? 0);
-            const enviadoEn = Math.max(...envios) > 0 ? new Date(Math.max(...envios)) : null;
-            const dias = diasDesde(enviadoEn);
-            const porRevisar = g.actividades.filter((x) => x.registro?.estado === "enviado").length;
-            return {
-              clave: `s-${prop.id}-${g.periodo}.${g.semana}`,
-              tipo: "semana" as const,
-              propuestaId: prop.id,
-              egresado: datosEgresado,
-              titulo: `Período ${g.periodo}, Subperíodo ${g.semana}`,
-              detalle: `${porRevisar} de ${g.actividades.length} actividad${g.actividades.length === 1 ? "" : "es"} por revisar`,
-              enviadoEn,
-              diasEsperando: dias,
-              fueraDePlazo: dias > DIAS_PLAZO_REVISION,
-              href: `/asesor/seguimiento/${prop.id}/semana/${g.periodo}/${g.semana}`,
-            };
-          });
-        const informesPendientes: EntradaBandejaAsesor[] = informes
-          .filter((i) => i.estado === "enviado")
-          .map((i) => {
-            const dias = diasDesde(i.enviadoEn);
-            return {
-              clave: `i-${i.id}`,
-              tipo: "informe" as const,
-              propuestaId: prop.id,
-              egresado: datosEgresado,
-              titulo: nombreInforme(i.numero, totalInformes),
-              detalle: i.cumplimiento === "fuera_de_tiempo" ? "Entregado fuera de tiempo" : "Por aprobar",
-              enviadoEn: i.enviadoEn,
-              diasEsperando: dias,
-              fueraDePlazo: dias > DIAS_PLAZO_REVISION,
-              href: `/asesor/seguimiento/${prop.id}/informe/${i.id}`,
-            };
-          });
-
-        // Estatus del estudiante para el panel: lo que requiere la atención del asesor o del estudiante.
-        const hoy = hoyISOElSalvador();
-        const periodosProp = await getPeriodosPropuesta(prop.id);
-        const enCorreccion = grupos.filter(
-          (g) => estadoSemanaAsesor(g.actividades.map((x) => x.registro?.estado || "pendiente")) === "en_correccion"
-        ).length;
-        const informesAtrasados = informes.filter((i) => {
-          if (i.estado === "enviado" || i.estado === "aprobado") return false;
-          const entrega = periodosProp.find((p) => p.num === i.numero)?.fin ?? i.fechaLimite;
-          return entrega < hoy;
-        });
-        const estatus: { id: "semana" | "informe" | "correccion" | "atrasado" | "al_dia"; label: string }[] = [
-          ...(semanasPendientes.length ? [{ id: "semana" as const, label: semanasPendientes.length > 1 ? `${semanasPendientes.length} subperíodos por revisar` : "Subperíodo por revisar" }] : []),
-          ...(informesPendientes.length ? [{ id: "informe" as const, label: informesPendientes.length > 1 ? `${informesPendientes.length} informes por aprobar` : "Informe por aprobar" }] : []),
-          ...(enCorreccion ? [{ id: "correccion" as const, label: "En corrección" }] : []),
-          ...(informesAtrasados.length
-            ? [{ id: "atrasado" as const, label: `Atrasado (Informe #${informesAtrasados.map((i) => i.numero).join(", #")})` }]
-            : []),
-        ];
-        if (estatus.length === 0) estatus.push({ id: "al_dia", label: "Al día" });
-
-        return {
-          propuestaId: prop.id,
-          numero: prop.numero,
-          egresado: datosEgresado,
-          estatus,
-          bandeja: [...semanasPendientes, ...informesPendientes],
-          porcentajeAvance,
-          mesActual: grupoActual?.periodo ?? null,
-          semanaActual: grupoActual?.semana ?? null,
-          pendientesRevision,
-          informesPorRevisar: informes.filter((i) => i.estado === "enviado").length,
-        };
-      })
-    );
+    const resumen = await Promise.all(props.map(resumenPasantia));
 
     const estudiantes = resumen.filter((r) => r !== null);
     const bandeja = estudiantes
@@ -1192,72 +1208,29 @@ export async function guardarBorradorRevision(
 
 // ─────────────────────────── Seguimiento del Coordinador/Administrador ───────────────────────────
 
-export async function getSeguimientoCoordinador() {
+/**
+ * Seguimiento del coordinador (specs/SEGUIMIENTO_COORDINADOR.md, G1): resumen de las pasantías en ejecución de la
+ * lista (ya filtrada por el alcance de quien consulta), con sus informes y el informe de visita.
+ */
+export async function getSeguimientoCoordinador(propuestaIds: number[]) {
   try {
     const session = await getSession();
     if (!session || !session.userId || (session.rol !== "coordinador" && session.rol !== "admin" && session.rol !== "decanato")) {
-      return { success: false, error: "No autorizado" };
+      return { success: false as const, error: "No autorizado" };
     }
-
-    const condiciones = [eq(propuestas.tipo, "pasantia"), eq(propuestas.estado, "en_ejecucion")];
-    if (session.rol === "coordinador") {
-      condiciones.push(eq(propuestas.coordinadorId, session.userId));
-    }
-
+    if (!propuestaIds.length) return { success: true as const, estudiantes: [], diasPlazoRevision: DIAS_PLAZO_REVISION };
     const props = await db
       .select()
       .from(propuestas)
-      .where(and(...condiciones));
-
-    const estudiantes = await Promise.all(
-      props.map(async (prop) => {
-        const { actividades: acts, registros } = await ensureRegistros(prop.id);
-        if (acts.length === 0) return null;
-
-        const registrosPorActividad = new Map(registros.map((r) => [r.actividadId, r]));
-        const grupos = calcularHabilitacion(acts, registrosPorActividad);
-        const grupoActual = grupoActualDe(grupos);
-
-        const completadas = registros.filter((r) => ESTADOS_REGISTRADOS.includes(r.estado)).length;
-        const porcentajeAvance = Math.round((completadas / acts.length) * 100);
-        const pendientesRevision = contarSemanasPorRevisar(grupos);
-
-        const [egresado] = await db
-          .select({ nombreCompleto: usuarios.nombreCompleto, carnet: usuarios.carnet, carrera: carreras.nombre })
-          .from(usuarios)
-          .leftJoin(carreras, eq(usuarios.carreraId, carreras.id))
-          .where(eq(usuarios.id, prop.egresadoId))
-          .limit(1);
-
-        const asesor = prop.asesorId
-          ? (await db.select().from(usuarios).where(eq(usuarios.id, prop.asesorId)).limit(1))[0] || null
-          : null;
-
-        const infResult = await ensureInformesMensuales(prop.id);
-        const informes = "informes" in infResult && infResult.informes ? infResult.informes : [];
-        const [visita] = await db
-          .select({ estado: informesVisita.estado })
-          .from(informesVisita)
-          .where(eq(informesVisita.propuestaId, prop.id))
-          .limit(1);
-
-        return {
-          propuestaId: prop.id,
-          numero: prop.numero,
-          visitaCompletada: visita?.estado === "completado",
-          egresado,
-          asesor: asesor?.nombreCompleto || "Sin asignar",
-          asesorId: asesor?.id ?? null,
-          mesActual: grupoActual?.periodo ?? null,
-          semanaActual: grupoActual?.semana ?? null,
-          porcentajeAvance,
-          pendientesRevision,
-          informes: informes.map((i) => ({ id: i.id, numero: i.numero, cerrado: i.cerrado, estado: i.estado })),
-        };
-      })
-    );
-
-    return { success: true, estudiantes: estudiantes.filter((e) => e !== null) };
+      .where(and(inArray(propuestas.id, propuestaIds), eq(propuestas.tipo, "pasantia"), eq(propuestas.estado, "en_ejecucion")));
+    const visitas = props.length
+      ? await db.select({ propuestaId: informesVisita.propuestaId, estado: informesVisita.estado }).from(informesVisita).where(inArray(informesVisita.propuestaId, props.map((p) => p.id)))
+      : [];
+    const resumenes = await Promise.all(props.map(resumenPasantia));
+    const estudiantes = resumenes
+      .filter((r) => r !== null)
+      .map((r) => ({ ...r, visitaCompletada: visitas.some((v) => v.propuestaId === r.propuestaId && v.estado === "completado") }));
+    return { success: true as const, estudiantes, diasPlazoRevision: DIAS_PLAZO_REVISION };
   } catch (err: any) {
     console.error("Error en getSeguimientoCoordinador:", err);
     return { success: false, error: err.message || "Error al obtener el seguimiento" };

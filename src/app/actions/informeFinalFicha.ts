@@ -37,6 +37,7 @@ import { AUTORIDADES_ACADEMICAS } from "@/lib/informeFinal";
 import { resultadosPorObjetivo } from "@/lib/fichas/resultadosObjetivos";
 import { bloquesCronogramaComparado } from "@/lib/fichas/documentoProtocolo";
 import { bloquesBitacora, entradasBitacora } from "@/lib/fichas/bitacora";
+import { registrarEvento } from "@/lib/bitacora";
 import { fuentesCitadas, referenciasOrdenadas } from "@/lib/fichas/fuentes";
 import { fuentesDePropuesta } from "./fuentesTrabajo";
 import { notaImagen } from "@/lib/fuenteImagen";
@@ -551,6 +552,7 @@ export async function enviarCapitulo(propuestaId: number, espacioId: string): Pr
   if (!u || problemas.length > 0) return { success: false, error: problemas[0]?.mensaje ?? `Guarda "${e.titulo}" antes de enviarlo.` };
   ctx.estados[espacioId] = { ...est, estado: "enviado", version: u.numero, enviadoEn: new Date().toISOString() };
   await guardarEstados(propuestaId, ctx.estados);
+  await registrarEvento({ propuestaId, actorId: ctx.plan.miId, actorRol: "egresado", tipo: "capitulo_enviado", descripcion: `Envió el capítulo "${e.titulo}" del informe final.`, referencia: `capitulo:${espacioId}` });
   await avisarAsesor(propuestaId, `El equipo de la propuesta #${ctx.plan.propuesta.numero} envió el capítulo "${e.titulo}" del informe final para revisión.`);
   await notificarEquipo(propuestaId, "informe_final", `Se envió al asesor el capítulo "${e.titulo}" del informe final.`);
   refrescar(propuestaId);
@@ -572,6 +574,7 @@ export async function enviarDocumentoCompleto(propuestaId: number): Promise<Resu
     if (capituloEditable(ctx.fila.estado, est) && ctx.ultimas.has(e.id)) ctx.estados[e.id] = { ...est, estado: "enviado", version: ctx.ultimas.get(e.id)!.numero, enviadoEn: ahora };
   }
   await guardarEstados(propuestaId, ctx.estados);
+  await registrarEvento({ propuestaId, actorId: ctx.plan.miId, actorRol: "egresado", tipo: "capitulo_enviado", descripcion: "Envió el informe final completo para revisión.", referencia: "informe_final" });
   await avisarAsesor(propuestaId, `El equipo de la propuesta #${ctx.plan.propuesta.numero} envió el informe final completo para revisión.`);
   refrescar(propuestaId);
   return { success: true };
@@ -590,6 +593,15 @@ export async function revisarCapitulo(propuestaId: number, espacioId: string, de
   if (decision === "observar" && texto.length < 10) return { success: false, error: "Escribe las observaciones (al menos 10 caracteres)." };
   ctx.estados[espacioId] = { ...est, estado: decision === "aprobar" ? "aprobado" : "observado", comentario: texto || null, revisadoEn: new Date().toISOString() };
   await guardarEstados(propuestaId, ctx.estados);
+  await registrarEvento({
+    propuestaId,
+    actorId: ctx.plan.miId,
+    actorRol: "asesor",
+    tipo: decision === "aprobar" ? "capitulo_aprobado" : "capitulo_observado",
+    descripcion: `${decision === "aprobar" ? "Aprobó" : "Hizo observaciones a"} el capítulo "${e.titulo}" del informe final.`.replace("a el ", "al "),
+    detalle: texto || null,
+    referencia: `capitulo:${espacioId}`,
+  });
   await notificarEquipo(propuestaId, "informe_final", decision === "aprobar" ? `El asesor aprobó el capítulo "${e.titulo}" del informe final.` : `El asesor hizo observaciones al capítulo "${e.titulo}": ${texto}`);
   refrescar(propuestaId);
   return { success: true };
@@ -623,6 +635,7 @@ export async function entregarInformeFinal(propuestaId: number): Promise<Resulta
   if (d.pendientesAprobacion.length > 0) return { success: false, error: `Faltan capítulos por aprobar: ${d.pendientesAprobacion.join(", ")}.` };
   if (!d.ratificacion.completa) return { success: false, error: `Falta que ratifiquen la versión final: ${d.ratificacion.firmas.filter((f) => !f.vigente).map((f) => f.nombre).join(", ")}.` };
   await db.update(informesFinalesFicha).set({ estado: "entregado", huellaFinal: d.huellaActual, entregadoEn: new Date(), actualizadoEn: new Date() }).where(eq(informesFinalesFicha.propuestaId, propuestaId));
+  await registrarEvento({ propuestaId, actorId: d.plan.miId, actorRol: "egresado", tipo: "informe_final_entregado", descripcion: `Entregó la versión final del ${d.etapa.nombre.toLowerCase()}, ratificada por el equipo.`, referencia: "informe_final" });
   await avisarAsesor(propuestaId, `El equipo de la propuesta #${d.plan.propuesta.numero} entregó la versión final del ${d.etapa.nombre.toLowerCase()}.`);
   await notificarEquipo(propuestaId, "informe_final", `Se entregó la versión final del ${d.etapa.nombre.toLowerCase()} al asesor.`);
   refrescar(propuestaId);
@@ -638,6 +651,15 @@ export async function revisarInformeFinal(propuestaId: number, decision: "aproba
   if (ctx.fila.estado !== "entregado") return { success: false, error: "El informe final no está entregado." };
   const texto = comentario.trim();
   if (texto.length < 20) return { success: false, error: "Escribe tu dictamen del informe final (al menos 20 caracteres)." };
+  await registrarEvento({
+    propuestaId,
+    actorId: ctx.plan.miId,
+    actorRol: "asesor",
+    tipo: decision === "aprobar" ? "informe_final_aprobado" : "informe_final_devuelto",
+    descripcion: decision === "aprobar" ? `Aprobó el ${ctx.etapa.nombre.toLowerCase()}.` : "Devolvió el informe final con observaciones.",
+    detalle: texto,
+    referencia: "informe_final",
+  });
   if (decision === "aprobar") {
     await db.update(informesFinalesFicha).set({ estado: "aprobado", aprobadoEn: new Date(), comentarioFinal: texto, revisadoPor: ctx.plan.miId, actualizadoEn: new Date() }).where(eq(informesFinalesFicha.propuestaId, propuestaId));
     await notificarEquipo(propuestaId, "informe_final", `El asesor aprobó el ${ctx.etapa.nombre.toLowerCase()}: ${texto}`);

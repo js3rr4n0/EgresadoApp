@@ -12,6 +12,8 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { propuestas } from "@/lib/schema";
 import { getSession } from "@/lib/session";
+import { procesoSeguimiento, DIAS_PLAZO_REVISION } from "@/lib/seguimientoCoordinacionServidor";
+import TarjetaSeguimiento from "@/components/coordinador/TarjetaSeguimiento";
 
 export default async function CoordinadorPropuestaProgresoPage({
   params,
@@ -47,9 +49,11 @@ export default async function CoordinadorPropuestaProgresoPage({
     return <RevisarAsignar propuestaId={pId} />;
   }
 
-  const [res, asesoresRes] = await Promise.all([
+  const [res, asesoresRes, proceso] = await Promise.all([
     getDetallePropuestaCoordinador(pId),
     getAsesoresFacultad(pId),
+    // Con asesor: cómo va el proceso, igual que en el seguimiento (specs/SEGUIMIENTO_COORDINADOR.md)
+    base?.asesorId ? procesoSeguimiento({ id: session.userId, rol: session.rol }, pId) : Promise.resolve(null),
   ]);
 
   if (!res || !res.success || !res.data) {
@@ -78,6 +82,17 @@ export default async function CoordinadorPropuestaProgresoPage({
 
   return (
     <div className="space-y-6">
+      {proceso && (
+        <section aria-labelledby="como-va" className="space-y-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="como-va" className="text-sm font-bold uppercase tracking-wide text-gray-600">Cómo va el proceso</h2>
+            <Link href="/coordinador/seguimiento" className="text-xs font-bold text-gray-700 underline hover:text-brand-red">
+              Volver al seguimiento
+            </Link>
+          </div>
+          <TarjetaSeguimiento p={proceso} diasPlazo={DIAS_PLAZO_REVISION} enDetalle />
+        </section>
+      )}
       {/* R3: fortaleza de la propuesta */}
       {requisitos && (
         <section className={`rounded-xl border shadow-sm overflow-hidden ${requisitos.listo ? "border-border bg-white" : "border-red-200 bg-white"}`}>

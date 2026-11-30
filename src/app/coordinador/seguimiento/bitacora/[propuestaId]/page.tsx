@@ -4,6 +4,7 @@ import { getSession } from "@/lib/session";
 import { getBitacoraPropuesta } from "@/app/actions/bitacora";
 import { DESCRIPCION_BITACORA, leerFiltroBitacora, type FiltroBitacora } from "@/lib/bitacoraEventos";
 import BitacoraLista from "@/components/BitacoraLista";
+import EncabezadoCoordinacion from "@/components/coordinador/EncabezadoCoordinacion";
 
 export default async function BitacoraEgresadoCoordinadorPage({
   params,
@@ -27,29 +28,25 @@ export default async function BitacoraEgresadoCoordinadorPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
-        <div>
-          <h1 className="text-xl font-extrabold text-card-dark">Bitácora del proceso</h1>
-          <p className="text-xs text-muted mt-1 font-semibold">
-            {res.success && res.egresado ? `${res.egresado.nombreCompleto} (${res.egresado.carnet})` : ""}
-            {res.success && res.asesor ? (
-              <>
-                {" — Asesor: "}
-                <Link href={`/coordinador/seguimiento/asesor/${res.asesor.id}`} className="underline hover:text-brand-red">
-                  {res.asesor.nombreCompleto}
-                </Link>
-              </>
-            ) : null}
-            . {DESCRIPCION_BITACORA}
-          </p>
-        </div>
-        <Link
-          href="/coordinador/seguimiento"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs transition-colors shadow-2xs w-fit"
-        >
-          Volver al seguimiento
-        </Link>
-      </div>
+      <EncabezadoCoordinacion
+        titulo="Bitácora del proceso"
+        extra={
+          <Link href="/coordinador/seguimiento" className="inline-block rounded-lg border border-rose-300/60 bg-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-white/20">
+            Volver al seguimiento
+          </Link>
+        }
+      >
+        {res.success && res.egresado ? `${res.egresado.nombreCompleto} (${res.egresado.carnet})` : ""}
+        {res.success && res.asesor ? (
+          <>
+            {" · Asesor: "}
+            <Link href={`/coordinador/seguimiento/asesor/${res.asesor.id}`} className="font-semibold text-white underline">
+              {res.asesor.nombreCompleto}
+            </Link>
+          </>
+        ) : null}
+        . {DESCRIPCION_BITACORA}
+      </EncabezadoCoordinacion>
 
       {!res.success || !res.eventos ? (
         <div className="p-5 bg-red-50 text-red-700 border border-red-200 rounded-xl text-sm font-bold">{res.error}</div>

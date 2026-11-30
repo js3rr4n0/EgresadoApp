@@ -752,6 +752,25 @@ export const solicitudesBaja = pgTable(
   ]
 );
 
+// G5 (specs/SEGUIMIENTO_COORDINADOR.md): recordatorios enviados desde el seguimiento del coordinador al egresado o al asesor.
+// Script: scripts/crear_recordatorios_seguimiento.ts
+export const recordatoriosSeguimiento = pgTable(
+  "recordatorios_seguimiento",
+  {
+    id: serial("id").primaryKey(),
+    propuestaId: integer("propuesta_id")
+      .notNull()
+      .references(() => propuestas.id, { onDelete: "cascade" }),
+    destinatario: varchar("destinatario", { length: 10 }).notNull(), // egresado | asesor
+    enviadoPor: integer("enviado_por").references(() => usuarios.id, { onDelete: "set null" }),
+    rolRemitente: varchar("rol_remitente", { length: 20 }).notNull(),
+    motivo: varchar("motivo", { length: 200 }),
+    mensaje: text("mensaje").notNull(),
+    creadoEn: timestamp("creado_en", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("recordatorios_seguimiento_propuesta_idx").on(table.propuestaId, table.creadoEn)]
+);
+
 // D8 (specs/COORDINADOR_ASIGNACION.md): quién resolvió cada baja (coordinador o administración).
 // Script: scripts/crear_cambio_asesor.ts
 export const bajasResueltas = pgTable("bajas_resueltas", {

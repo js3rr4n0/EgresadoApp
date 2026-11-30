@@ -61,6 +61,7 @@ import { validarContenidoRegistro } from "../../src/lib/reglasRegistroActividad"
 import { configFinalFase1, estructuraFinal, leerConfigFinal, leerConfigPeriodo, problemasCapituloExtra, problemasConfigFinal } from "../../src/lib/fichas/documentoFinalPasantia";
 import { anexosFinal } from "../../src/lib/informeFinal";
 import { seOfreceEn, sedesPorCarrera } from "../../src/lib/carrerasSedes";
+import { semaforoAntes, semaforoEjecucion, vencimientosCronograma } from "../../src/lib/seguimientoCoordinacion";
 import { adelantable, periodosPlanificados, ganttPlan, responsables, actividadesDelPeriodo, arrastradasAlPeriodo, avancePorNodo, validarRegistroProyecto, faltaParaAvance, aplanar, cambioNoPermitido, cargaPorIntegrante, numerar, planEjemplo, planIndividual, productosDe, totalesNodo, validarPlanEquipo, type NodoPlan } from "../../src/lib/fichas/planTrabajo";
 
 let fallas = 0;
@@ -2020,6 +2021,37 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   comprobar("S1: pendientes del asesor (solo los suyos y no los «no aplica»)", pendientesAsesor("pre_ejecucion", rp) === 1 && pendientesAsesor("pre_ejecucion", re) === 2 && pendientesAsesor("revision", rp) === 1 && pendientesAsesor("ejecucion", rp) === 0);
   const orden = [{ pendientesAsesor: 0, diasRestantes: 2, numero: 1 }, { pendientesAsesor: 1, diasRestantes: 10, numero: 2 }, { pendientesAsesor: 1, diasRestantes: -3, numero: 3 }].sort(compararUrgencia).map((x) => x.numero).join(",");
   comprobar("S1: primero lo que espera al asesor y con menos días", orden === "3,2,1");
+}
+
+// Seguimiento del coordinador (30-nov-2026, G1 y G2): semáforo y a quién le toca
+{
+  const req = requisitosProceso("proyecto", { plan: null, dictamen_propuesta: "2026-12-01", dictamen_plan: null, primer_contacto: "no_aplica" }, "redactando");
+  const completos = requisitosProceso("proyecto", { plan: "2026-12-01", dictamen_propuesta: "2026-12-01", dictamen_plan: "2026-12-02", primer_contacto: "no_aplica" }, "aprobado");
+  const a1 = semaforoAntes("pre_ejecucion", { transcurridos: 5, restantes: 16, retraso: 0 }, req);
+  const a2 = semaforoAntes("pre_ejecucion", { transcurridos: 16, restantes: 5, retraso: 0 }, req);
+  const a3 = semaforoAntes("pre_ejecucion", { transcurridos: 25, restantes: 0, retraso: 4 }, req);
+  comprobar("G2: antes de la ejecución, a tiempo, en riesgo desde el día 15 y atrasado después del 21", a1.semaforo === "a_tiempo" && a2.semaforo === "riesgo" && a3.semaforo === "atrasado");
+  comprobar("G2: cada requisito pendiente dice a quién le toca", a1.turnos.filter((t) => t.quien === "egresado").length === 1 && a1.turnos.filter((t) => t.quien === "asesor").length === 1);
+  comprobar("G2: con los requisitos completos le toca a coordinación dar inicio", semaforoAntes("pre_ejecucion", null, completos).turnos.map((t) => t.quien).join() === "coordinacion");
+  comprobar("G2: en revisión le toca al asesor; en ajustes, al equipo", semaforoAntes("revision", null, req).turnos[0].quien === "asesor" && semaforoAntes("ajustes", null, req).turnos[0].quien === "egresado");
+
+  const cols = [{ periodo: 1 }, { periodo: 2 }, { periodo: 3 }];
+  const hoja = (id: string, codigo: string, montos: number[]): NodoPlan => ({ id, codigo, nivel: 4, titulo: "Act", responsable: null, montos, hijos: [] });
+  const arbol: NodoPlan = { id: "og", codigo: "1", nivel: 1, titulo: "G", responsable: null, montos: [], hijos: [hoja("v", "1.1", [1, 0, 0]), hoja("e", "1.2", [1, 0, 0]), hoja("h", "1.3", [0, 1, 0]), hoja("f", "1.4", [0, 0, 1])] };
+  const regs = [
+    { nodoId: "e", periodo: 1, avance: 100, estado: "enviado" },
+    { nodoId: "v", periodo: 1, avance: 60, estado: "aprobado" },
+  ];
+  const c1 = vencimientosCronograma({ arbol, columnas: cols, registros: regs, periodoActual: 2, diasParaCierre: 3 });
+  comprobar("G2: actividad de un período cerrado sin terminar = vencida; la enviada al 100 % no es atraso del equipo", c1.vencidas.map((x) => x.codigo).join() === "1.1");
+  comprobar("G2: la del período actual que cierra en 7 días o menos queda por vencer; las futuras no cuentan", c1.porVencer.map((x) => x.codigo).join() === "1.3");
+  const c2 = vencimientosCronograma({ arbol, columnas: cols, registros: regs, periodoActual: 2, diasParaCierre: 10 });
+  comprobar("G2: con más de 7 días para el cierre no hay riesgo", c2.porVencer.length === 0);
+
+  const e1 = semaforoEjecucion({ pendientesAsesor: 2, masAntiguaAsesor: 5, atrasos: [], porVencer: [] }, 3);
+  const e2 = semaforoEjecucion({ pendientesAsesor: 0, masAntiguaAsesor: 0, atrasos: ["1 actividad vencida"], porVencer: [] }, 3);
+  const e3 = semaforoEjecucion({ pendientesAsesor: 1, masAntiguaAsesor: 1, atrasos: [], porVencer: [] }, 3);
+  comprobar("G2: en ejecución, revisiones fuera de plazo = en riesgo; atrasos del equipo = atrasado; dentro del plazo = a tiempo", e1.semaforo === "riesgo" && e1.turnos[0].quien === "asesor" && e2.semaforo === "atrasado" && e2.turnos[0].quien === "egresado" && e3.semaforo === "a_tiempo");
 }
 
 console.log(fallas === 0 ? "\nTodo en orden." : `\n${fallas} comprobación(es) fallaron.`);
