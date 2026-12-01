@@ -209,3 +209,13 @@ del sistema y procesos terminados fuera de esta pantalla.
 - Probado con `admin@uni.test` en el proyecto 70, la investigación 51 (antes de la ejecución) y la pasantía 65.
 - **Queda:** el menú marca «Por revisar y asignar» en esta página aunque se llegue desde el seguimiento. La «Fortaleza
   de la propuesta» sigue apareciendo también en procesos en ejecución.
+
+### Menú y fortaleza en la página del proceso. **Hecho (1-dic-2026).**
+- El proceso con asesor se abre dentro de la sección de la que viene: `/coordinador/seguimiento/[id]` (desde el
+  seguimiento) y `/coordinador/asignadas/[id]` (desde Asignadas), así el menú marca esa pestaña y «Volver» regresa ahí.
+  El cuerpo de la página pasó a `propuestas/[id]/PaginaProceso.tsx`; las tres rutas lo usan con su sección.
+- `/coordinador/propuestas/[id]` queda para «Por revisar y asignar» (sin asesor). Con asesor redirige al seguimiento, así
+  los enlaces de notificaciones y de Solicitudes también marcan «Seguimiento».
+- La «Fortaleza de la propuesta» ya no aparece en procesos en ejecución ni cerrados.
+- Probado con `admin@uni.test`: 41 (redirige al seguimiento), 51 (antes de la ejecución, con fortaleza), 74 desde
+  Asignadas (sin fortaleza, «Volver a asignadas») y 67 sin asesor (sigue en «Por revisar y asignar»).

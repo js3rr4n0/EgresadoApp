@@ -16,6 +16,8 @@ export interface OpcionPersona {
 
 export interface DatosPersonasCarta {
   empresaId: number | null;
+  /** Empresa nueva en revisión: la carta solo deja agregar personas nuevas, que se aprueban con ella. */
+  empresaPendiente: { solicitudId: number; nombre: string } | null;
   firmantes: OpcionPersona[];
   supervisores: OpcionPersona[];
   seleccion: { firmanteIds: number[]; supervisorId: number | null; sinSupervisor: boolean; motivoSinSupervisor: string };
@@ -48,6 +50,23 @@ const opcion = (p: { id: number; titulo: string | null; nombres: string; apellid
   telefono: p.telefono,
 });
 
+/**
+ * Solicitud de empresa nueva todavía sin revisar (EMPRESA_SUPERVISOR_FIRMANTE, pregunta 2). Mientras tanto la propuesta
+ * sigue en redacción y la carta junta a los firmantes y al supervisor que se aprueban con la empresa.
+ */
+export async function empresaNuevaPendiente(propuestaId: number): Promise<{ solicitudId: number; nombre: string } | null> {
+  const [s] = await db
+    .select({ id: solicitudesEmpresa.id, datos: solicitudesEmpresa.datos })
+    .from(solicitudesEmpresa)
+    .where(and(eq(solicitudesEmpresa.propuestaId, propuestaId), eq(solicitudesEmpresa.tipo, "nueva"), eq(solicitudesEmpresa.estado, "pendiente"), isNull(solicitudesEmpresa.empresaId)))
+    .orderBy(desc(solicitudesEmpresa.creadaEn))
+    .limit(1);
+  if (!s) return null;
+  const d = s.datos as { empresa?: { nombre?: string; targetEmpresaId?: number } } | null;
+  if (d?.empresa?.targetEmpresaId) return null;
+  return { solicitudId: s.id, nombre: String(d?.empresa?.nombre ?? "Empresa nueva").replace(/(\s*\((Matriz|Sucursal[^)]*)\))+$/gi, "").trim() };
+}
+
 /** Opciones de la empresa (de la sucursal de la propuesta o de la empresa en general) y lo elegido en la carta. */
 export async function datosPersonasCarta(propuestaId: number): Promise<DatosPersonasCarta> {
   const [prop] = await db.select({ empresaId: propuestas.empresaId, sucursalId: propuestas.sucursalId, supervisorId: propuestas.supervisorId }).from(propuestas).where(eq(propuestas.id, propuestaId));
@@ -73,6 +92,7 @@ export async function datosPersonasCarta(propuestaId: number): Promise<DatosPers
   };
   return {
     empresaId: prop?.empresaId ?? null,
+    empresaPendiente: prop?.empresaId ? null : await empresaNuevaPendiente(propuestaId),
     firmantes: listaFirmantes,
     supervisores: listaSupervisores,
     seleccion,

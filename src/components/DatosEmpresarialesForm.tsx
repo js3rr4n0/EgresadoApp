@@ -696,33 +696,6 @@ export default function DatosEmpresarialesForm({
                   </div>
                 </div>
 
-                {/* H29: el supervisor va en la misma solicitud, así basta una aprobación de administración. */}
-                {problemMode === "create_new" && (
-                  <div className="space-y-3 pt-4 border-t border-border">
-                    <div>
-                      <h4 className="text-sm font-bold text-card-dark">Supervisor en la empresa</h4>
-                      <p className="text-xs text-muted mt-0.5">Si lo registra aquí, se aprueba junto con la empresa y no hace falta otra solicitud.</p>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {([
-                        ["titulo", "Título (Ej: Ing., Lic.)"],
-                        ["nombres", "Nombres"],
-                        ["apellidos", "Apellidos"],
-                        ["cargo", "Cargo"],
-                        ["especialidad", "Especialidad"],
-                        ["telefono", "Teléfono"],
-                        ["correo", "Correo electrónico"],
-                      ] as const).map(([campo, etiqueta]) => (
-                        <div key={campo}>
-                          <label className="block text-xs font-bold text-card-dark mb-1">{etiqueta}</label>
-                          <input type={campo === "correo" ? "email" : "text"} aria-label={`Supervisor: ${etiqueta}`} value={revData.supervisor[campo] ?? ""}
-                            onChange={e => setRevData(p => ({ ...p, supervisor: { ...p.supervisor, [campo]: e.target.value } }))}
-                            className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red" />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
 
@@ -757,7 +730,9 @@ export default function DatosEmpresarialesForm({
               </div>
               <h3 className="text-xl font-bold text-card-dark mb-2">Advertencia de Revisión</h3>
               <p className="text-sm text-muted">
-                La empresa será mandada a revisión, se entrará en un estado de Revisión de empresa y si es aprobada podrá seguir con el proceso de llenado, hasta entonces la propuesta permanecerá bloqueada.<br/><br/>
+                {problemMode === "create_new"
+                  ? "La empresa nueva se manda a la administración. Puedes seguir redactando: en la carta de aceptación agrega a los firmantes y al supervisor, que se aprueban junto con la empresa. No podrás enviar la propuesta hasta que la aprueben."
+                  : "La corrección se manda a la administración y la propuesta queda en espera hasta que la revisen."}<br/><br/>
                 ¿Está usted de acuerdo?
               </p>
             </div>

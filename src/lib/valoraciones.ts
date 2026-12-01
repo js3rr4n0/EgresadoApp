@@ -47,8 +47,15 @@ export const ASPECTOS: Record<TipoValoracion, Aspecto[]> = {
 
 export const tipoDe = (rol: EvaluadorRol, objetivo: Objetivo): TipoValoracion => `${rol}_${objetivo}` as TipoValoracion;
 
-export function validarPuntajes(tipo: TipoValoracion, puntajes: Record<string, unknown>): string | null {
-  for (const a of ASPECTOS[tipo]) {
+/** Aspectos que tratan del supervisor: no se califican si el proceso trabajó sin él (EMPRESA_SUPERVISOR_FIRMANTE). */
+const ASPECTO_SUPERVISOR: Partial<Record<TipoValoracion, string>> = { egresado_empresa: "acompanamiento", asesor_empresa: "comunicacion" };
+
+export function aspectosDe(tipo: TipoValoracion, sinSupervisor = false): Aspecto[] {
+  return sinSupervisor ? ASPECTOS[tipo].filter((a) => a.clave !== ASPECTO_SUPERVISOR[tipo]) : ASPECTOS[tipo];
+}
+
+export function validarPuntajes(tipo: TipoValoracion, puntajes: Record<string, unknown>, sinSupervisor = false): string | null {
+  for (const a of aspectosDe(tipo, sinSupervisor)) {
     const v = puntajes[a.clave];
     if (typeof v !== "number" || !Number.isInteger(v) || v < PUNTAJE_MINIMO || v > PUNTAJE_MAXIMO) {
       return `Califica «${a.nombre}» de ${PUNTAJE_MINIMO} a ${PUNTAJE_MAXIMO}.`;
@@ -64,8 +71,8 @@ export function promedio(valores: number[]): number | null {
   return v.length ? redondear(v.reduce((a, b) => a + b, 0) / v.length) : null;
 }
 
-export function promedioPuntajes(tipo: TipoValoracion, puntajes: Record<string, number>): number {
-  return promedio(ASPECTOS[tipo].map((a) => puntajes[a.clave]))!;
+export function promedioPuntajes(tipo: TipoValoracion, puntajes: Record<string, number>, sinSupervisor = false): number {
+  return promedio(aspectosDe(tipo, sinSupervisor).map((a) => puntajes[a.clave]))!;
 }
 
 // ── Visita de 90 días: preguntas que miden a la empresa, con el puntaje de cada opción ──

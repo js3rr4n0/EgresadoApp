@@ -114,7 +114,6 @@ function pasantia(): DefinicionFicha {
         espacios: [
           espacio("portada", "portada", "Portada", "Información general del trabajo", "propuestas.titulo"),
           espacio("empresa", "empresa", "Datos empresariales", "Información de la institución", "propuestas.empresa_id"),
-          espacio("supervisor", "supervisor", "Datos de supervisor", "Información del supervisor", "propuestas.supervisor_id"),
           carta("cartas_aceptacion"),
           espacio("cronograma", "cronograma", "Descripción de actividades", "Actividades que realizarás", "actividades"),
           espacio("justificacion", "texto", "Justificación del proceso", "Justificación y objetivos", "propuestas.justificacion_proceso"),

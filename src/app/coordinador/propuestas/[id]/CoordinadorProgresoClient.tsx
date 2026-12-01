@@ -27,6 +27,7 @@ interface CoordinadorProgresoClientProps {
     historial?: any[];
     bloqueoRequisitos?: boolean;
     asesores?: any[];
+    volver?: { href: string; texto: string } | null;
   };
 }
 
@@ -51,6 +52,7 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
   const asesores = Array.isArray(safeData.asesores) ? safeData.asesores : [];
   // D1: con requisitos sin cumplir no se asigna asesor (la lista se muestra arriba de la página)
   const bloqueoRequisitos = !!safeData.bloqueoRequisitos;
+  const volver = safeData.volver ?? { href: "/coordinador", texto: "Volver a las propuestas por revisar" };
 
   const [showAsesorModal, setShowAsesorModal] = useState(false);
   const [selectedAsesorId, setSelectedAsesorId] = useState<string>("");
@@ -100,9 +102,9 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
         <div className="flex items-center gap-4">
           <Link
-            href={asesor ? "/coordinador/seguimiento" : "/coordinador"}
+            href={volver.href}
             className="flex items-center justify-center w-10 h-10 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition-all border border-slate-200"
-            title={asesor ? "Volver al seguimiento" : "Volver a las propuestas por revisar"}
+            title={volver.texto}
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -155,7 +157,7 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
             </>
           )}
           <Link
-            href={asesor ? "/coordinador/seguimiento" : "/coordinador"}
+            href={volver.href}
             className="inline-flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-4 py-2.5 rounded-xl transition-colors border border-slate-200"
           >
             <span>Volver</span>

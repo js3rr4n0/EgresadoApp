@@ -8,6 +8,7 @@ import { carreras, fichas, fichasVersiones, fichasVersionesCohortes, integrantes
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { elegirVersion } from "./cohortesFicha";
 import { definicionBase } from "./fichasBase";
+import { elementoRetirado } from "./catalogo";
 import { esEtapaPropuesta, type DefinicionFicha, type Espacio, type Modalidad } from "./tipos";
 import { reglaObjetivosDe, rangoObjetivos, rangoPorPersona, type RangoObjetivos } from "./objetivos";
 
@@ -82,7 +83,8 @@ export async function fichaDePropuesta(propuestaId: number): Promise<FichaDeProp
 
 /** Espacios de la propuesta, en el orden de la ficha. */
 export function espaciosPropuesta(def: DefinicionFicha): Espacio[] {
-  return def.etapas.find(esEtapaPropuesta)?.espacios ?? [];
+  // Los elementos retirados del catálogo no se piden aunque la versión publicada los tenga (EMPRESA_SUPERVISOR_FIRMANTE, E1)
+  return (def.etapas.find(esEtapaPropuesta)?.espacios ?? []).filter((e) => !elementoRetirado(e.elemento));
 }
 
 /** Máximo de integrantes (líder incluido) según la ficha de la propuesta. */

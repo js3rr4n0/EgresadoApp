@@ -31,7 +31,9 @@ export async function guardarValoracion(
     if (destino.hecha) return { success: false, error: "Ya enviaste esta valoración." };
 
     const tipo = tipoDe(rol, objetivo);
-    const error = validarPuntajes(tipo, puntajes);
+    const { trabajaSinSupervisor } = await import("@/lib/constanciaSinSupervisorServidor");
+    const sinSupervisor = await trabajaSinSupervisor(propuestaId);
+    const error = validarPuntajes(tipo, puntajes, sinSupervisor);
     if (error) return { success: false, error };
     const texto = (comentario ?? "").trim().slice(0, LARGO_MAXIMO_COMENTARIO);
 
@@ -44,7 +46,7 @@ export async function guardarValoracion(
         objetivo,
         evaluadoId,
         puntajes,
-        promedio: promedioPuntajes(tipo, puntajes),
+        promedio: promedioPuntajes(tipo, puntajes, sinSupervisor),
         comentario: texto || null,
       })
       .onConflictDoNothing();

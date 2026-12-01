@@ -124,6 +124,8 @@ export default async function SeguimientoEgresadoPage({
     getPeriodosPropuesta(propuestaActiva.id),
   ]);
   const solicitudes = solicitudesRes.success && solicitudesRes.solicitudes ? solicitudesRes.solicitudes : [];
+  // Sin supervisor empresarial validado: los cambios no piden su nota (EMPRESA_SUPERVISOR_FIRMANTE)
+  const sinSupervisor = await (await import("@/lib/constanciaSinSupervisorServidor")).trabajaSinSupervisor(propuestaActiva.id);
   const informesMensualesList = informesRes.success && informesRes.informes ? informesRes.informes : [];
   const opciones =
     opcionesRes.success && opcionesRes.meses && opcionesRes.posicionActual && opcionesRes.actividades
@@ -688,7 +690,7 @@ export default async function SeguimientoEgresadoPage({
         </div>
       </div>
 
-      <SolicitudesCambioActividad propuestaId={propuestaActiva.id} opciones={opciones} solicitudesIniciales={solicitudes} />
+      <SolicitudesCambioActividad propuestaId={propuestaActiva.id} opciones={opciones} solicitudesIniciales={solicitudes} sinSupervisor={sinSupervisor} />
     </div>
   );
 }

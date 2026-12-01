@@ -53,15 +53,11 @@ export default function ProyectoPortadaForm({
 }: ProyectoPortadaFormProps) {
   const router = useRouter();
 
-  // Split full name into names and surnames approximately for display
-  const nombresSplit = (userDetails?.nombreCompleto || "").split(" ");
-  const half = Math.ceil(nombresSplit.length / 2);
-  const nombres = nombresSplit.slice(0, half).join(" ");
-  const apellidos = nombresSplit.slice(half).join(" ");
+  // E3 (specs/EMPRESA_SUPERVISOR_FIRMANTE.md): el nombre completo en un solo dato; antes se partía a la mitad
+  const nombreCompleto = (userDetails?.nombreCompleto || "").trim();
 
   const [titulo, setTitulo] = useState(initialTitulo || "");
   const [savingTitulo, setSavingTitulo] = useState(false);
-  const [nombreCompleto] = useState(userDetails?.nombreCompleto || "");
   const [carnet] = useState(userDetails?.carnet || "");
   const [error] = useState<string | null>(null);
   const [success] = useState<string | null>(null);
@@ -98,23 +94,22 @@ export default function ProyectoPortadaForm({
   const [modalSaving, setModalSaving] = useState(false);
 
   const [formData, setFormData] = useState({
-    nombres: nombres,
-    apellidos: apellidos,
+    nombreCompleto: nombreCompleto,
     carnet: userDetails?.carnet || "",
     carrera: userDetails?.carrera || "Carrera no asignada",
     mesEnvio: mesEnvio || "",
   });
 
   const handleSaveModal = async () => {
-    if (!formData.nombres.trim() || !formData.apellidos.trim() || !formData.carnet.trim()) {
-      alert("Por favor completa los campos de nombres, apellidos y carnet.");
+    if (formData.nombreCompleto.trim().split(/\s+/).length < 2 || !formData.carnet.trim()) {
+      alert("Escribe tu nombre completo (nombres y apellidos) y tu carnet.");
       return;
     }
 
     setModalSaving(true);
     const form = new FormData();
     form.append("propuestaId", propuestaId.toString());
-    form.append("nombrePropuesto", `${formData.nombres} ${formData.apellidos}`.trim());
+    form.append("nombrePropuesto", formData.nombreCompleto.trim().replace(/\s+/g, " "));
     form.append("carnetPropuesto", formData.carnet.trim());
     form.append("justificacion", "Corrección de datos personales/carnet solicitada desde portada.");
     
@@ -192,25 +187,12 @@ export default function ProyectoPortadaForm({
 
         <div className="space-y-5">
           <div>
-            <label className="block text-sm font-bold text-foreground mb-1.5">Nombres</label>
+            <label className="block text-sm font-bold text-foreground mb-1.5">Nombre completo</label>
             <div className="relative">
               <input 
                 type="text" 
                 readOnly 
-                value={nombres} 
-                className="w-full px-4 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 cursor-not-allowed focus:outline-none" 
-              />
-              <InputLock />
-            </div>
-          </div>
-          
-          <div>
-            <label className="block text-sm font-bold text-foreground mb-1.5">Apellidos</label>
-            <div className="relative">
-              <input 
-                type="text" 
-                readOnly 
-                value={apellidos} 
+                value={nombreCompleto} 
                 className="w-full px-4 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 cursor-not-allowed focus:outline-none" 
               />
               <InputLock />
@@ -351,25 +333,15 @@ export default function ProyectoPortadaForm({
             </div>
             
             <div className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-bold text-card-dark mb-1.5">Nombres <span className="text-brand-red">*</span></label>
-                  <input 
-                    type="text" 
-                    value={formData.nombres}
-                    onChange={(e) => setFormData({...formData, nombres: e.target.value})}
-                    className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red transition-colors"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-bold text-card-dark mb-1.5">Apellidos <span className="text-brand-red">*</span></label>
-                  <input 
-                    type="text" 
-                    value={formData.apellidos}
-                    onChange={(e) => setFormData({...formData, apellidos: e.target.value})}
-                    className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red transition-colors"
-                  />
-                </div>
+              <div>
+                <label className="block text-sm font-bold text-card-dark mb-1.5">Nombre completo <span className="text-brand-red">*</span></label>
+                <input
+                  type="text"
+                  value={formData.nombreCompleto}
+                  onChange={(e) => setFormData({...formData, nombreCompleto: e.target.value})}
+                  placeholder="Nombres y apellidos, como aparecen en tu documento"
+                  className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red transition-colors"
+                />
               </div>
 
               <div>

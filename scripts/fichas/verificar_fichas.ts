@@ -108,7 +108,8 @@ comprobar(
 comprobar(
   "Los pasos de la propuesta de pasantía coinciden con el asistente actual",
   pasantia.etapas.filter(esEtapaPropuesta)[0].espacios.map((e) => e.titulo).join(" | ") ===
-    "Portada | Datos empresariales | Datos de supervisor | Carta de Aceptación | Descripción de actividades | Justificación del proceso | Documentos del estudiante"
+    // Sin «Datos de supervisor»: se elige en la carta (specs/EMPRESA_SUPERVISOR_FIRMANTE.md, E2)
+    "Portada | Datos empresariales | Carta de Aceptación | Descripción de actividades | Justificación del proceso | Documentos del estudiante"
 );
 comprobar("El proyecto tiene 8 pasos", definicionBase("proyecto").etapas.filter(esEtapaPropuesta)[0].espacios.length === 8);
 comprobar("La investigación tiene 7 pasos", definicionBase("investigacion").etapas.filter(esEtapaPropuesta)[0].espacios.length === 7);
@@ -182,7 +183,7 @@ comprobar("Dos definiciones iguales no tienen cambios", compararDefiniciones(def
 {
   const nueva = definicionBase("pasantia");
   ejec(nueva).periodos = 4;
-  propuesta(nueva).espacios.splice(5, 1);
+  propuesta(nueva).espacios.splice(4, 1);
   const cambios = compararDefiniciones(definicionBase("pasantia"), nueva);
   comprobar("Detecta un espacio quitado", cambios.some((c) => c.includes('Se quitó el espacio "Justificación del proceso"')), cambios.join(" | "));
   comprobar("Detecta un cambio en la ejecución", cambios.some((c) => c.includes("períodos, 5 → 4")), cambios.join(" | "));

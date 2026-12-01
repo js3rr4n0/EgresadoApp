@@ -1,6 +1,6 @@
 // Validación de la definición de una ficha antes de guardarla o habilitarla. Módulo puro.
 // Devuelve la lista de problemas en lenguaje del administrador; una lista vacía significa que la ficha es válida.
-import { CATALOGO, elementoEnEtapa } from "./catalogo";
+import { CATALOGO, elementoEnEtapa, elementoRetirado } from "./catalogo";
 import { leerConfigFinal, problemasConfigFinal } from "./documentoFinalPasantia";
 import { esRecurso } from "./elementosRecurso";
 import { ELEMENTOS_CON_CAMPOS_EXTRA, problemasCampos, problemasElementoPropio, tieneFormaCampos, tieneFormaCopia } from "./elementosPropios";
@@ -139,6 +139,7 @@ function validarEspacios(etapa: EtapaConEspacios, def: DefinicionFicha, problema
       p(`el elemento "${esp.elemento}" no existe en el catálogo.`);
       continue;
     }
+    if (elementoRetirado(esp.elemento)) p(`ya no se usa. ${el.retirado} Quítalo de la ficha.`);
     if (idsEspacios.has(esp.id)) p(`el identificador "${esp.id}" está repetido.`);
     idsEspacios.add(esp.id);
     if (!esp.titulo.trim()) p("falta el título.");

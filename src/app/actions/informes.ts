@@ -46,6 +46,14 @@ export async function getOrCreateInformePrimerContacto(propuestaId: number) {
       const asesorId = prop.asesorId || session.userId;
       let supervisorId = prop.supervisorId;
 
+      // Sin supervisor validado por la administración: el primer contacto no aplica
+      if (!supervisorId) {
+        const { trabajaSinSupervisor } = await import("@/lib/constanciaSinSupervisorServidor");
+        if (await trabajaSinSupervisor(prop.id)) {
+          return { success: false, error: "No aplica: la propuesta trabaja sin supervisor empresarial, validado por la administración." };
+        }
+      }
+
       // Fallback: If supervisorId not on proposal, query supervisor of corporate proposal
       if (!supervisorId && prop.empresaId) {
         const [sup] = await db

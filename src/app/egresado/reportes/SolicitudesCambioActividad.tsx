@@ -74,8 +74,11 @@ export default function SolicitudesCambioActividad({
   propuestaId,
   opciones,
   solicitudesIniciales,
+  sinSupervisor = false,
 }: {
   propuestaId: number;
+  /** Trabaja sin supervisor empresarial (validado): no se pide su nota. */
+  sinSupervisor?: boolean;
   opciones: {
     meses: MesOpcion[];
     posicionActual: { mes: number; semana: number };
@@ -221,7 +224,7 @@ export default function SolicitudesCambioActividad({
 
   const puedeEnviar =
     justificacion.trim().length >= 15 &&
-    !!documento &&
+    (sinSupervisor || !!documento) &&
     (tipo === "agregar" || !!actividadSeleccionada) &&
     (!usaDestino || (!!mesDestino && !!semanaDestino)) &&
     (!usaTexto || (!!tituloPropuesto.trim() && !!descripcionPropuesta.trim()));
@@ -262,8 +265,8 @@ export default function SolicitudesCambioActividad({
           <h3 className="text-sm font-extrabold text-slate-900">Cambios al Cronograma (Gantt)</h3>
           <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
             Aplican únicamente a actividades no realizadas de su período actual (Período {opciones.posicionActual.mes}): lo que ya fue
-            enviado al asesor no puede modificarse. Todo cambio requiere justificación, la nota de solicitud o aprobación del supervisor empresarial y la aprobación de su asesor
-            designado antes de aplicarse.
+            enviado al asesor no puede modificarse. Todo cambio requiere justificación,{" "}
+            {sinSupervisor ? "" : "la nota de solicitud o aprobación del supervisor empresarial "}y la aprobación de su asesor designado antes de aplicarse.
           </p>
         </div>
         <button
@@ -279,6 +282,7 @@ export default function SolicitudesCambioActividad({
         mesActual={opciones.posicionActual.mes}
         eliminacionesMesActual={opciones.eliminacionesPorMes[opciones.posicionActual.mes] || 0}
         maxEliminacionesPorMes={opciones.maxEliminacionesPorMes}
+        sinSupervisor={sinSupervisor}
       />
 
       {solicitudesIniciales.length === 0 ? (
@@ -363,6 +367,7 @@ export default function SolicitudesCambioActividad({
                 mesActual={opciones.posicionActual.mes}
                 eliminacionesMesActual={opciones.eliminacionesPorMes[opciones.posicionActual.mes] || 0}
                 maxEliminacionesPorMes={opciones.maxEliminacionesPorMes}
+                sinSupervisor={sinSupervisor}
               />
 
               {(tipo === "eliminar" || tipo === "posponer") && (
@@ -563,7 +568,7 @@ export default function SolicitudesCambioActividad({
                 />
               </div>
 
-              <div className="space-y-1">
+              {!sinSupervisor && <div className="space-y-1">
                 <label className="block text-[10px] font-bold uppercase text-slate-400">
                   Nota de solicitud o aprobación del supervisor empresarial (obligatoria)
                 </label>
@@ -588,7 +593,7 @@ export default function SolicitudesCambioActividad({
                 <p className="text-[11px] text-slate-500">
                   El cambio afecta un cronograma firmado por el asesor y el supervisor; debe respaldarse con la conformidad del supervisor.
                 </p>
-              </div>
+              </div>}
             </div>
 
             <div className="p-5 border-t border-slate-200 flex justify-end gap-3">

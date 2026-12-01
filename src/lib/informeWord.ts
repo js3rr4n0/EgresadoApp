@@ -288,7 +288,7 @@ export function celda(
 function tablaDatosGenerales(d: InformeCompilado) {
   const anchoEtiqueta = 3300;
   const anchoValor = ANCHO_CONTENIDO - anchoEtiqueta;
-  const supervisorNombre = d.supervisor ? `${d.supervisor.nombres} ${d.supervisor.apellidos}` : "—";
+  const supervisorNombre = d.supervisor ? `${d.supervisor.nombres} ${d.supervisor.apellidos}` : d.sinSupervisor ? "Sin supervisor empresarial" : "—";
   const periodo =
     d.periodo?.inicio && d.periodo.fin
       ? `Del ${formatearFechaLarga(d.periodo.inicio)} al ${formatearFechaLarga(d.periodo.fin)}`
@@ -765,15 +765,15 @@ function tablaCronogramaReal(p: CambiosCronograma["cronograma"][number]) {
 
 /** Firmas del cronograma real: pasante, supervisor empresarial y asesor designado (se imprime y se firma a mano). */
 function firmasCronograma(d: InformeCompilado) {
-  const ancho = Math.floor(ANCHO_CONTENIDO / 3);
   const firmas = [
     { nombre: d.egresado?.nombreCompleto ?? "", cargo: "Pasante" },
     { nombre: d.supervisor ? `${d.supervisor.nombres} ${d.supervisor.apellidos}` : "", cargo: "Supervisor empresarial" },
     { nombre: d.asesor?.nombreCompleto ?? "", cargo: "Asesor designado" },
-  ];
+  ].filter((f) => !(d.sinSupervisor && f.cargo === "Supervisor empresarial"));
+  const ancho = Math.floor(ANCHO_CONTENIDO / firmas.length);
   return new Table({
-    width: { size: ancho * 3, type: WidthType.DXA },
-    columnWidths: [ancho, ancho, ancho],
+    width: { size: ancho * firmas.length, type: WidthType.DXA },
+    columnWidths: firmas.map(() => ancho),
     borders: sinBordes,
     rows: [
       new TableRow({

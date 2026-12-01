@@ -50,6 +50,11 @@ export interface ElementoCatalogo {
   /** Etapas en las que puede usarse; si falta, en todas las que se arman con espacios. */
   etapas?: EtapaDeEspacios[];
   parametros: DefinicionParametro[];
+  /**
+   * Elemento retirado del catálogo: ya no se ofrece al diseñar y las versiones publicadas que lo tienen omiten su paso.
+   * El texto dice dónde se pide ahora.
+   */
+  retirado?: string;
 }
 
 /** Texto provisional de la hoja de derechos de autoría (Q8): se reemplaza por el oficial cuando la universidad lo dé. */
@@ -104,6 +109,8 @@ export const CATALOGO: Record<ClaveElemento, ElementoCatalogo> = {
     nombre: "Datos del supervisor",
     grupo: "Institución",
     descripcion: "Supervisor de la empresa que acompaña el proceso.",
+    // specs/EMPRESA_SUPERVISOR_FIRMANTE.md (E1): el supervisor y los firmantes se eligen en la carta de aceptación.
+    retirado: "El supervisor y los firmantes se eligen en la Carta de aceptación, con la opción «Sin supervisor empresarial».",
     formularioEn: ["pasantia", "proyecto", "investigacion"],
     repetible: false,
     alcance: "equipo",
@@ -438,7 +445,12 @@ export const CATALOGO: Record<ClaveElemento, ElementoCatalogo> = {
 };
 
 /** Elementos del sistema (los de esta lista menos el genérico de los elementos propios). */
-export const ELEMENTOS_SISTEMA = Object.values(CATALOGO).filter((e) => e.clave !== "propio");
+export const ELEMENTOS_SISTEMA = Object.values(CATALOGO).filter((e) => e.clave !== "propio" && !e.retirado);
+
+/** El elemento se quitó del catálogo (specs/EMPRESA_SUPERVISOR_FIRMANTE.md): no se pide aunque una versión lo tenga. */
+export function elementoRetirado(clave: ClaveElemento): boolean {
+  return !!CATALOGO[clave]?.retirado;
+}
 
 /** El elemento puede usarse en esa etapa (propuesta o protocolo). */
 export const elementoEnEtapa = (clave: ClaveElemento, etapa: EtapaDeEspacios) => (CATALOGO[clave].etapas ?? ["propuesta", "protocolo", "informe_final"]).includes(etapa);

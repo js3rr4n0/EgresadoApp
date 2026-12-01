@@ -149,7 +149,7 @@ export default function TarjetaSeguimiento({ p, diasPlazo, enDetalle = false }: 
         {/* Acciones */}
         <div className="flex flex-row flex-wrap gap-2 lg:flex-col">
           {!enDetalle && (
-            <Link href={`/coordinador/propuestas/${p.id}`} className="whitespace-nowrap rounded-lg bg-brand-red px-3 py-1.5 text-center text-xs font-bold text-white hover:bg-brand-red-hover">
+            <Link href={`/coordinador/seguimiento/${p.id}`} className="whitespace-nowrap rounded-lg bg-brand-red px-3 py-1.5 text-center text-xs font-bold text-white hover:bg-brand-red-hover">
               Ver proceso
             </Link>
           )}

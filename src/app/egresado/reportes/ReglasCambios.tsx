@@ -4,11 +4,14 @@ export default function ReglasCambios({
   eliminacionesMesActual,
   maxEliminacionesPorMes,
   abierto = false,
+  sinSupervisor = false,
 }: {
   mesActual: number;
   eliminacionesMesActual: number;
   maxEliminacionesPorMes: number;
   abierto?: boolean;
+  /** Sin supervisor empresarial validado: no se pide su nota. */
+  sinSupervisor?: boolean;
 }) {
   return (
     <details open={abierto} className="group bg-slate-50 border border-slate-200 rounded-xl text-[11px]">
@@ -20,13 +23,18 @@ export default function ReglasCambios({
       <div className="px-4 pb-4 space-y-2 text-slate-600 font-medium">
         <ul className="list-disc pl-5 space-y-1">
           <li>
-            El cronograma fue aprobado y firmado por usted, su asesor designado y su supervisor empresarial. Solo se pueden
+            El cronograma fue aprobado y firmado por usted, su asesor designado{sinSupervisor ? "" : " y su supervisor empresarial"}. Solo se pueden
             solicitar cambios sobre actividades <strong>no realizadas de su período actual de 30 días</strong> (Período {mesActual}); lo
             que ya fue enviado al asesor y las actividades de otros períodos no pueden cambiarse.
           </li>
           <li>
-            Toda solicitud requiere una justificación y la <strong>nota de solicitud o aprobación del supervisor empresarial</strong>{" "}
-            (PDF, PNG o JPG de máximo 5 MB). El cambio se aplica únicamente cuando su asesor designado lo aprueba.
+            {sinSupervisor ? (
+              <>Toda solicitud requiere una justificación. Como trabaja sin supervisor empresarial, no se pide su nota.</>
+            ) : (
+              <>Toda solicitud requiere una justificación y la <strong>nota de solicitud o aprobación del supervisor empresarial</strong>{" "}
+              (PDF, PNG o JPG de máximo 5 MB).</>
+            )}{" "}
+            El cambio se aplica únicamente cuando su asesor designado lo aprueba.
           </li>
           <li>
             <strong>Eliminar:</strong> se permite {maxEliminacionesPorMes === 1 ? "una eliminación" : `${maxEliminacionesPorMes} eliminaciones`}{" "}

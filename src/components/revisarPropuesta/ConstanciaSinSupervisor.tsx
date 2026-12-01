@@ -3,6 +3,10 @@
 
 import { constanciaSinSupervisor } from "@/lib/constanciaSinSupervisorServidor";
 import { fechaLargaSV, horaSV } from "@/lib/fechasTexto";
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { propuestas } from "@/lib/schema";
+import { AVISO_PASANTIA_SIN_SUPERVISOR } from "@/lib/personasCarta";
 
 export default async function ConstanciaSinSupervisor({ propuestaId }: { propuestaId: number }) {
   let c;
@@ -12,6 +16,9 @@ export default async function ConstanciaSinSupervisor({ propuestaId }: { propues
     return null; // tabla todavía no creada en esta base
   }
   if (c.estado === "no_aplica") return null;
+  // Pasantía sin supervisor: el asesor asume su parte (specs/EMPRESA_SUPERVISOR_FIRMANTE.md, pregunta 3)
+  const [p] = await db.select({ tipo: propuestas.tipo }).from(propuestas).where(eq(propuestas.id, propuestaId));
+  const avisoPasantia = p?.tipo === "pasantia" ? <p className="text-xs font-semibold text-gray-800 mt-2">{AVISO_PASANTIA_SIN_SUPERVISOR}</p> : null;
 
   if (c.estado === "pendiente") {
     return (
@@ -21,6 +28,7 @@ export default async function ConstanciaSinSupervisor({ propuestaId }: { propues
           El egresado pidió trabajar sin supervisor empresarial y la administración todavía no lo aprueba.
         </p>
         {c.motivoEgresado && <p className="text-sm text-gray-800 mt-2 whitespace-pre-wrap">Motivo del egresado: {c.motivoEgresado}</p>}
+        {avisoPasantia}
       </section>
     );
   }
@@ -48,6 +56,7 @@ export default async function ConstanciaSinSupervisor({ propuestaId }: { propues
             <p className="text-gray-700 whitespace-pre-wrap">{c.motivoEgresado}</p>
           </div>
         )}
+        {avisoPasantia}
         <p className="text-xs text-gray-500">
           {c.validadaPor ? `Aprobó: ${c.validadaPor}` : "Aprobó la administración"}
           {c.validadaEn ? ` · ${fechaLargaSV(c.validadaEn)}, ${horaSV(c.validadaEn)}` : ""}

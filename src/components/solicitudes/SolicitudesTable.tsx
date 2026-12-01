@@ -21,6 +21,10 @@ function PersonaPropuesta({ p, rol }: { p: PersonaNueva; rol: string }) {
   );
 }
 
+/** Nombres y apellidos en un solo dato (EMPRESA_SUPERVISOR_FIRMANTE, E3). */
+const nombreDe = (p: { nombres?: string | null; apellidos?: string | null } | null | undefined) =>
+  [p?.nombres, p?.apellidos].filter((x) => x && x.trim()).join(" ") || "N/A";
+
 /** Detalle de una solicitud de la carta de aceptación (R5): firmantes y supervisor nuevos, o sin supervisor. */
 function DetalleCarta({ datos, empresa }: { datos: DatosSolicitudCarta; empresa?: string }) {
   return (
@@ -193,8 +197,11 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                 <td className="px-6 py-4">
                   {s.tipo === "carta" ? (
                     <div>
-                      <div className="font-bold text-foreground">{s.empresaTarget || "Empresa"}</div>
+                      <div className="font-bold text-foreground">{s.empresaTarget || "Empresa nueva en revisión"}</div>
                       <div className="text-xs text-muted">{resumenCarta(data)}</div>
+                      {!s.empresaTarget && data?.solicitudEmpresaId && s.estado === "pendiente" && (
+                        <div className="text-xs font-semibold text-sky-800">Se aprueba junto con la empresa nueva.</div>
+                      )}
                     </div>
                   ) : s.tipo === "datos_alumno" ? (
                     <div>
@@ -425,6 +432,15 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
               })()
             ) : (
               <>
+                {viewDetails.cartaVinculada && (
+                  <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-4 space-y-3">
+                    <h4 className="font-bold text-sky-900">Firmantes y supervisor de la carta, que se aprueban con la empresa</h4>
+                    <DetalleCarta datos={viewDetails.cartaVinculada} empresa={viewDetails.datos?.empresa?.nombre} />
+                    {viewDetails.cartaVinculada.sinSupervisor && (
+                      <p className="text-xs text-sky-900">«Sin supervisor empresarial» se aprueba aparte, con su mensaje, después de aprobar la empresa.</p>
+                    )}
+                  </div>
+                )}
                 <div>
                   <h4 className="font-bold text-brand-red border-b border-border pb-1 mb-4">Datos de la Empresa</h4>
                   
@@ -658,8 +674,7 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                             {targetSupervisor ? (
                               <>
                                 <div><span className="font-bold">Título:</span> {targetSupervisor.titulo || "N/A"}</div>
-                                <div><span className="font-bold">Nombres:</span> {targetSupervisor.nombres || "N/A"}</div>
-                                <div><span className="font-bold">Apellidos:</span> {targetSupervisor.apellidos || "N/A"}</div>
+                                <div><span className="font-bold">Nombre completo:</span> {nombreDe(targetSupervisor)}</div>
                                 <div><span className="font-bold">Cargo:</span> {targetSupervisor.cargo || "N/A"}</div>
                                 <div><span className="font-bold">Especialidad:</span> {targetSupervisor.especialidad || "N/A"}</div>
                                 <div><span className="font-bold">Teléfono:</span> {targetSupervisor.telefono || "N/A"}</div>
@@ -678,8 +693,7 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                               {targetSupervisor ? "Cambios Propuestos (Después)" : "Nuevo Supervisor A Registrar"}
                             </h5>
                             <div><span className="font-bold">Título:</span> {viewDetails.datos.supervisor?.titulo || "N/A"}</div>
-                            <div><span className="font-bold">Nombres:</span> {viewDetails.datos.supervisor?.nombres || "N/A"}</div>
-                            <div><span className="font-bold">Apellidos:</span> {viewDetails.datos.supervisor?.apellidos || "N/A"}</div>
+                            <div><span className="font-bold">Nombre completo:</span> {nombreDe(viewDetails.datos.supervisor)}</div>
                             <div><span className="font-bold">Cargo:</span> {viewDetails.datos.supervisor?.cargo || "N/A"}</div>
                             <div><span className="font-bold">Especialidad:</span> {viewDetails.datos.supervisor?.especialidad || "N/A"}</div>
                             <div><span className="font-bold">Teléfono:</span> {viewDetails.datos.supervisor?.telefono || "N/A"}</div>
@@ -691,8 +705,7 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                   ) : (
                     <div className="grid grid-cols-2 gap-4 mt-4">
                       <div><span className="font-bold">Título:</span> {viewDetails.datos.supervisor?.titulo || "N/A"}</div>
-                      <div><span className="font-bold">Nombres:</span> {viewDetails.datos.supervisor?.nombres || "N/A"}</div>
-                      <div><span className="font-bold">Apellidos:</span> {viewDetails.datos.supervisor?.apellidos || "N/A"}</div>
+                      <div><span className="font-bold">Nombre completo:</span> {nombreDe(viewDetails.datos.supervisor)}</div>
                       <div><span className="font-bold">Cargo:</span> {viewDetails.datos.supervisor?.cargo || "N/A"}</div>
                       <div><span className="font-bold">Especialidad:</span> {viewDetails.datos.supervisor?.especialidad || "N/A"}</div>
                       <div><span className="font-bold">Teléfono:</span> {viewDetails.datos.supervisor?.telefono || "N/A"}</div>

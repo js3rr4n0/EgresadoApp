@@ -25,7 +25,7 @@ import { ultimoRechazo } from "@/lib/expedientePropuesta";
 import { fechaCortaSV } from "@/lib/fechasTexto";
 import { documentosPorIntegrante, estadoRevision, type DocumentosIntegrante, type EstadoRevision } from "@/lib/revisionPropuestaServidor";
 import { verificarCapacidadEnvio } from "@/app/actions/proyecto";
-import { datosPersonasCarta, estadoPersonasCartaDe, type DatosPersonasCarta } from "@/lib/personasCartaServidor";
+import { datosPersonasCarta, empresaNuevaPendiente, estadoPersonasCartaDe, type DatosPersonasCarta } from "@/lib/personasCartaServidor";
 import type { EstadoPersonasCarta } from "@/lib/personasCarta";
 import ObjetivosProyectoForm from "@/components/proyecto/ObjetivosProyectoForm";
 import TextoEspacioForm from "@/components/proyecto/TextoEspacioForm";
@@ -119,9 +119,9 @@ export default async function EgresadoPage({
   const isProyecto = propuesta?.tipo === "proyecto";
   const isInvestigacion = propuesta?.tipo === "investigacion";
   const isMultiUserFlow = isProyecto || isInvestigacion;
-  // Pasantía con ficha (entrega W1): sus pasos salen de la ficha, con los formularios de la fase 1. Sin versión de ficha
-  // (las propuestas anteriores), sigue el asistente de la fase 1 con sus pasos fijos.
-  const isPasantiaFicha = propuesta?.tipo === "pasantia" && !!propuesta.fichaVersionId;
+  // Pasantía (entrega W1): sus pasos salen de su ficha; sin versión de ficha (las propuestas anteriores), de la ficha base,
+  // que reproduce la fase 1 (specs/EMPRESA_SUPERVISOR_FIRMANTE.md, E2: ya no hay asistente aparte de pasos fijos).
+  const isPasantiaFicha = propuesta?.tipo === "pasantia";
   const usaFicha = isMultiUserFlow || isPasantiaFicha;
 
   // Proyecto e investigación: los pasos salen de la ficha ligada a la propuesta (o de la ficha base, que es la fase 1 tal cual).
@@ -153,6 +153,8 @@ export default async function EgresadoPage({
   let pendientesEnvio: string[] = [];
   let revisionDoc: EstadoRevision = { confirmada: false, cambioDespues: false, confirmadaEn: null };
   let personasCarta: DatosPersonasCarta | null = null;
+  // Empresa nueva en revisión (EMPRESA_SUPERVISOR_FIRMANTE, pregunta 2): no detiene la redacción
+  let empresaNueva: { solicitudId: number; nombre: string } | null = null;
   let estadoPersonas: EstadoPersonasCarta | null = null;
   let empresasList: any[] = [];
   let sucursalesList: any[] = [];
@@ -173,15 +175,14 @@ export default async function EgresadoPage({
     detallesProj = await getDetallesProyecto(propuesta.id);
     respuestasProyecto = await getRespuestasEspacios(propuesta.id);
     cartaData = await getCartaAceptacion(propuesta.id);
-    // R5: firmantes y supervisor de la carta (proyecto e investigación). Si la base todavía no tiene las columnas,
-    // el paso se comporta como antes.
-    if (!isPasantiaFicha) {
-      try {
-        estadoPersonas = await estadoPersonasCartaDe(propuesta.id);
-        if (currentStep === numPasoProyecto("carta", -1)) personasCarta = await datosPersonasCarta(propuesta.id);
-      } catch {
-        estadoPersonas = null;
-      }
+    // R5: firmantes y supervisor de la carta, en las tres modalidades (EMPRESA_SUPERVISOR_FIRMANTE, E2). Si la base
+    // todavía no tiene las columnas, el paso se comporta como antes.
+    try {
+      if (!propuesta.empresaId) empresaNueva = await empresaNuevaPendiente(propuesta.id);
+      estadoPersonas = await estadoPersonasCartaDe(propuesta.id);
+      if (currentStep === numPasoProyecto("carta", -1)) personasCarta = await datosPersonasCarta(propuesta.id);
+    } catch {
+      estadoPersonas = null;
     }
 
     // Datos empresariales y supervisor (recorrido del 23-nov-2026): los mismos formularios y datos que en pasantía.
@@ -203,14 +204,14 @@ export default async function EgresadoPage({
       sucursalesList = await db.select().from(sucursales).where(eq(sucursales.empresaId, propuesta.empresaId)).orderBy(asc(sucursales.nombre));
     }
 
-    // Pasantía con ficha: la carta (con la empresa y el supervisor) y el cronograma, como en la fase 1.
+    // Pasantía: la carta (con la empresa, los firmantes y el supervisor) y el cronograma, como en la fase 1.
     if (isPasantiaFicha) {
       actividadesList = await getActividades(propuesta.id);
-      if (currentStep === numPasoProyecto("carta", -1) && propuesta.empresaId && propuesta.supervisorId) {
-        const { supervisores } = await import("@/lib/schema");
+      if (currentStep === numPasoProyecto("carta", -1) && propuesta.empresaId) {
         const [emp] = await db.select().from(empresas).where(eq(empresas.id, propuesta.empresaId));
-        const [sup] = await db.select().from(supervisores).where(eq(supervisores.id, propuesta.supervisorId));
-        if (emp && sup) empresaInfo = { nombre: emp.nombre, supervisor: `${sup.nombres} ${sup.apellidos}`, supervisorCargo: sup.cargo };
+        if (emp) empresaInfo = { nombre: emp.nombre };
+      } else if (empresaNueva) {
+        empresaInfo = { nombre: `${empresaNueva.nombre} (en revisión)` };
       }
     }
 
@@ -228,51 +229,6 @@ export default async function EgresadoPage({
       } catch {
         pendientesEnvio = [...pendientesEnvio, "Falta preparar la base de datos para la revisión (script crear_revision_propuesta.ts)."];
       }
-    }
-  } else {
-    // Pasantía
-    if (currentStep === 4) {
-      cartaData = await getCartaAceptacion(propuesta.id);
-      if (propuesta.empresaId && propuesta.supervisorId) {
-        const { empresas, supervisores } = await import("@/lib/schema");
-        const empresaRows = await db.select().from(empresas).where(eq(empresas.id, propuesta.empresaId));
-        const supervisorRows = await db.select().from(supervisores).where(eq(supervisores.id, propuesta.supervisorId));
-        if (empresaRows.length > 0 && supervisorRows.length > 0) {
-          empresaInfo = {
-            nombre: empresaRows[0].nombre,
-            supervisor: `${supervisorRows[0].nombres} ${supervisorRows[0].apellidos}`,
-            supervisorCargo: supervisorRows[0].cargo,
-          };
-        }
-      }
-    }
-
-    if (currentStep === 5) {
-      cartaData = await getCartaAceptacion(propuesta.id);
-      actividadesList = await getActividades(propuesta.id);
-    }
-
-    if (currentStep === 7) {
-      const { documentosEgresado } = await import("@/lib/schema");
-      documentosSubidos = await db.select().from(documentosEgresado).where(eq(documentosEgresado.egresadoId, propuesta.egresadoId));
-    }
-
-    if (currentStep === 2) {
-      const { sucursales, organigramasEmpresa } = await import("@/lib/schema");
-      empresasList = await db.select().from(empresas).orderBy(asc(empresas.nombre));
-      sucursalesList = await db.select().from(sucursales).orderBy(asc(sucursales.nombre));
-
-      const orgs = await db.select().from(organigramasEmpresa).orderBy(desc(organigramasEmpresa.subidoEn));
-      empresasList = empresasList.map((emp) => {
-        const latestOrg = orgs.find((o) => o.empresaId === emp.id);
-        return latestOrg ? { ...emp, organigramaUrl: latestOrg.url } : emp;
-      });
-    }
-
-    if (currentStep === 3 && propuesta.empresaId) {
-      const { supervisores, sucursales } = await import("@/lib/schema");
-      supervisoresList = await db.select().from(supervisores).where(eq(supervisores.empresaId, propuesta.empresaId)).orderBy(asc(supervisores.nombres));
-      sucursalesList = await db.select().from(sucursales).where(eq(sucursales.empresaId, propuesta.empresaId)).orderBy(asc(sucursales.nombre));
     }
   }
 
@@ -304,6 +260,7 @@ export default async function EgresadoPage({
           return true;
         // Como en pasantía: empresa elegida y sin una solicitud de empresa pendiente o rechazada.
         case "empresa":
+          if (empresaNueva && propuesta.estado === "redactando") return true;
           return propuesta.empresaId !== null && !["pend_empresa_nueva", "pend_revision_datos", "empresa_rechazada"].includes(propuesta.estado);
         case "supervisor":
           return propuesta.supervisorId !== null && !["pend_empresa_nueva", "pend_revision_datos"].includes(propuesta.estado);
@@ -322,7 +279,8 @@ export default async function EgresadoPage({
         case "justificacion_pasantia":
           return !!propuesta.justificacionProceso;
         case "carta":
-          if (isPasantiaFicha) return cartaData !== null;
+          // Pasantía: además, firmantes y supervisor elegidos o enviados a la administración (E2)
+          if (isPasantiaFicha) return cartaData !== null && (estadoPersonas ? estadoPersonas.completo : true);
           // R5: firmantes y supervisor elegidos o enviados a la administración (con la solicitud pendiente se puede avanzar)
           return !!(cartaData?.archivoUrl && cartaData?.fechaEmision && cartaData?.fechaInicio && cartaData?.fechaFin &&
             (estadoPersonas ? estadoPersonas.completo : cartaData?.supNombres));
@@ -357,20 +315,6 @@ export default async function EgresadoPage({
       if (p.num === pasosProyecto.length || !completo(p) || !extrasCompletos(p)) break;
       maxAllowedStep = p.num + 1;
     }
-  } else {
-    // Pasantía logic
-    const isStep2Complete =
-      propuesta.empresaId !== null &&
-      propuesta.estado !== "pend_empresa_nueva" &&
-      propuesta.estado !== "pend_revision_datos" &&
-      propuesta.estado !== "empresa_rechazada" &&
-      propuesta.estado !== "datos_rechazados";
-    const isStep3Complete = isStep2Complete && propuesta.supervisorId !== null;
-    const isStep4Complete = isStep3Complete && (await getCartaAceptacion(propuesta.id)) !== null;
-    const isStep5Complete = isStep4Complete && (await getActividades(propuesta.id)).length > 0;
-    const isStep6Complete = isStep5Complete && propuesta.justificacionProceso !== null;
-
-    maxAllowedStep = isStep6Complete ? 7 : isStep5Complete ? 6 : isStep4Complete ? 5 : isStep3Complete ? 4 : isStep2Complete ? 3 : 2;
   }
 
   const estadosLabel: Record<string, string> = {
@@ -384,17 +328,7 @@ export default async function EgresadoPage({
     datos_rechazados: "Datos Rechazados",
   };
 
-  const steps = usaFicha
-    ? pasosProyecto.map((p) => ({ num: p.num, title: p.espacio.titulo, desc: p.espacio.descripcion }))
-    : [
-        { num: 1, title: "Portada", desc: "Información general del trabajo" },
-        { num: 2, title: "Datos empresariales", desc: "Información de la institución" },
-        { num: 3, title: "Datos de supervisor", desc: "Información del supervisor" },
-        { num: 4, title: "Carta de Aceptación", desc: "Documento de aceptación" },
-        { num: 5, title: "Descripción de actividades", desc: "Actividades que realizarás" },
-        { num: 6, title: "Justificación del proceso", desc: "Justificación y objetivos" },
-        { num: 7, title: "Documentos del estudiante", desc: "Documentos requeridos" },
-      ];
+  const steps = pasosProyecto.map((p) => ({ num: p.num, title: p.espacio.titulo, desc: p.espacio.descripcion }));
 
   const isLockedOther = isAnySubmitted && !isCurrentSubmitted;
   const isFormLocked = propuesta.bloqueada || propuesta.estado !== "redactando" || isLockedOther;
@@ -657,8 +591,8 @@ export default async function EgresadoPage({
                 Has enviado una solicitud para registrar o actualizar datos empresariales o de supervisor. No puedes avanzar en la redacción de tu propuesta hasta que la administración apruebe los datos.
               </p>
             </div>
-          ) : usaFicha ? (
-            /* RENDER PROYECTO, INVESTIGACIÓN Y PASANTÍA CON FICHA: en el orden de la ficha (P2, I2). Sin ficha, la base reproduce los pasos de la fase 1. */
+          ) : (
+            /* Las tres modalidades, en el orden de la ficha (P2, I2, W1). Sin ficha, la base reproduce los pasos de la fase 1. */
             (() => {
               const paso = pasosProyecto[currentStep - 1];
               if (!paso) return null;
@@ -698,7 +632,7 @@ export default async function EgresadoPage({
                     <div className="bg-white border border-border rounded-xl p-8 shadow-sm">
                       <h2 className="text-xl font-bold text-foreground mb-2">{e.titulo}</h2>
                       <p className="text-sm text-muted mb-8">{e.descripcion || "Digita los datos de la carta emitida por la empresa para validar tu pasantía."}</p>
-                      <CartaForm propuestaId={propuesta.id} initialData={cartaData} empresaInfo={empresaInfo} isLocked={isFormLocked}
+                      <CartaForm propuestaId={propuesta.id} initialData={cartaData} empresaInfo={empresaInfo} isLocked={isFormLocked} personas={personasCarta}
                         duracionDias={reglasPasantia.duracionDias} pasoSiguiente={currentStep + 1} pasoAnterior={Math.max(1, currentStep - 1)} />
                     </div>
                   )}
@@ -763,6 +697,15 @@ export default async function EgresadoPage({
                   {paso.tipo === "empresa" && isLeader && (
                     <div className="bg-white border border-border rounded-xl p-8 shadow-sm">
                       <h2 className="text-xl font-bold text-foreground mb-2">{e.titulo}</h2>
+                      {empresaNueva && (
+                        <div className="mb-6 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+                          <p className="font-bold">Empresa nueva en revisión: {empresaNueva.nombre}</p>
+                          <p className="text-xs mt-0.5">
+                            Puedes seguir redactando. En la carta de aceptación agrega a los firmantes y al supervisor: se aprueban junto con la
+                            empresa. No podrás enviar la propuesta hasta que la administración la apruebe.
+                          </p>
+                        </div>
+                      )}
                       <p className="text-sm text-muted mb-8">{e.descripcion || "Selecciona la empresa o institución donde se realizará el trabajo. Si no existe, solicita su registro."}</p>
                       <DatosEmpresarialesForm propuestaId={propuesta.id} initialEmpresaId={propuesta.empresaId} initialSucursalId={propuesta.sucursalId}
                         empresas={empresasList} sucursales={sucursalesList} pasoSiguiente={currentStep + 1} />
@@ -798,105 +741,6 @@ export default async function EgresadoPage({
                 </div>
               );
             })()
-          ) : (
-            /* RENDER PASANTÍA STEPS */
-            <div className="bg-white border border-border rounded-xl p-8 shadow-sm">
-              {currentStep === 1 && (
-                <>
-                  <h2 className="text-xl font-bold text-foreground mb-2">1. Portada</h2>
-                  <p className="text-sm text-muted mb-8">Verifica tus datos personales para pasar a la siguiente etapa.</p>
-                  <PortadaForm
-                    propuestaId={propuesta.id}
-                    initialData={{
-                      nombreCompleto: userDetails.nombreCompleto,
-                      carnet: userDetails.carnet,
-                      carrera: userDetails.carrera,
-                      tituloCarrera: userDetails.tituloCarrera,
-                      mesEnvio,
-                      titulo: propuesta.titulo,
-                    }}
-                  />
-                </>
-              )}
-
-              {currentStep === 2 && (
-                <>
-                  <h2 className="text-xl font-bold text-foreground mb-2">2. Datos empresariales</h2>
-                  <p className="text-sm text-muted mb-8">Selecciona la empresa o institución donde realizarás tu pasantía.</p>
-                  <DatosEmpresarialesForm
-                    propuestaId={propuesta.id}
-                    initialEmpresaId={propuesta.empresaId}
-                    initialSucursalId={propuesta.sucursalId}
-                    empresas={empresasList}
-                    sucursales={sucursalesList}
-                  />
-                </>
-              )}
-
-              {currentStep === 3 && (
-                <>
-                  <h2 className="text-xl font-bold text-foreground mb-2">3. Datos de supervisor</h2>
-                  <p className="text-sm text-muted mb-8">Selecciona tu supervisor dentro de la empresa elegida.</p>
-                  <DatosSupervisorForm
-                    propuestaId={propuesta.id}
-                    empresaId={propuesta.empresaId}
-                    initialSupervisorId={propuesta.supervisorId}
-                    supervisores={supervisoresList}
-                    sucursales={sucursalesList}
-                  />
-                </>
-              )}
-
-              {currentStep === 4 && (
-                <>
-                  <h2 className="text-xl font-bold text-foreground mb-2">4. Carta de Aceptación</h2>
-                  <p className="text-sm text-muted mb-8">Digita los datos de la carta emitida por la empresa para validar tu pasantía.</p>
-                  <CartaForm
-                    propuestaId={propuesta.id}
-                    initialData={cartaData}
-                    empresaInfo={empresaInfo}
-                    isLocked={isFormLocked}
-                  />
-                </>
-              )}
-
-              {currentStep === 5 && (
-                <>
-                  <h2 className="text-xl font-bold text-foreground mb-2">5. Descripción de Actividades</h2>
-                  <p className="text-sm text-muted mb-8">En esta etapa se gestiona y registra las actividades del plan por períodos.</p>
-                  <ActividadesForm
-                    propuestaId={propuesta.id}
-                    initialFechas={{ fechaInicio: cartaData?.fechaInicio || "", fechaFin: cartaData?.fechaFin || "" }}
-                    initialActividades={actividadesList}
-                    observaciones={propuesta.observaciones}
-                  />
-                </>
-              )}
-
-              {currentStep === 6 && (
-                <>
-                  <h2 className="text-xl font-bold text-foreground mb-2">6. Justificación del proceso</h2>
-                  <JustificacionForm
-                    propuestaId={propuesta.id}
-                    initialData={propuesta.justificacionProceso}
-                    isLocked={isFormLocked}
-                  />
-                </>
-              )}
-
-              {currentStep === 7 && (
-                <>
-                  <h2 className="text-xl font-bold text-foreground mb-2">7. Documentos del estudiante</h2>
-                  <p className="text-sm text-muted mb-8">Adjunción de los 3 documentos vitales del proceso.</p>
-                  <DocumentosEstudianteForm
-                    propuestaId={propuesta.id}
-                    isLocked={isFormLocked}
-                    documentosSubidos={documentosSubidos}
-                    prevStep={6}
-                  />
-                </>
-              )}
-            </div>
           )}
         </div>
       </div>

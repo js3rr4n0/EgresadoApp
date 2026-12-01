@@ -4,6 +4,7 @@ import { getSession } from "@/lib/session";
 import { misValoraciones, procesosParaValorar } from "@/lib/valoracionesServidor";
 import { tipoDe, type EvaluadorRol } from "@/lib/valoraciones";
 import FormularioValoracion from "./FormularioValoracion";
+import { trabajaSinSupervisor } from "@/lib/constanciaSinSupervisorServidor";
 
 const NOMBRE_TIPO: Record<string, string> = { pasantia: "Pasantía", proyecto: "Proyecto", investigacion: "Investigación" };
 
@@ -17,6 +18,7 @@ export default async function PaginaValoraciones({ rol, propuestaId }: { rol: Ev
   if (!proceso) notFound();
   const enviadas = await misValoraciones(session.userId, propuestaId);
   const pendientes = proceso.objetivos.filter((o) => !o.hecha).length;
+  const sinSupervisor = await trabajaSinSupervisor(propuestaId);
 
   const subtitulo = (objetivo: string, nombre: string) =>
     objetivo === "empresa"
@@ -62,6 +64,7 @@ export default async function PaginaValoraciones({ rol, propuestaId }: { rol: Ev
             evaluadoId={o.evaluadoId}
             titulo={titulo(o.objetivo)}
             subtitulo={subtitulo(o.objetivo, o.nombre)}
+            sinSupervisor={sinSupervisor}
             enviada={hecha ? { puntajes: hecha.puntajes as Record<string, number>, comentario: hecha.comentario, promedio: Number(hecha.promedio) } : null}
           />
         );

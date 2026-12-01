@@ -33,7 +33,14 @@ export async function leerSolicitudes(clase: "empresa" | "correccion") {
     .where(inArray(solicitudesEmpresa.tipo, tipos))
     .orderBy(desc(solicitudesEmpresa.creadaEn));
   // Las pendientes primero
-  const solicitudes = [...filas.filter((f) => f.estado === "pendiente"), ...filas.filter((f) => f.estado !== "pendiente")];
+  const ordenadas = [...filas.filter((f) => f.estado === "pendiente"), ...filas.filter((f) => f.estado !== "pendiente")];
+  // Empresa nueva: firmantes y supervisor de la carta que se aprueban con ella (EMPRESA_SUPERVISOR_FIRMANTE, pregunta 2)
+  const solicitudes = ordenadas.map((f) => {
+    const vinculada = f.tipo === "nueva" && f.estado === "pendiente"
+      ? filas.find((c) => c.tipo === "carta" && c.estado === "pendiente" && (c.datos as { solicitudEmpresaId?: number } | null)?.solicitudEmpresaId === f.id)
+      : undefined;
+    return { ...f, cartaVinculada: vinculada ? vinculada.datos : null };
+  });
 
   if (clase === "correccion") return { solicitudes, allEmpresas: [], allSucursales: [], allSupervisores: [] };
 

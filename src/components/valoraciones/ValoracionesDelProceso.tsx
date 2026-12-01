@@ -61,7 +61,7 @@ export default async function ValoracionesDelProceso({ propuestaId }: { propuest
                     <Nota valor={Number(v.promedio)} />
                   </div>
                   <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 mt-3">
-                    {ASPECTOS[v.tipo].map((a) => (
+                    {ASPECTOS[v.tipo].filter((a) => puntajes[a.clave] != null).map((a) => (
                       <li key={a.clave} className="flex justify-between text-xs">
                         <span className="text-gray-600">{a.nombre}</span>
                         <span className="font-bold text-gray-800">{formatoNota(puntajes[a.clave] ?? null)}</span>

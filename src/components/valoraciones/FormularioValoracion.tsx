@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { guardarValoracion } from "@/app/actions/valoraciones";
 import {
-  ASPECTOS,
+  aspectosDe,
   LARGO_MAXIMO_COMENTARIO,
   PUNTAJE_MAXIMO,
   PUNTAJE_MINIMO,
@@ -26,6 +26,7 @@ export default function FormularioValoracion({
   titulo,
   subtitulo,
   enviada,
+  sinSupervisor = false,
 }: {
   propuestaId: number;
   tipo: TipoValoracion;
@@ -35,8 +36,10 @@ export default function FormularioValoracion({
   subtitulo: string;
   /** Si ya se envió: lo que el usuario calificó (solo lectura). */
   enviada: { puntajes: Record<string, number>; comentario: string | null; promedio: number } | null;
+  /** Trabajó sin supervisor empresarial: no se califica al supervisor. */
+  sinSupervisor?: boolean;
 }) {
-  const aspectos = ASPECTOS[tipo];
+  const aspectos = aspectosDe(tipo, sinSupervisor);
   const [puntajes, setPuntajes] = useState<Record<string, number>>({});
   const [comentario, setComentario] = useState("");
   const [guardando, setGuardando] = useState(false);

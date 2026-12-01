@@ -65,6 +65,8 @@ export default function PersonasCarta({
   onChange,
   ultima,
   disabled,
+  avisoSinSupervisor,
+  empresaPendiente,
 }: {
   firmantes: OpcionPersona[];
   supervisores: OpcionPersona[];
@@ -72,6 +74,10 @@ export default function PersonasCarta({
   onChange: (v: EntradaPersonasCarta) => void;
   ultima: EstadoSolicitudCarta | null;
   disabled: boolean;
+  /** Qué pasa sin supervisor en esta modalidad (pasantía: lo asume el asesor). */
+  avisoSinSupervisor?: string;
+  /** Nombre de la empresa nueva en revisión: todavía no tiene personas registradas. */
+  empresaPendiente?: string;
 }) {
   const [nuevoFirmante, setNuevoFirmante] = useState<PersonaNueva | null>(null);
   const [errorNuevo, setErrorNuevo] = useState<string | null>(null);
@@ -98,6 +104,15 @@ export default function PersonasCarta({
 
   return (
     <div className="space-y-6">
+      {empresaPendiente && (
+        <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          <p className="font-bold">{empresaPendiente} está en revisión de la administración</p>
+          <p className="text-xs mt-0.5">
+            Todavía no tiene firmantes ni supervisores registrados. Agrégalos aquí como nuevos (o elige «Sin supervisor empresarial»):
+            se aprueban junto con la empresa.
+          </p>
+        </div>
+      )}
       {/* Estado de la solicitud a la administración */}
       {ultima?.estado === "pendiente" && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -205,6 +220,7 @@ export default function PersonasCarta({
               <p className="text-[11px] text-amber-900">
                 Siempre se envía a la administración para que lo valide. Mínimo {MIN_MOTIVO} caracteres ({valor.motivoSinSupervisor.trim().length}).
               </p>
+              {avisoSinSupervisor && <p className="text-xs font-semibold text-amber-950">{avisoSinSupervisor}</p>}
             </div>
           )}
         </div>

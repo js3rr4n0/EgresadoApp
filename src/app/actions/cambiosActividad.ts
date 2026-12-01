@@ -332,7 +332,10 @@ export async function crearSolicitudCambioActividad(
       return { success: false, error: "Debe justificar el cambio con al menos 15 caracteres." };
     }
 
-    const errorDocumento = validarDocumentoSupervisor(datos.documentoSupervisor);
+    // Sin supervisor validado no hay quién firme la nota: basta la aprobación del asesor (EMPRESA_SUPERVISOR_FIRMANTE)
+    const { trabajaSinSupervisor } = await import("@/lib/constanciaSinSupervisorServidor");
+    const sinSupervisor = await trabajaSinSupervisor(propuestaId);
+    const errorDocumento = sinSupervisor && !datos.documentoSupervisor ? null : validarDocumentoSupervisor(datos.documentoSupervisor);
     if (errorDocumento) return { success: false, error: errorDocumento };
 
     const ctx = await cargarContextoCronograma(propuestaId);
@@ -352,8 +355,8 @@ export async function crearSolicitudCambioActividad(
       tituloPropuesto: usaTexto ? datos.tituloPropuesto!.trim() : null,
       descripcionPropuesta: usaTexto ? datos.descripcionPropuesta!.trim() : null,
       justificacion: datos.justificacion.trim(),
-      documentoSupervisorUrl: datos.documentoSupervisor!.dataUrl,
-      documentoSupervisorNombre: datos.documentoSupervisor!.nombre.trim().slice(0, 255),
+      documentoSupervisorUrl: datos.documentoSupervisor?.dataUrl ?? null,
+      documentoSupervisorNombre: datos.documentoSupervisor ? datos.documentoSupervisor.nombre.trim().slice(0, 255) : null,
     });
 
     const actividadSolicitud = datos.actividadId ? ctx.acts.find((a) => a.id === datos.actividadId) : null;

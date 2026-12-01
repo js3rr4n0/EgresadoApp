@@ -84,6 +84,9 @@ export async function getInformeCompilado(informeId: number) {
     const supervisor = prop.supervisorId
       ? (await db.select().from(supervisores).where(eq(supervisores.id, prop.supervisorId)).limit(1))[0] || null
       : null;
+    // Sin supervisor validado: los documentos lo dicen en lugar de un nombre (EMPRESA_SUPERVISOR_FIRMANTE)
+    const { trabajaSinSupervisor } = await import("@/lib/constanciaSinSupervisorServidor");
+    const sinSupervisor = !supervisor && (await trabajaSinSupervisor(prop.id));
 
     // El informe final (último período) consolida las actividades de los cinco períodos; los demás, solo las de su período.
     // Entrega W2: el último período de la ficha (fase 1: el quinto).
@@ -244,6 +247,7 @@ export async function getInformeCompilado(informeId: number) {
       asesor,
       empresa,
       supervisor,
+      sinSupervisor,
       esFinal: final,
       periodo,
       secciones,

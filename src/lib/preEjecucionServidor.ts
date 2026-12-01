@@ -71,7 +71,8 @@ export async function datosPreEjecucion(props: PropuestaPreEjecucion[], hoy: str
         dictamen_propuesta: doc("dictamen_propuesta"),
         dictamen_plan: doc("dictamen_plan_trabajo"),
         // El informe de primer contacto lo hace el asesor con el supervisor: sin supervisor no aplica (pregunta P2 de K).
-        primer_contacto: contacto?.estado === "enviado" ? dia(contacto.enviadoEn) ?? hoy : !p.supervisorId && p.tipo !== "pasantia" ? "no_aplica" : null,
+        // La pasantía solo queda sin supervisor con la validación de la administración (EMPRESA_SUPERVISOR_FIRMANTE).
+        primer_contacto: contacto?.estado === "enviado" ? dia(contacto.enviadoEn) ?? hoy : !p.supervisorId ? "no_aplica" : null,
       },
     });
   }

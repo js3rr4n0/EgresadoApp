@@ -327,7 +327,10 @@ async function evaluarRequisitosInforme(informe: InformeMensual, prop: Propuesta
   const faltantesPortada: string[] = [];
   if (!prop.asesorId) faltantesPortada.push("No hay asesor designado.");
   if (!prop.empresaId) faltantesPortada.push("No hay empresa registrada en la propuesta.");
-  if (!prop.supervisorId) faltantesPortada.push("No hay supervisor empresarial registrado en la propuesta.");
+  if (!prop.supervisorId) {
+    const { trabajaSinSupervisor } = await import("@/lib/constanciaSinSupervisorServidor");
+    if (!(await trabajaSinSupervisor(prop.id))) faltantesPortada.push("No hay supervisor empresarial registrado en la propuesta.");
+  }
   requisitos.push({
     id: "portada",
     titulo: "Datos generales de la portada",

@@ -313,7 +313,7 @@ export default function DocumentoFinal({ d }: { d: InformeCompilado }) {
                     { nombre: d.egresado?.nombreCompleto ?? "", cargo: "Pasante" },
                     { nombre: supervisor, cargo: "Supervisor empresarial" },
                     { nombre: d.asesor?.nombreCompleto ?? "", cargo: "Asesor designado" },
-                  ].map((firma) => (
+                  ].filter((firma) => !(d.sinSupervisor && firma.cargo === "Supervisor empresarial")).map((firma) => (
                     <div key={firma.cargo}>
                       <div className="doc-linea-firma" />
                       <p>{firma.nombre}</p>

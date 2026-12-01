@@ -59,7 +59,7 @@ export default async function InformeCompiladoPrintPage({ params }: { params: Pr
     ["Estudiante", egresado?.nombreCompleto || "—"],
     ["Carnet", egresado?.carnet || "—"],
     ["Asesor", asesor?.nombreCompleto || "Sin asignar"],
-    ["Supervisor empresarial", supervisor ? `${supervisor.nombres} ${supervisor.apellidos}` : "—"],
+    ["Supervisor empresarial", supervisor ? `${supervisor.nombres} ${supervisor.apellidos}` : d.sinSupervisor ? "Sin supervisor empresarial" : "—"],
     ["Cargo", supervisor?.cargo || "—"],
     ["Empresa o institución", empresa?.nombre || "—"],
   ];

@@ -20,6 +20,15 @@ export type ConstanciaSinSupervisor =
       validadaEn: string | null;
     };
 
+/**
+ * La propuesta trabaja sin supervisor empresarial con la validación de la administración (EMPRESA_SUPERVISOR_FIRMANTE,
+ * ejecución sin supervisor): no hay primer contacto, ni nota del supervisor en los cambios, ni aspectos del supervisor
+ * en las valoraciones, y los documentos lo dicen en lugar de un nombre.
+ */
+export async function trabajaSinSupervisor(propuestaId: number): Promise<boolean> {
+  return (await constanciaSinSupervisor(propuestaId).catch(() => ({ estado: "no_aplica" as const }))).estado === "validada";
+}
+
 export async function constanciaSinSupervisor(propuestaId: number): Promise<ConstanciaSinSupervisor> {
   const [carta] = await db
     .select({ sinSupervisor: cartasAceptacion.sinSupervisor, motivo: cartasAceptacion.motivoSinSupervisor })

@@ -7,8 +7,8 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { cartasAceptacion, firmantes, notificaciones, propuestas, solicitudesEmpresa, supervisores, usuarios } from "@/lib/schema";
 import { getSession } from "@/lib/session";
-import { revisarEntrada, type DatosSolicitudCarta, type EntradaPersonasCarta, type PersonaNueva } from "@/lib/personasCarta";
-import { ultimaSolicitudCarta } from "@/lib/personasCartaServidor";
+import { nombrePersona, revisarEntrada, type DatosSolicitudCarta, type EntradaPersonasCarta, type PersonaNueva } from "@/lib/personasCarta";
+import { empresaNuevaPendiente, ultimaSolicitudCarta } from "@/lib/personasCartaServidor";
 
 const limpiar = (p: PersonaNueva): PersonaNueva => ({
   nombreCompleto: String(p?.nombreCompleto ?? "").trim().slice(0, 255),
@@ -24,7 +24,9 @@ export async function guardarPersonasCarta(propuestaId: number, entrada: Entrada
   const [prop] = await db.select().from(propuestas).where(eq(propuestas.id, propuestaId));
   if (!prop || prop.egresadoId !== session.userId) return { success: false, error: "Solo el líder del equipo guarda la carta." };
   if (prop.bloqueada) return { success: false, error: "La propuesta está bloqueada mientras se revisa." };
-  if (!prop.empresaId) return { success: false, error: "Primero elige la empresa en el paso Datos empresariales." };
+  // Empresa nueva en revisión: solo personas nuevas (o sin supervisor), que se aprueban con la empresa
+  const empresaPendiente = prop.empresaId ? null : await empresaNuevaPendiente(propuestaId);
+  if (!prop.empresaId && !empresaPendiente) return { success: false, error: "Primero elige la empresa en el paso Datos empresariales." };
 
   const e: EntradaPersonasCarta = {
     firmanteIds: [...new Set((Array.isArray(entrada?.firmanteIds) ? entrada.firmanteIds : []).map(Number).filter(Number.isInteger))],
@@ -37,13 +39,16 @@ export async function guardarPersonasCarta(propuestaId: number, entrada: Entrada
   const problemas = revisarEntrada(e);
   if (problemas.length) return { success: false, error: problemas.join(" ") };
 
+  if (empresaPendiente && (e.firmanteIds.length || e.supervisorId != null)) {
+    return { success: false, error: "La empresa todavía está en revisión: agrega a los firmantes y al supervisor como nuevos." };
+  }
   // Lo elegido tiene que ser de la empresa de la propuesta
-  if (e.firmanteIds.length) {
+  if (e.firmanteIds.length && prop.empresaId) {
     const ok = await db.select({ id: firmantes.id }).from(firmantes).where(and(inArray(firmantes.id, e.firmanteIds), eq(firmantes.empresaId, prop.empresaId)));
     if (ok.length !== e.firmanteIds.length) return { success: false, error: "Algún firmante elegido no es de la empresa de la propuesta." };
   }
   let sup: typeof supervisores.$inferSelect | undefined;
-  if (e.supervisorId != null) {
+  if (e.supervisorId != null && prop.empresaId) {
     [sup] = await db.select().from(supervisores).where(and(eq(supervisores.id, e.supervisorId), eq(supervisores.empresaId, prop.empresaId)));
     if (!sup) return { success: false, error: "El supervisor elegido no es de la empresa de la propuesta." };
   }
@@ -54,7 +59,18 @@ export async function guardarPersonasCarta(propuestaId: number, entrada: Entrada
   const sinSupYaValidado = e.sinSupervisor && !!carta?.sinSupervisor && ultima?.estado === "aprobada" && !!ultima.datos.sinSupervisor
     && (carta?.motivoSinSupervisor ?? "").trim() === e.motivoSinSupervisor;
 
+  // El emisor de la carta es el primer firmante (la pasantía lo escribía a mano; E2)
+  let emisor: { nombre: string; cargo: string | null } | null = null;
+  if (e.firmanteIds.length) {
+    const [f] = await db.select().from(firmantes).where(eq(firmantes.id, e.firmanteIds[0]));
+    if (f) emisor = { nombre: nombrePersona(f), cargo: f.cargo };
+  } else if (e.firmantesNuevos.length) {
+    const f = e.firmantesNuevos[0];
+    emisor = { nombre: [f.titulo, f.nombreCompleto].filter(Boolean).join(" "), cargo: f.cargo || null };
+  }
+
   const valores = {
+    ...(emisor ? { emisorNombre: emisor.nombre.slice(0, 255), emisorCargo: emisor.cargo } : {}),
     firmanteIds: e.firmanteIds,
     supervisorId: sup?.id ?? null,
     sinSupervisor: e.sinSupervisor,
@@ -75,6 +91,7 @@ export async function guardarPersonasCarta(propuestaId: number, entrada: Entrada
   const datos: DatosSolicitudCarta = {
     origen: "carta",
     empresaId: prop.empresaId,
+    ...(empresaPendiente ? { solicitudEmpresaId: empresaPendiente.solicitudId } : {}),
     sucursalId: prop.sucursalId ?? null,
     firmantesNuevos: e.firmantesNuevos,
     supervisorNuevo: e.supervisorNuevo,

@@ -91,16 +91,15 @@ export async function requisitosAsignacion(propuestaId: number): Promise<Requisi
   }
 
   if (pideCarta) {
-    // 4. Firmantes y supervisor resueltos, sin solicitudes de «carta» pendientes (R5). En pasantía no se eligen
-    //    firmantes: basta el supervisor de la propuesta.
+    // 4. Firmantes y supervisor resueltos, sin solicitudes de «carta» pendientes (R5). Pasantía igual desde E2
+    //    (EMPRESA_SUPERVISOR_FIRMANTE); las enviadas antes, sin firmantes en la carta, cuentan con el supervisor.
     const [carta] = await db.select({ archivoUrl: cartasAceptacion.archivoUrl }).from(cartasAceptacion).where(eq(cartasAceptacion.propuestaId, propuestaId));
     let est: { listo: boolean; pendiente: boolean } | null;
-    if (p.tipo === "pasantia") {
-      est = { listo: p.supervisorId != null, pendiente: false };
-    } else {
-      const { estadoPersonasCartaDe } = await import("@/lib/personasCartaServidor");
-      est = await estadoPersonasCartaDe(propuestaId).catch(() => null);
-    }
+    const { estadoPersonasCartaDe } = await import("@/lib/personasCartaServidor");
+    est = await estadoPersonasCartaDe(propuestaId).catch(() => null);
+    const [conFirmantes] = await db.select({ ids: cartasAceptacion.firmanteIds, sin: cartasAceptacion.sinSupervisor }).from(cartasAceptacion).where(eq(cartasAceptacion.propuestaId, propuestaId));
+    const pasantiaAnterior = p.tipo === "pasantia" && !(conFirmantes?.ids?.length) && !conFirmantes?.sin;
+    if (pasantiaAnterior) est = { listo: p.supervisorId != null, pendiente: false };
     const cartaOk = !!carta?.archivoUrl && !!est?.listo;
     requisitos.push({
       clave: "carta",
@@ -111,8 +110,8 @@ export async function requisitosAsignacion(propuestaId: number): Promise<Requisi
         : est?.pendiente
           ? "La administración todavía no valida los firmantes o el supervisor nuevos."
           : !est?.listo
-            ? (p.tipo === "pasantia" ? "Falta el supervisor empresarial." : "Faltan los firmantes o el supervisor empresarial.")
-            : (p.tipo === "pasantia" ? "Carta subida y supervisor empresarial registrado." : "Firmantes y supervisor elegidos y validados."),
+            ? (pasantiaAnterior ? "Falta el supervisor empresarial." : "Faltan los firmantes o el supervisor empresarial.")
+            : (pasantiaAnterior ? "Carta subida y supervisor empresarial registrado." : "Firmantes y supervisor elegidos y validados."),
     });
 
     // 5. Firmas verificadas por la administración (A4; requisito desde D1, respuesta 4)

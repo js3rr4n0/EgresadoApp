@@ -23,6 +23,8 @@ export async function aprobarSolicitudCarta(s: Solicitud, adminId: number, mensa
   const d = s.datos as DatosSolicitudCarta;
   if (d.sinSupervisor && !mensaje?.trim()) throw new Error("Falta el mensaje de aprobación sin supervisor.");
   const empresaId = s.empresaId ?? d.empresaId;
+  // Con la empresa nueva todavía en revisión se aprueba junto con ella (actions/solicitudes.ts)
+  if (empresaId == null) throw new Error("La empresa de la carta todavía no está aprobada.");
   const nuevosFirmantes = d.firmantesNuevos?.length
     ? await db
         .insert(firmantes)

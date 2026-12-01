@@ -4,6 +4,10 @@ import { useState } from "react";
 import { saveCartaAceptacion } from "@/app/actions/carta";
 import { useRouter, useSearchParams } from "next/navigation";
 import { openDocument } from "@/lib/pdfViewer";
+import { guardarPersonasCarta } from "@/app/actions/personasCarta";
+import PersonasCarta from "@/components/proyecto/PersonasCarta";
+import { revisarEntrada, AVISO_PASANTIA_SIN_SUPERVISOR, type EntradaPersonasCarta } from "@/lib/personasCarta";
+import type { DatosPersonasCarta } from "@/lib/personasCartaServidor";
 
 interface CartaFormProps {
   /** Pasos siguiente y anterior (por defecto, los de la fase 1; con ficha, los de la ficha). */
@@ -15,11 +19,27 @@ interface CartaFormProps {
   initialData: any; // data from DB if it exists
   empresaInfo: any;
   isLocked: boolean;
+  /** Firmantes y supervisor de la empresa (specs/EMPRESA_SUPERVISOR_FIRMANTE.md, E2), como en proyecto e investigación. */
+  personas?: DatosPersonasCarta | null;
 }
 
-export default function CartaForm({ propuestaId, initialData, empresaInfo, isLocked, pasoSiguiente = 5, pasoAnterior = 3, duracionDias = 150 }: CartaFormProps) {
+export default function CartaForm({ propuestaId, initialData, empresaInfo, isLocked, pasoSiguiente = 5, pasoAnterior = 3, duracionDias = 150, personas = null }: CartaFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+
+  // E2: los firmantes y el supervisor se eligen de la empresa (o se agregan como solicitud a la administración)
+  const [entrada, setEntrada] = useState<EntradaPersonasCarta | null>(() =>
+    personas
+      ? {
+          firmanteIds: personas.seleccion.firmanteIds,
+          firmantesNuevos: personas.ultima?.estado === "pendiente" ? personas.ultima.datos.firmantesNuevos ?? [] : [],
+          supervisorId: personas.seleccion.supervisorId,
+          supervisorNuevo: personas.ultima?.estado === "pendiente" ? personas.ultima.datos.supervisorNuevo ?? null : null,
+          sinSupervisor: personas.seleccion.sinSupervisor,
+          motivoSinSupervisor: personas.seleccion.motivoSinSupervisor,
+        }
+      : null,
+  );
 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -138,6 +158,13 @@ export default function CartaForm({ propuestaId, initialData, empresaInfo, isLoc
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (entrada) {
+      const problemas = revisarEntrada(entrada);
+      if (problemas.length) {
+        setError(problemas.join(" "));
+        return;
+      }
+    }
     setPending(true);
     setError(null);
 
@@ -150,6 +177,12 @@ export default function CartaForm({ propuestaId, initialData, empresaInfo, isLoc
     formData.set("fechaFin", fechaFin);
 
     const result = await saveCartaAceptacion(formData);
+    const resPersonas = result.success && entrada ? await guardarPersonasCarta(propuestaId, entrada) : null;
+    if (resPersonas && !resPersonas.success) {
+      setError(resPersonas.error || "No se pudieron guardar los firmantes y el supervisor.");
+      setPending(false);
+      return;
+    }
 
     if (result.success) {
       // Proceed to step 5
@@ -168,7 +201,7 @@ export default function CartaForm({ propuestaId, initialData, empresaInfo, isLoc
         <div className="p-8 bg-amber-50 border border-amber-200 rounded-xl text-center">
           <svg className="w-12 h-12 text-amber-500 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
           <h2 className="text-xl font-bold text-amber-800 mb-2">Datos Empresariales Faltantes</h2>
-          <p className="text-sm text-amber-700">Debes completar y seleccionar tu empresa y supervisor en la Etapa 2 antes de poder llenar tu Carta de Aceptación.</p>
+          <p className="text-sm text-amber-700">Elige tu empresa en el paso Datos empresariales antes de llenar la carta de aceptación.</p>
         </div>
       );
     }
@@ -185,16 +218,9 @@ export default function CartaForm({ propuestaId, initialData, empresaInfo, isLoc
         {/* Read-Only Empresa Info */}
         <div className="bg-slate-50 border border-border rounded-xl p-5 shadow-sm">
           <h3 className="text-sm font-bold text-brand-red uppercase tracking-wider mb-4 border-b pb-2">Información Vinculada</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <p className="text-xs font-bold text-muted uppercase">Empresa de Pasantía</p>
-              <p className="font-semibold text-card-dark mt-1">{empresaInfo.nombre}</p>
-            </div>
-            <div>
-              <p className="text-xs font-bold text-muted uppercase">Supervisor Asignado</p>
-              <p className="font-semibold text-card-dark mt-1">{empresaInfo.supervisor}</p>
-              <p className="text-sm text-slate-500">{empresaInfo.supervisorCargo}</p>
-            </div>
+          <div>
+            <p className="text-xs font-bold text-muted uppercase">Empresa de Pasantía</p>
+            <p className="font-semibold text-card-dark mt-1">{empresaInfo.nombre}</p>
           </div>
         </div>
 
@@ -254,21 +280,21 @@ export default function CartaForm({ propuestaId, initialData, empresaInfo, isLoc
           )}
         </div>
 
-        {/* Emisor */}
+        {/* E2: firmantes y supervisor de la empresa. El emisor de la carta es el primer firmante. */}
+        {entrada && personas && (
+          <div className="md:col-span-2 mt-4">
+            <PersonasCarta firmantes={personas.firmantes} supervisores={personas.supervisores} valor={entrada} onChange={setEntrada}
+              ultima={personas.ultima} disabled={isLocked} avisoSinSupervisor={AVISO_PASANTIA_SIN_SUPERVISOR} empresaPendiente={personas.empresaPendiente?.nombre} />
+          </div>
+        )}
+
+        {/* Firma del emisor (el primer firmante) */}
         <div className="md:col-span-2 mt-4">
-          <h3 className="text-sm font-bold text-brand-red uppercase tracking-wider mb-4 border-b pb-2">Emisor de la Carta</h3>
+          <h3 className="text-sm font-bold text-brand-red uppercase tracking-wider mb-4 border-b pb-2">Firma de quien emite la carta</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-foreground mb-1">Nombre Completo del Emisor</label>
-              <input type="text" name="emisorNombre" defaultValue={initialData?.emisorNombre} required disabled={isLocked} className="w-full px-3 py-2 rounded-lg border border-border focus:ring-2 focus:ring-brand-red/20 outline-none text-sm disabled:bg-slate-100" />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-foreground mb-1">Cargo del Emisor</label>
-              <input type="text" name="emisorCargo" defaultValue={initialData?.emisorCargo} required disabled={isLocked} className="w-full px-3 py-2 rounded-lg border border-border focus:ring-2 focus:ring-brand-red/20 outline-none text-sm disabled:bg-slate-100" />
-            </div>
             <div className="sm:col-span-2">
               <label className="block text-xs font-bold text-foreground mb-1 flex justify-between">
-                <span>Imagen de Firma Digital</span>
+                <span>Imagen de la firma del primer firmante</span>
               </label>
               {initialData?.emisorFirmaUrl && !removedFirma ? (
                 <div className="flex items-center gap-4 bg-slate-50 p-3 rounded-lg border border-border">

@@ -297,8 +297,9 @@ export default function CartaProyectoForm({
         </div>
 
         {/* R5: firmantes y supervisor de la empresa */}
-        {personas.empresaId ? (
-          <PersonasCarta firmantes={personas.firmantes} supervisores={personas.supervisores} valor={entrada} onChange={setEntrada} ultima={personas.ultima} disabled={disabled} />
+        {personas.empresaId || personas.empresaPendiente ? (
+          <PersonasCarta firmantes={personas.firmantes} supervisores={personas.supervisores} valor={entrada} onChange={setEntrada} ultima={personas.ultima} disabled={disabled}
+            empresaPendiente={personas.empresaPendiente?.nombre} />
         ) : (
           <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             Para elegir firmantes y supervisor, primero selecciona la empresa en el paso Datos empresariales.

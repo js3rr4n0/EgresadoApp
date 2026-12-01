@@ -17,7 +17,10 @@ export interface PersonaNueva {
 /** Lo que guarda la solicitud de tipo «carta» en `solicitudes_empresa.datos`. */
 export interface DatosSolicitudCarta {
   origen: "carta";
-  empresaId: number;
+  /** null mientras la empresa es nueva y está en revisión: se aprueba junto con ella (EMPRESA_SUPERVISOR_FIRMANTE). */
+  empresaId: number | null;
+  /** Solicitud de empresa nueva con la que se aprueba. */
+  solicitudEmpresaId?: number;
   sucursalId: number | null;
   firmantesNuevos: PersonaNueva[];
   supervisorNuevo: PersonaNueva | null;
@@ -35,6 +38,10 @@ export interface EntradaPersonasCarta {
 }
 
 export const MAX_FIRMANTES = 3;
+
+/** Pasantía sin supervisor empresarial (EMPRESA_SUPERVISOR_FIRMANTE, pregunta 3). */
+export const AVISO_PASANTIA_SIN_SUPERVISOR =
+  "En la pasantía sin supervisor empresarial, el asesor da el seguimiento solo: no hay informe de primer contacto, los cambios al cronograma no piden la nota del supervisor y en la visita se anota quién atendió.";
 export const MIN_MOTIVO = 20;
 
 const correoValido = (c: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.trim());

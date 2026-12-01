@@ -2,7 +2,7 @@
 
 import { db } from "@/lib/db";
 import { solicitudesEmpresa, empresas, supervisores, historialEmpresas, propuestas, usuarios, notificaciones } from "@/lib/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { getSession } from "@/lib/session";
 import { revalidatePath } from "next/cache";
 
@@ -32,6 +32,9 @@ export async function aprobarSolicitudEmpresa(solicitudId: number, mensaje?: str
 
     // R5: firmantes o supervisor nuevos de la carta, o «sin supervisor empresarial». No cambia el estado de la propuesta.
     if (solicitud.tipo === "carta") {
+      if (!solicitud.empresaId && data?.solicitudEmpresaId) {
+        return { success: false, error: "Estas personas se aprueban junto con la empresa nueva: aprueba primero la solicitud de la empresa." };
+      }
       const { MIN_MOTIVO } = await import("@/lib/personasCarta");
       if (data?.sinSupervisor && (mensaje ?? "").trim().length < MIN_MOTIVO) {
         return { success: false, error: `Escribe el mensaje de aprobación sin supervisor (al menos ${MIN_MOTIVO} caracteres): lo verán el coordinador y el asesor.` };
@@ -248,6 +251,24 @@ export async function aprobarSolicitudEmpresa(solicitudId: number, mensaje?: str
       .set({ estado: "aprobada", revisadoPor: session.userId, revisadoEn: new Date() })
       .where(eq(solicitudesEmpresa.id, solicitudId));
 
+    // Empresa nueva (EMPRESA_SUPERVISOR_FIRMANTE, pregunta 2): los firmantes y el supervisor que el egresado agregó en la
+    // carta quedan en la empresa. La administración los aprueba con ella; «sin supervisor» (necesita su mensaje) y lo que
+    // apruebe un coordinador quedan pendientes, ya con la empresa.
+    if (!isUpdate && solicitud.propuestaId) {
+      const { aprobarSolicitudCarta } = await import("@/lib/solicitudCartaServidor");
+      const cartas = await db.select().from(solicitudesEmpresa)
+        .where(and(eq(solicitudesEmpresa.propuestaId, solicitud.propuestaId), eq(solicitudesEmpresa.tipo, "carta"), eq(solicitudesEmpresa.estado, "pendiente"), isNull(solicitudesEmpresa.empresaId)));
+      for (const c of cartas) {
+        const datos = { ...(c.datos as any), empresaId: targetEmpresaId };
+        await db.update(solicitudesEmpresa).set({ empresaId: targetEmpresaId, datos }).where(eq(solicitudesEmpresa.id, c.id));
+        if (!datos.sinSupervisor && session.rol !== "coordinador") {
+          // La propuesta ya tiene la empresa antes de registrar a las personas
+          await db.update(propuestas).set({ empresaId: targetEmpresaId }).where(eq(propuestas.id, solicitud.propuestaId));
+          await aprobarSolicitudCarta({ ...c, empresaId: targetEmpresaId, datos }, session.userId);
+        }
+      }
+    }
+
     // Update propuesta to unlock it
     if (solicitud.propuestaId) {
       if (solicitud.tipo === "datos_alumno") {
@@ -330,6 +351,13 @@ export async function rechazarSolicitudEmpresa(solicitudId: number, justificacio
       revalidatePath("/admin", "layout");
       revalidatePath("/egresado/redactar");
       return { success: true };
+    }
+
+    // Empresa nueva rechazada: las personas de la carta que esperaban por ella también (EMPRESA_SUPERVISOR_FIRMANTE)
+    if (solicitud.tipo === "nueva" && solicitud.propuestaId) {
+      await db.update(solicitudesEmpresa)
+        .set({ estado: "rechazada", justificacionRechazo: `Se rechazó la empresa nueva: ${justificacion}`, revisadoPor: session.userId, revisadoEn: new Date() })
+        .where(and(eq(solicitudesEmpresa.propuestaId, solicitud.propuestaId), eq(solicitudesEmpresa.tipo, "carta"), eq(solicitudesEmpresa.estado, "pendiente"), isNull(solicitudesEmpresa.empresaId)));
     }
 
     // Update solicitud to rejected

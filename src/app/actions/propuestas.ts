@@ -286,13 +286,22 @@ export async function solicitarRevisionEmpresa(propuestaId: number, data: any, m
       estado: "pendiente"
     });
 
-    // 2. Update propuesta state and block it
-    await db.update(propuestas)
-      .set({
-        estado: effectiveMode === "edit_existing" ? "pend_revision_datos" : "pend_empresa_nueva",
-        bloqueada: true
-      })
-      .where(and(eq(propuestas.id, propuestaId), eq(propuestas.egresadoId, session.userId)));
+    // 2. Corrección de una empresa existente: la propuesta espera bloqueada. Empresa nueva (EMPRESA_SUPERVISOR_FIRMANTE,
+    //    pregunta 2): se sigue redactando; la carta junta a los firmantes y al supervisor, que se aprueban con la empresa.
+    //    Lo elegido de la empresa anterior deja de valer.
+    if (effectiveMode === "edit_existing") {
+      await db.update(propuestas)
+        .set({ estado: "pend_revision_datos", bloqueada: true })
+        .where(and(eq(propuestas.id, propuestaId), eq(propuestas.egresadoId, session.userId)));
+    } else {
+      const { cartasAceptacion } = await import("@/lib/schema");
+      await db.update(propuestas)
+        .set({ empresaId: null, sucursalId: null, supervisorId: null })
+        .where(and(eq(propuestas.id, propuestaId), eq(propuestas.egresadoId, session.userId)));
+      await db.update(cartasAceptacion)
+        .set({ firmanteIds: [], supervisorId: null, supTitulo: null, supNombres: null, supApellidos: null, supCargo: null, supTelefono: null, supCorreo: null })
+        .where(eq(cartasAceptacion.propuestaId, propuestaId));
+    }
 
     // 3. Create notification for admin & decanato users
     const adminOrDecanatoUsers = await db
@@ -354,6 +363,14 @@ export async function enviarPropuesta(id: number) {
   const faltaEspacio = await espacioFichaIncompleto(id);
   if (faltaEspacio) return { success: false, error: faltaEspacio };
 
+  // Empresa nueva o corrección de empresa todavía sin revisar (EMPRESA_SUPERVISOR_FIRMANTE, pregunta 2)
+  {
+    const { solicitudesEmpresa } = await import("@/lib/schema");
+    const [pend] = await db.select({ id: solicitudesEmpresa.id }).from(solicitudesEmpresa)
+      .where(and(eq(solicitudesEmpresa.propuestaId, id), eq(solicitudesEmpresa.estado, "pendiente"), inArray(solicitudesEmpresa.tipo, ["nueva", "actualizacion", "modificacion"])));
+    if (pend) return { success: false, error: "La administración todavía no aprueba la empresa de la propuesta." };
+  }
+
   // For team collaboration proposals (proyecto / investigacion), run pre-flight checks & ratification verification (§10 & §8)
   if (prop.tipo === "proyecto" || prop.tipo === "investigacion") {
     const { verificarCapacidadEnvio, ratificarPropuesta } = await import("@/app/actions/proyecto");
@@ -379,6 +396,11 @@ export async function enviarPropuesta(id: number) {
     if (!hasServicio || !hasNotas || !hasPago) {
       return { success: false, error: "Para enviar la propuesta debes subir los tres documentos obligatorios: comprobante de inscripción del trabajo de graduación, constancia de servicio social y certificación global de notas." };
     }
+    // Firmantes y supervisor de la carta elegidos y validados, como en proyecto e investigación (EMPRESA_SUPERVISOR_FIRMANTE, E2)
+    const { estadoPersonasCartaDe } = await import("@/lib/personasCartaServidor");
+    const estado = await estadoPersonasCartaDe(id).catch(() => null);
+    if (estado?.pendiente) return { success: false, error: "Carta de aceptación: la administración todavía no valida los firmantes o el supervisor nuevos (o la falta de supervisor)." };
+    if (estado && !estado.listo) return { success: false, error: "Carta de aceptación: elige los firmantes y el supervisor empresarial (o «Sin supervisor empresarial»)." };
   }
 
   const now = new Date();

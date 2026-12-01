@@ -99,7 +99,7 @@ export default async function AsignadasPage({ searchParams }: { searchParams: Pr
                     <td className="whitespace-nowrap px-3 py-3 text-gray-700">{fechaODash(f.fechaInicio)}</td>
                     <td className="whitespace-nowrap px-3 py-3 text-gray-700">{fechaODash(f.fechaFin)}</td>
                     <td className="px-3 py-3 text-right">
-                      <Link href={`/coordinador/propuestas/${f.id}`} className="inline-block whitespace-nowrap rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-gray-800 hover:bg-gray-50">
+                      <Link href={`/coordinador/asignadas/${f.id}`} className="inline-block whitespace-nowrap rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-gray-800 hover:bg-gray-50">
                         Ver propuesta
                       </Link>
                     </td>
