@@ -74,6 +74,14 @@ export default async function RevisionInformePage({
       notasSemanales={notasSemanales}
       visita={visita}
       rubrica={res.rubrica ?? []}
+      casillasFinal={
+        esInformeFinal(res.informe.numero, reglas.periodos)
+          ? {
+              opciones: reglas.revision.observacionesFinal,
+              marcadas: Array.isArray(res.informe.casillasAsesor) ? (res.informe.casillasAsesor as unknown[]).filter((x): x is string => typeof x === "string") : [],
+            }
+          : null
+      }
     />
   );
 }

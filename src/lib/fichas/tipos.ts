@@ -6,6 +6,7 @@
 
 import type { CampoPropio, CopiaElementoPropio } from "./elementosPropios";
 import type { ConfigDocumentoFinal, ConfigInformePeriodo } from "./documentoFinalPasantia";
+import type { ConfigRevision } from "../revision/configRevision";
 
 /** Versión del formato del JSON. Se incrementa si cambia la forma de la definición, no por cada ficha. */
 export const FORMATO_DEFINICION = 1;
@@ -183,6 +184,11 @@ export interface EtapaEjecucion {
     /** Actividades menos atadas a su período (notas del 13-nov-2026): se pueden adelantar al período abierto. Falta = false. */
     adelantar?: boolean;
   };
+  /**
+   * Revisión del asesor (R1, REVISION_ASESOR.md): casillas de la rúbrica y límite de revisión (semana, 15 días o
+   * período). Falta = las casillas de la fase 1; pasantía por semana y las fichas por período.
+   */
+  revisionAsesor?: ConfigRevision;
   /** Días recomendados para que el asesor revise un subperíodo enviado. */
   diasRevision: number;
   /** Subperíodos que el egresado puede adelantar en borrador mientras el anterior está en revisión. */

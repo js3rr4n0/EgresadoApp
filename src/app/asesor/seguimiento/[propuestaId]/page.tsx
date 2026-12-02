@@ -21,6 +21,8 @@ const TAMANO_PAGINA = 10;
 const ESTADO_SEMANA: Record<string, { label: string; badge: string }> = {
   en_redaccion: { label: "En redacción", badge: "bg-slate-100 text-slate-600 border-slate-300" },
   por_revisar: { label: "Por revisar", badge: "bg-blue-50 text-blue-800 border-blue-200" },
+  // Revisión del asesor R2b: enviada, pero su lote (15 días o período) aún tiene subperíodos por enviar.
+  en_espera: { label: "Enviada, falta el resto del lote", badge: "bg-sky-50 text-sky-800 border-sky-200" },
   en_correccion: { label: "En corrección", badge: "bg-amber-50 text-amber-900 border-amber-300" },
   aprobada: { label: "Aprobada", badge: "bg-emerald-50 text-emerald-800 border-emerald-200" },
 };
@@ -103,6 +105,7 @@ export default async function SeguimientoAsesorPage({
       periodo: g.periodo,
       semana: g.semana,
       estadoSemana: g.estadoSemana,
+      semanasLote: g.semanasLote,
       total: g.actividades.length,
       aprobadas: g.actividades.filter((a) => a.registro?.estado === "aprobado").length,
       conContenido: g.actividades.filter((a) => a.registro?.estado && a.registro.estado !== "pendiente").length,
@@ -498,6 +501,11 @@ export default async function SeguimientoAsesorPage({
                         <td className="py-2.5 px-3 whitespace-nowrap font-bold">
                           Período {g.periodo}, Subperíodo {g.semana}
                           {esActual && <span className="ml-2 text-[9px] font-extrabold uppercase text-slate-500">actual</span>}
+                          {g.semanasLote.length > 1 && (
+                            <span className="block text-[10px] font-semibold text-slate-500">
+                              Se revisa con los subperíodos {g.semanasLote.join(", ")}
+                            </span>
+                          )}
                         </td>
                         <td className="py-2.5 px-3 whitespace-nowrap text-[11px] font-semibold">
                           {g.estadoSemana === "en_redaccion"

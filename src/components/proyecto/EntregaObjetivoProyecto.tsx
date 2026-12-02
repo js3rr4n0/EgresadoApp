@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { DatosEjecucion } from "@/app/actions/ejecucionProyecto";
-import { eliminarProductoObjetivo, guardarEntregaObjetivo, revisarEntregaObjetivo, subirProductoObjetivo, type ArchivoProductoCompleto } from "@/app/actions/entregasObjetivo";
+import { eliminarProductoObjetivo, guardarEntregaObjetivo, subirProductoObjetivo, type ArchivoProductoCompleto } from "@/app/actions/entregasObjetivo";
 import { aplanar, esHojaPlan, productosDe, responsables } from "@/lib/fichas/planTrabajo";
 import { avanceObjetivo, ESTADO_ENTREGA, problemasEntrega, quienesEntregan, revisarConclusionObjetivo, TIPO_CONCLUSION_OBJETIVO } from "@/lib/fichas/entregasObjetivo";
 import TextoRedaccion from "@/app/egresado/reportes/actividad/[actividadId]/TextoRedaccion";
@@ -39,8 +39,7 @@ export default function EntregaObjetivoProyecto({ datos, objetivoId, archivos }:
   const [conclusion, setConclusion] = useState(entrega?.conclusion ?? "");
   const [modTipo, setModTipo] = useState<string | null>(entrega?.modificacionTipo ?? null);
   const [modTexto, setModTexto] = useState(entrega?.modificacion ?? "");
-  const [comentario, setComentario] = useState("");
-  const [saving, setSaving] = useState<"borrador" | "enviar" | "revisar" | null>(null);
+  const [saving, setSaving] = useState<"borrador" | "enviar" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [problemasServidor, setProblemasServidor] = useState<string[]>([]);
   const [okMsg, setOkMsg] = useState<string | null>(null);
@@ -72,15 +71,6 @@ export default function EntregaObjetivoProyecto({ datos, objetivoId, archivos }:
       setOkMsg("Borrador guardado correctamente.");
       router.refresh();
     }
-  }
-
-  async function revisar(decision: "aprobar" | "observar") {
-    setError(null);
-    setSaving("revisar");
-    const res = await revisarEntregaObjetivo(plan.propuesta.id, objetivoId, decision, comentario);
-    setSaving(null);
-    if (!res.success) return setError(res.error);
-    router.push(volver);
   }
 
   const info = ESTADO_ENTREGA[estado] ?? ESTADO_ENTREGA.bloqueada;
@@ -229,27 +219,6 @@ export default function EntregaObjetivoProyecto({ datos, objetivoId, archivos }:
         </>
       )}
 
-      {esAsesor && estado === "enviado" && (
-        <div className={tarjeta}>
-          <div className="border-b border-slate-100 pb-2">
-            <h2 className={tituloTarjeta}>Revisión del asesor</h2>
-            <p className="text-[11px] text-slate-500 font-semibold mt-0.5">Revise que cada producto prometido esté y que la conclusión responda al objetivo. Apruebe o solicite correcciones.</p>
-          </div>
-          <textarea rows={3} value={comentario} onChange={(e) => setComentario(e.target.value)} aria-label="Observaciones para el integrante"
-            placeholder="Observaciones (obligatorias si solicita correcciones)"
-            className="w-full bg-white border border-border rounded-lg px-3 py-2 text-xs font-medium focus:ring-1 focus:ring-unicaes outline-none resize-none" />
-          <div className="flex flex-col sm:flex-row gap-3 justify-end">
-            <button type="button" disabled={saving !== null} onClick={() => revisar("observar")}
-              className="px-5 py-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 font-extrabold text-xs disabled:opacity-50">
-              Solicitar correcciones
-            </button>
-            <button type="button" disabled={saving !== null} onClick={() => revisar("aprobar")}
-              className="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md disabled:opacity-50">
-              Aprobar productos
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -3,7 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { aprobarInformeMensual, solicitarCorreccionInformeMensual, type PuntoRubrica } from "@/app/actions/informesMensuales";
+import { aprobarInformeMensual, guardarCasillasInformeFinal, solicitarCorreccionInformeMensual, type PuntoRubrica } from "@/app/actions/informesMensuales";
+import { conCasillas, NOMBRE_ORIGEN } from "@/lib/revision/rubricaPasantia";
+import type { ObservacionRubrica } from "@/lib/revision/configRevision";
 import { nombreInforme } from "@/lib/periodosPasantia";
 import type { ComentariosDecanato, NotaSemanal } from "@/lib/comentariosAsesor";
 import ComentariosAsesorForm from "./ComentariosAsesorForm";
@@ -22,7 +24,10 @@ export default function RevisionInformeClient({
   visita,
   rubrica,
   cartaFinal,
+  casillasFinal,
 }: {
+  /** R4: casillas del informe final que marca el asesor (lo que el sistema no puede comprobar). */
+  casillasFinal: { opciones: ObservacionRubrica[]; marcadas: string[] } | null;
   propuestaId: number;
   /** Solo en el informe final: carta de finalización satisfactoria que el asesor debe verificar. */
   cartaFinal: { carta: { nombre: string; url: string } | null; verificada: boolean } | null;
@@ -51,6 +56,21 @@ export default function RevisionInformeClient({
   const [error, setError] = useState<string | null>(null);
 
   const puedeRevisar = informe.estado === "enviado";
+  const [marcadas, setMarcadas] = useState<string[]>(casillasFinal?.marcadas ?? []);
+  const [guardandoCasillas, setGuardandoCasillas] = useState(false);
+  const marcar = async (id: string, valor: boolean) => {
+    const nuevas = valor ? [...marcadas, id] : marcadas.filter((x) => x !== id);
+    setMarcadas(nuevas);
+    setGuardandoCasillas(true);
+    const res = await guardarCasillasInformeFinal(informe.id, nuevas);
+    setGuardandoCasillas(false);
+    if (!res.success) setError(res.error || "No se pudieron guardar las casillas.");
+    else router.refresh();
+  };
+  // La rúbrica refleja al momento las casillas del informe final que marca el asesor.
+  const rubricaVista = casillasFinal ? rubrica.map((p) => conCasillas(p, casillasFinal.opciones, marcadas)) : rubrica;
+  // Las casillas marcadas se proponen como observaciones al devolver el informe.
+  const textoCasillas = (casillasFinal?.opciones ?? []).filter((o) => marcadas.includes(o.id)).map((o) => `${o.label}. ${o.detalle}`).join("\n");
   // La aprobación es acumulativa: el informe se aprueba cuando todas las semanas del período ya fueron aprobadas.
   const sinAprobar = actividades.filter((a) => a.estado !== "aprobado");
   const requisitosAprobacion = [
@@ -60,6 +80,7 @@ export default function RevisionInformeClient({
     ...(comentariosCompletos ? [] : ["Complete y guarde los comentarios del asesor para el decanato."]),
     ...(visita.requerida && !visita.completada ? ["Complete el informe de visita a la empresa (requisito del Informe #3)."] : []),
     ...(cartaFinal && !cartaFinal.verificada ? ["Verifique la carta de finalización satisfactoria."] : []),
+    ...(marcadas.length > 0 ? ["Hay casillas del informe final marcadas: devuelva el informe para corrección o desmárquelas si ya se corrigió."] : []),
   ];
 
   const handleVerificarCarta = async () => {
@@ -83,12 +104,13 @@ export default function RevisionInformeClient({
 
   const handleCorrecciones = async () => {
     setError(null);
-    if (comentario.trim().length < 5) {
-      setError("Debe escribir las observaciones para el estudiante antes de solicitar correcciones.");
+    const texto = [textoCasillas, comentario.trim()].filter(Boolean).join("\n");
+    if (texto.length < 5) {
+      setError("Debe escribir las observaciones para el estudiante (o marcar una casilla) antes de solicitar correcciones.");
       return;
     }
     setLoading(true);
-    const res = await solicitarCorreccionInformeMensual(informe.id, comentario.trim());
+    const res = await solicitarCorreccionInformeMensual(informe.id, texto);
     setLoading(false);
     if (res.success) router.push(`/asesor/seguimiento/${propuestaId}`);
     else setError(res.error || "No se pudieron registrar las observaciones.");
@@ -185,16 +207,16 @@ export default function RevisionInformeClient({
             <div>
               <h2 className="text-sm font-extrabold text-card-dark">Lista de verificación de la rúbrica</h2>
               <p className="text-[11px] text-muted font-semibold mt-0.5">
-                El sistema valida automáticamente la mayoría de los puntos. Los de criterio provienen de las observaciones estándar que
-                usted marcó en la revisión de cada subperíodo.
+                El sistema comprueba la mayoría de los puntos, porque todo se redacta dentro de él. Los de criterio salen de las casillas que
+                usted marcó al revisar las actividades{casillasFinal ? " y de las casillas del informe final, más abajo" : ""}.
               </p>
             </div>
             <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase border w-fit shrink-0 bg-slate-50 text-slate-700 border-slate-200">
-              {rubrica.filter((p) => p.estado === "cumple").length} de {rubrica.length} cumplen
+              {rubricaVista.filter((p) => p.estado === "cumple").length} de {rubricaVista.length} cumplen
             </span>
           </div>
           <ul className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
-            {rubrica.map((p) => (
+            {rubricaVista.map((p) => (
               <li key={p.id} className="flex items-start gap-3 px-3 py-2.5">
                 <span
                   className={`mt-0.5 w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
@@ -212,11 +234,37 @@ export default function RevisionInformeClient({
                 </span>
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-bold text-slate-800">
-                    {p.titulo}
-                    <span className="ml-2 text-[9px] font-extrabold uppercase text-slate-400">{p.automatico ? "Automático" : "Revisión por subperíodo"}</span>
+                    <span className="text-slate-400 mr-1">{p.numero}.</span>{p.titulo}
+                    <span className="ml-2 text-[9px] font-extrabold uppercase text-slate-400">{NOMBRE_ORIGEN[p.origen]}</span>
                   </p>
                   <p className={`text-[11px] font-semibold ${p.estado === "revisar" ? "text-amber-800" : "text-slate-500"}`}>{p.detalle}</p>
                 </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {casillasFinal && casillasFinal.opciones.length > 0 && (
+        <div className="bg-white border border-border rounded-2xl p-5 shadow-sm space-y-3">
+          <div>
+            <h2 className="text-sm font-extrabold text-card-dark">Casillas del informe final</h2>
+            <p className="text-[11px] text-muted font-semibold mt-0.5">
+              Marque lo que no cumple: es lo que el sistema no puede comprobar. Se refleja en la rúbrica y, si devuelve el informe, se envía al
+              estudiante con su indicación.{guardandoCasillas ? " Guardando…" : ""}
+            </p>
+          </div>
+          <ul className="space-y-2">
+            {casillasFinal.opciones.map((o) => (
+              <li key={o.id}>
+                <label className="flex items-start gap-2 text-xs cursor-pointer">
+                  <input type="checkbox" className="mt-0.5" checked={marcadas.includes(o.id)} disabled={!puedeRevisar || guardandoCasillas}
+                    onChange={(e) => marcar(o.id, e.target.checked)} />
+                  <span>
+                    <span className="font-bold text-slate-800">{o.label}</span>
+                    {marcadas.includes(o.id) && <span className="block text-[11px] text-amber-800 font-semibold">{o.detalle}</span>}
+                  </span>
+                </label>
               </li>
             ))}
           </ul>

@@ -62,7 +62,8 @@ export async function entradasBandejaFichas(propuestaIds: number[]): Promise<Ent
       ...base(r.propuestaId), clave: `reg-${r.id}`, tipo: "registro",
       titulo: n ? `${n.codigo} ${n.titulo || "Sin título"}` : "Registro de la ejecución", detalle: `Período ${r.periodo}${r.avance === 100 ? " · al 100 %" : r.avance !== null ? ` · ${r.avance} %` : ""}`,
       enviadoEn: r.enviadoEn?.toISOString() ?? null, diasEsperando: dias(r.enviadoEn),
-      href: `/asesor/ejecucion/${r.propuestaId}/actividad?nodo=${encodeURIComponent(r.nodoId)}&periodo=${r.periodo}`,
+      // Revisión del asesor R2: la revisión del lote que contiene el registro.
+      href: `/asesor/ejecucion/${r.propuestaId}/revision?registro=${r.id}`,
     });
   }
 

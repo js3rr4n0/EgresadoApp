@@ -28,8 +28,44 @@ export interface EntregaObjetivo {
   estado: EstadoEntrega;
   periodo: number | null;
   comentarioAsesor: string | null;
+  /** Revisión del asesor R3: comentarios estructurados de la última revisión (sin leer contra la ficha). */
+  comentariosRevision: unknown;
+  /** Lo que el asesor revisó la última vez (para resaltar los cambios del reenvío). */
+  versionRevisada: VersionEntrega | null;
   enviadoEn: string | null;
   archivos: ArchivoProducto[];
+}
+
+/** Entrega tal como la revisó el asesor (R3). */
+export interface VersionEntrega {
+  conclusion: string;
+  modificacion: string;
+  /** Archivos de cada producto (índice del producto → ids). */
+  archivos: Record<string, number[]>;
+}
+
+export function leerVersionEntrega(v: unknown): VersionEntrega | null {
+  const x = (v as { version?: Partial<VersionEntrega> } | null)?.version;
+  if (!x || typeof x !== "object") return null;
+  const s = (t: unknown) => (typeof t === "string" ? t : "");
+  const archivos: Record<string, number[]> = {};
+  for (const [k, ids] of Object.entries(x.archivos ?? {})) if (Array.isArray(ids)) archivos[k] = ids.filter((i): i is number => typeof i === "number");
+  return { conclusion: s(x.conclusion), modificacion: s(x.modificacion), archivos };
+}
+
+/** Archivos de cada producto de una entrega, para guardarlos con la versión revisada. */
+export function archivosPorProducto(archivos: { id: number; producto: number }[]): Record<string, number[]> {
+  const r: Record<string, number[]> = {};
+  for (const a of archivos) (r[String(a.producto)] ??= []).push(a.id);
+  return r;
+}
+
+/** Si los archivos de un producto cambiaron desde la versión revisada. */
+export function cambioProducto(version: VersionEntrega | null, producto: number, archivos: { id: number; producto: number }[]): boolean {
+  if (!version) return false;
+  const antes = [...(version.archivos[String(producto)] ?? [])].sort().join();
+  const ahora = archivos.filter((a) => a.producto === producto).map((a) => a.id).sort().join();
+  return antes !== ahora;
 }
 
 /**

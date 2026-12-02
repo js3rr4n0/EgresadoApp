@@ -107,7 +107,7 @@ async function cargarContextoCronograma(propuestaId: number) {
 
   const { actividades: acts, registros } = await ensureRegistros(propuestaId);
   const registroPorActividad = new Map(registros.map((r) => [r.actividadId, r]));
-  const grupos = calcularHabilitacion(acts, registroPorActividad);
+  const grupos = calcularHabilitacion(acts, registroPorActividad, (await reglasPasantiaDePropuesta(propuestaId)).revision.limite);
   const actual = grupoActualDe(grupos);
   const posicionActual: Posicion = actual ? { mes: actual.periodo, semana: actual.semana } : { mes: 1, semana: 1 };
 

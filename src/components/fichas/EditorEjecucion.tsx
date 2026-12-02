@@ -7,6 +7,7 @@ import type { ProblemaFicha } from "@/lib/fichas/validar";
 import { campoCompacto, EncabezadoSeccion, etiquetaCompacta, Interruptor, Tarjeta } from "./EditorPropuesta";
 import LineaTiempo from "./LineaTiempo";
 import EditorDocumentoFinal from "./EditorDocumentoFinal";
+import EditorRevisionAsesor from "./EditorRevisionAsesor";
 import { CalendarioEjecucion } from "./VistaPrevia";
 import { nuevoId } from "./ids";
 import { Proximamente } from "./comunes";
@@ -324,6 +325,15 @@ export default function EditorEjecucion({
                   </div>
                 </Tarjeta>
               </div>
+
+              {/* Revisión del asesor (R1): casillas de la rúbrica y límite de revisión, en las tres modalidades. */}
+              {n === 0 && (
+                <>
+                  <EncabezadoSeccion titulo="Revisión del asesor" descripcion="Casillas de la rúbrica que marca al revisar y cuánto revisa de una vez." />
+                  <EditorRevisionAsesor pre={pre} valor={et.revisionAsesor} modalidad={definicion.modalidad} editable={editable}
+                    onChange={(c) => reemplazar(et.id, { revisionAsesor: c })} />
+                </>
+              )}
 
               {/* Pasantía (entrega W3): contenido del documento final y del informe de cada período. */}
               {definicion.modalidad === "pasantia" && n === 0 && (

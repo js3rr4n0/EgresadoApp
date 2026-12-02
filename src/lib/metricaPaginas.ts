@@ -42,6 +42,15 @@ export function lineasActividad(r: ContenidoEstimable) {
   );
 }
 
+/** Líneas de cada parte de una actividad, para el balance de la rúbrica (sin encabezados ni subtítulos, R4). */
+export function lineasComponentes(r: ContenidoEstimable) {
+  return {
+    descripcion: lineasTexto(r.descriptor) + lineasTexto(r.conclusionTecnica),
+    marco: lineasTexto(r.marcoTeorico) + lineasTexto(r.citaApa),
+    soporte: r.imagenUrl ? Math.ceil((1 + (r.imagenesAdicionales ?? 0)) / 2) * LINEAS_FILA_IMAGENES : 0,
+  };
+}
+
 export function estimarPaginas(registros: ContenidoEstimable[]) {
   const lineas = registros.reduce((total, r) => total + lineasActividad(r), 0);
   return Math.round((lineas / LINEAS_POR_PAGINA) * 10) / 10;

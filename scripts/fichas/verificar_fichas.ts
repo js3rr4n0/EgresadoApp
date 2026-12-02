@@ -60,6 +60,15 @@ import { esInformeFinal, generarPeriodosPasantia, nombreInforme } from "../../sr
 import { validarContenidoRegistro } from "../../src/lib/reglasRegistroActividad";
 import { configFinalFase1, estructuraFinal, leerConfigFinal, leerConfigPeriodo, problemasCapituloExtra, problemasConfigFinal } from "../../src/lib/fichas/documentoFinalPasantia";
 import { anexosFinal } from "../../src/lib/informeFinal";
+import { configRevisionDe, configRevisionPorDefecto, grupoDeRevision, leerConfigRevision, OBSERVACIONES_FASE1, subperiodosPorRevision } from "../../src/lib/revision/configRevision";
+import { contarComentariosRevision, leerComentariosRevision, problemasComentarios, resumenComentariosRevision } from "../../src/lib/revision/comentarios";
+import { leerComentariosSecciones } from "../../src/lib/comentariosRevision";
+import { estadosDeGrupos, lotesDeSemanas, nombreSemanas } from "../../src/lib/revision/lotesSemanas";
+import { archivosPorProducto, cambioProducto, leerVersionEntrega } from "../../src/lib/fichas/entregasObjetivo";
+import { balanceAdecuado, balanceDe, conCasillas, rubricaFinal, rubricaPeriodo, type DatosRubricaFinal } from "../../src/lib/revision/rubricaPasantia";
+import { OBSERVACIONES_INFORME_FINAL } from "../../src/lib/revision/configRevision";
+import { leerConfigRevision as leerConfigRevisionR3, OBSERVACIONES_PRODUCTOS } from "../../src/lib/revision/configRevision";
+import { lotesDeRevision, nombreLote, subperiodoPlanificado, subperiodosDelPeriodo } from "../../src/lib/revision/lotesRegistros";
 import { seOfreceEn, sedesPorCarrera } from "../../src/lib/carrerasSedes";
 import { semaforoAntes, semaforoEjecucion, vencimientosCronograma } from "../../src/lib/seguimientoCoordinacion";
 import { adelantable, periodosPlanificados, ganttPlan, responsables, actividadesDelPeriodo, arrastradasAlPeriodo, avancePorNodo, validarRegistroProyecto, faltaParaAvance, aplanar, cambioNoPermitido, cargaPorIntegrante, numerar, planEjemplo, planIndividual, productosDe, totalesNodo, validarPlanEquipo, type NodoPlan } from "../../src/lib/fichas/planTrabajo";
@@ -1971,6 +1980,139 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   sinTitulo.capitulos.push({ clave: "extra:x", titulo: "   ", activo: true, minPalabras: 50, maxPalabras: 10 });
   ej.informe.documentoFinal = sinTitulo;
   comprobar("W3: el constructor avisa los problemas del documento final", validarDefinicion(pas).some((p) => p.mensaje.startsWith("Documento final:")));
+}
+
+// 49. Revisión del asesor: base común (R1, specs/fichas/REVISION_ASESOR.md)
+{
+  const pas = configRevisionPorDefecto("pasantia");
+  const pro = configRevisionPorDefecto("proyecto");
+  comprobar("R1: sin configuración, las tres casillas de la fase 1; pasantía por semana y fichas por período",
+    pas.observaciones.map((o) => o.id).join() === "redaccion,involucramiento,no_reportable" && pas.limite === "semana" && pro.limite === "periodo"
+    && pas.observaciones[0].criterio === "Redacción acorde al nivel del egresado");
+  const leida = leerConfigRevision({ observaciones: [{ id: "a", label: "  Falta rigor  " }, { id: "a", label: "Repetida" }, { id: "b", label: "" }], limite: "quincena" }, "investigacion");
+  comprobar("R1: la ficha define sus casillas (sin repetidas ni vacías) y el límite", leida.observaciones.length === 1 && leida.observaciones[0].label === "Falta rigor"
+    && leida.observaciones[0].criterio === "Falta rigor" && leida.limite === "quincena");
+  const def = plantillaRecomendada("proyecto");
+  def.etapas.find(esEtapaEjecucion)!.revisionAsesor = leida;
+  comprobar("R1: la configuración se lee de la primera ejecución de la ficha", configRevisionDe(def).limite === "quincena" && configRevisionDe(definicionBase("pasantia")).limite === "semana");
+  comprobar("R1: subperíodos por revisión y grupo de cada subperíodo",
+    subperiodosPorRevision("semana", 4) === 1 && subperiodosPorRevision("quincena", 4) === 2 && subperiodosPorRevision("periodo", 4) === 4
+    && grupoDeRevision("quincena", 3, 4) === 2 && grupoDeRevision("periodo", 3, 4) === 1 && grupoDeRevision("semana", 3, 4) === 3);
+  const c = leerComentariosRevision({ secciones: { resultado: " Falta el dato. ", fantasma: "x", general: "Bien en general." }, marcas: [{ seccion: "resultado", fragmento: "el sistema", texto: "¿Cuál?" }], estandar: ["redaccion", "otra"] },
+    { secciones: ["resultado"], observaciones: OBSERVACIONES_FASE1.map((o) => o.id) });
+  comprobar("R1: comentarios por apartado, frases y casillas (descarta lo que la ficha no tiene)",
+    c.secciones.resultado === "Falta el dato." && !("fantasma" in c.secciones) && c.secciones.general === "Bien en general." && c.marcas.length === 1 && c.estandar.join() === "redaccion" && contarComentariosRevision(c) === 4);
+  const resumen = resumenComentariosRevision(c, { resultado: "Resultado" }, OBSERVACIONES_FASE1);
+  comprobar("R1: el resumen para el egresado y la bitácora", resumen.startsWith("La redacción no es la adecuada.") && resumen.includes("Resultado: Falta el dato.") && resumen.includes("Resultado — «el sistema»: ¿Cuál?"));
+  comprobar("R1: comentarios demasiado cortos", problemasComentarios({ secciones: { a: "ok" }, marcas: [], estandar: [] }).length === 1);
+  comprobar("R1: pasantía acepta las casillas de su ficha", leerComentariosSecciones({ estandar: ["propia", "redaccion"] }, ["propia"]).estandar?.join() === "propia"
+    && leerComentariosSecciones({ estandar: ["propia", "redaccion"] }).estandar?.join() === "redaccion");
+  const conVacia = definicionBase("pasantia");
+  conVacia.etapas.find(esEtapaEjecucion)!.revisionAsesor = { observaciones: [{ id: "x", label: "  ", detalle: "", criterio: "" }], observacionesProductos: [], observacionesFinal: [], limite: "semana" };
+  comprobar("R1: el constructor avisa una casilla sin texto", validarDefinicion(conVacia).some((p) => p.mensaje.startsWith("Revisión del asesor:")));
+}
+
+// 53. Rúbricas de pasantía: informe de período (11 puntos) e informe final (16 puntos) (R4)
+{
+  const palabras = (n: number) => Array.from({ length: n }, () => "texto").join(" ");
+  // 40 % descripción, 30 % marco, 30 % soporte, aproximadamente.
+  const equilibrado = { descriptor: palabras(14 * 12), marcoTeorico: palabras(14 * 9), imagenUrl: "x", imagenesAdicionales: 1 };
+  const b = balanceDe([equilibrado, equilibrado]);
+  comprobar("R4: balance 40/30/30 dentro de la tolerancia", !!b && balanceAdecuado(b) && b.descripcion + b.marco + b.soporte >= 99);
+  comprobar("R4: sin marco teórico el balance no es adecuado", !balanceAdecuado(balanceDe([{ descriptor: palabras(300), imagenUrl: "x" }])) && balanceDe([]) === null);
+  const obs = leerConfigRevisionR3(undefined, "pasantia").observaciones;
+  const periodo = rubricaPeriodo({
+    cumplimiento: "a_tiempo", paginas: 22, paginasMinimas: 20, balance: b, dudosas: [], sinAprobar: 0, cambiosAprobados: 1,
+    sinDeclaracion: 0, observadas: { involucramiento: ["1.2.1"] }, observaciones: obs,
+  });
+  comprobar("R4: la rúbrica de período tiene los 11 puntos en orden", periodo.length === 11 && periodo[0].id === "a_tiempo" && periodo[3].id === "redaccion"
+    && periodo[9].id === "involucramiento" && periodo[10].id === "no_reportable" && periodo[10].numero === 11);
+  comprobar("R4: una casilla marcada en una actividad deja el punto por revisar", periodo[9].estado === "revisar" && periodo[9].detalle.includes("1.2.1") && periodo[3].estado === "cumple");
+  comprobar("R4: el cronograma menciona los cambios aprobados", periodo[5].detalle.includes("1 cambio"));
+  const base: DatosRubricaFinal = {
+    cumplimiento: "a_tiempo", faltantesEstructura: [], agradecimientos: { texto: "Gracias.", problemas: [] }, introduccion: { completa: true, problemas: [] },
+    observadas: {}, observaciones: obs, casillasFinal: OBSERVACIONES_INFORME_FINAL, marcadasFinal: [], dudosas: [], paginas: 110, paginasMinimas: 100,
+    porPeriodo: [1, 2, 3, 4, 5].map((numero) => ({ numero, paginas: 22, balance: b })), paginasMinimasPeriodo: 20,
+    balance: b, actividades: { total: 80, sinAprobar: 0, periodos: 5, dias: 150 }, carta: { activa: true, adjunta: true, verificada: true },
+  };
+  const final = rubricaFinal(base);
+  comprobar("R4: la rúbrica final tiene los 16 puntos en orden", final.length === 16 && final.map((p) => p.id).join() ===
+    "a_tiempo,estructura,agradecimientos,introduccion,redaccion,aprovechamiento,no_reportable,gramatica,ortografia,diccion,metrica,balance,conclusiones,cronograma_firmado,coincidencia,carta"
+    && final.every((p) => p.estado === "cumple"));
+  const conObs = rubricaFinal({ ...base, marcadasFinal: ["gramatica", "agradecimientos"], paginas: 80, carta: { activa: true, adjunta: true, verificada: false } });
+  const de = (id: string) => conObs.find((p) => p.id === id)!;
+  comprobar("R4: las casillas del informe final y lo automático se reflejan", de("gramatica").estado === "revisar" && de("agradecimientos").estado === "revisar"
+    && de("agradecimientos").origen === "mixto" && de("metrica").estado === "revisar" && de("carta").estado === "pendiente");
+  const ag = conObs.find((p) => p.id === "agradecimientos")!;
+  comprobar("R4: al desmarcar una casilla el punto se recalcula en pantalla", conCasillas(ag, OBSERVACIONES_INFORME_FINAL, []).estado === "cumple"
+    && conCasillas(final.find((p) => p.id === "diccion")!, OBSERVACIONES_INFORME_FINAL, ["diccion"]).estado === "revisar");
+  const unoMal = rubricaFinal({ ...base, porPeriodo: base.porPeriodo.map((p) => (p.numero === 3 ? { numero: 3, paginas: 15, balance: { descripcion: 70, marco: 10, soporte: 20 } } : p)) });
+  const met = unoMal.find((p) => p.id === "metrica")!, bal = unoMal.find((p) => p.id === "balance")!;
+  comprobar("R4: la métrica y el balance del final salen de los informes de período", met.estado === "revisar" && met.detalle.includes("Período 3")
+    && bal.estado === "revisar" && bal.detalle.includes("Período 3") && final.find((p) => p.id === "balance")!.detalle.includes("Todos los informes"));
+  comprobar("R4: sin agradecimientos ni carta en la ficha, esos puntos no aparecen", rubricaFinal({ ...base, agradecimientos: null, carta: { activa: false, adjunta: false, verificada: false } }).length === 14);
+}
+
+// 52. Revisión del asesor: productos de cada objetivo (R3)
+{
+  const porDefecto = leerConfigRevisionR3(undefined, "proyecto");
+  comprobar("R3: casillas de productos por defecto", porDefecto.observacionesProductos.length === OBSERVACIONES_PRODUCTOS.length
+    && porDefecto.observacionesProductos[0].id === "producto_no_corresponde");
+  const propia = leerConfigRevisionR3({ observacionesProductos: [{ id: "p1", label: "No abre", detalle: "", criterio: "" }, { id: "p1", label: "Repetida" }] }, "investigacion");
+  comprobar("R3: la ficha define sus casillas de productos (sin repetidas)", propia.observacionesProductos.length === 1 && propia.observacionesProductos[0].detalle === "No abre"
+    && propia.observaciones.length === 3);
+  const archivos = [{ id: 5, producto: 0 }, { id: 6, producto: 1 }, { id: 7, producto: 0 }];
+  const version = leerVersionEntrega({ version: { conclusion: "Se cumplió.", modificacion: "", archivos: archivosPorProducto(archivos) } });
+  comprobar("R3: la versión revisada guarda los archivos de cada producto", version?.archivos["0"]?.join() === "5,7" && version.conclusion === "Se cumplió.");
+  comprobar("R3: se detecta qué producto cambió", !cambioProducto(version, 0, archivos) && cambioProducto(version, 1, [{ id: 8, producto: 1 }]) && !cambioProducto(null, 0, archivos));
+}
+
+// 51. Revisión del asesor: pasantía por 15 días o período (R2b)
+{
+  const g = (semana: number, e: "nada" | "enviado" | "aprobado") => ({
+    periodo: 1, semana, completo: e === "aprobado", enRevision: e !== "nada", yaEnviado: e !== "nada",
+  });
+  const estados = (gs: ReturnType<typeof g>[], l: "semana" | "quincena" | "periodo") => estadosDeGrupos(gs, l).map((x) => x.estadoGrupo).join(",");
+  // Por semana, igual que la fase 1: enviada la 1, queda en revisión y la 2 solo en borrador.
+  comprobar("R2b: por semana no cambia la fase 1", estados([g(1, "enviado"), g(2, "nada"), g(3, "nada")], "semana") === "en_revision,adelantada,bloqueada");
+  // Por 15 días: enviada la 1, la 2 se habilita (mismo lote); la 3 sigue bloqueada.
+  comprobar("R2b: por 15 días se sigue con la semana del lote", estados([g(1, "enviado"), g(2, "nada"), g(3, "nada"), g(4, "nada")], "quincena") === "en_espera,habilitada,bloqueada,bloqueada");
+  // Enviado el lote completo: la última queda en revisión y la siguiente (otro lote) en borrador.
+  comprobar("R2b: lote completo en revisión", estados([g(1, "enviado"), g(2, "enviado"), g(3, "nada"), g(4, "nada")], "quincena") === "en_espera,en_revision,adelantada,bloqueada");
+  // Devuelto con la 2 aprobada: al reenviar la 1, no hay nada más del lote por enviar y la 3 no se habilita.
+  comprobar("R2b: reenvío con el resto aprobado no adelanta el lote siguiente", estados([g(1, "enviado"), g(2, "aprobado"), g(3, "nada")], "quincena") === "en_revision,completada,bloqueada");
+  // Por período: las cuatro semanas se envían seguidas.
+  comprobar("R2b: por período se envían todas las semanas", estados([g(1, "enviado"), g(2, "enviado"), g(3, "nada"), g(4, "nada")], "periodo") === "en_espera,en_espera,habilitada,bloqueada");
+  const lotes = lotesDeSemanas(estadosDeGrupos([g(1, "nada"), g(2, "nada"), g(3, "nada"), { ...g(1, "nada"), periodo: 2 }], "quincena"));
+  comprobar("R2b: lotes de semanas", lotes.length === 3 && lotes[0].semanas.join() === "1,2" && lotes[2].periodo === 2
+    && nombreSemanas([1, 2]) === "Subperíodos 1 y 2" && nombreSemanas([1, 2, 3, 4]) === "Subperíodos 1 a 4" && nombreSemanas([3]) === "Subperíodo 3");
+}
+
+// 50. Revisión del asesor: lotes de registros (R2)
+{
+  // Dos períodos de 4 subperíodos; la actividad A está planificada en el subperíodo 3 del período 1, B en el 1, C no.
+  const columnas = [1, 1, 1, 1, 2, 2, 2, 2].map((periodo, i) => ({ periodo, sub: (i % 4) + 1 }));
+  const nodos = new Map([
+    ["A", { id: "A", montos: [0, 0, 1, 0, 0, 0, 0, 0] }],
+    ["B", { id: "B", montos: [1, 0, 0, 0, 0, 0, 0, 0] }],
+    ["C", { id: "C", montos: [0, 0, 0, 0, 0, 0, 0, 0] }],
+  ]);
+  comprobar("R2: subperíodo planificado de cada actividad", subperiodoPlanificado(nodos.get("A"), columnas, 1) === 3 && subperiodoPlanificado(nodos.get("C"), columnas, 1) === 1
+    && subperiodosDelPeriodo(columnas, 1) === 4 && subperiodosDelPeriodo([{ periodo: 1, sub: null }], 1) === 1);
+  const regs = [
+    { id: 1, nodoId: "A", periodo: 1, egresadoId: 7, estado: "enviado" },
+    { id: 2, nodoId: "B", periodo: 1, egresadoId: 7, estado: "enviado" },
+    { id: 3, nodoId: "C", periodo: 1, egresadoId: 8, estado: "enviado" },
+    { id: 4, nodoId: "B", periodo: 1, egresadoId: 7, estado: "aprobado" },
+  ];
+  const semana = lotesDeRevision(regs, nodos, columnas, "semana");
+  const quincena = lotesDeRevision(regs, nodos, columnas, "quincena");
+  const periodo = lotesDeRevision(regs, nodos, columnas, "periodo");
+  comprobar("R2: por semana, cada subperíodo es un lote (y solo lo enviado)", semana.length === 3 && semana.find((l) => l.registros.includes(1))!.clave === "registros:1:7:3" && !semana.some((l) => l.registros.includes(4)));
+  comprobar("R2: por 15 días, los subperíodos 1-2 y 3-4", quincena.find((l) => l.registros.includes(1))!.grupo === 2 && quincena.find((l) => l.registros.includes(2))!.grupo === 1
+    && nombreLote(quincena.find((l) => l.registros.includes(1))!) === "Período 1 · subperíodos 3 a 4");
+  comprobar("R2: por período, un lote por integrante", periodo.length === 2 && periodo[0].registros.join() === "1,2" && nombreLote(periodo[0]) === "Período 1 · subperíodos 1 a 4");
+  comprobar("R2: un plan por períodos (sin subperíodos) va por período", nombreLote(lotesDeRevision(regs.slice(0, 1), nodos, [{ periodo: 1, sub: null }], "semana")[0]) === "Período 1");
 }
 
 // 41. Facultades, carreras y título a otorgar (datos oficiales, 20-nov-2026)

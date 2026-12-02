@@ -20,11 +20,11 @@ import {
   type SeccionTexto,
   type MarcaTexto,
   type ObservacionEstandar,
-  OBSERVACIONES_ESTANDAR,
 } from "@/lib/comentariosRevision";
 import { hayCambios } from "@/lib/diffTexto";
 import TextoRevisable from "./TextoRevisable";
 import { openDocument } from "@/lib/pdfViewer";
+import { nombreSemanas } from "@/lib/revision/lotesSemanas";
 
 type DatosSemana = Extract<Awaited<ReturnType<typeof getSemanaRevision>>, { success: true }>;
 type ActividadSemana = DatosSemana["actividades"][number];
@@ -109,6 +109,9 @@ export default function RevisionSemanaClient({ data, actividadInicial, reglas }:
   const { propuestaId, periodo, semana, actividades, estadoSemana } = data;
   const base = `/asesor/seguimiento/${propuestaId}`;
   const puedeRevisar = estadoSemana === "por_revisar";
+  // Revisión del asesor R2b: con un límite de 15 días o período se revisa un lote de subperíodos.
+  const esLote = data.semanas.length > 1;
+  const unidad = esLote ? "lote" : "subperíodo";
 
   const inicial = actividades.find((a) => a.id === actividadInicial)?.id ?? actividades[0]?.id;
   const [seleccionada, setSeleccionada] = useState<number | undefined>(inicial);
@@ -249,14 +252,14 @@ export default function RevisionSemanaClient({ data, actividadInicial, reglas }:
       return;
     }
     if (decision === "corregir" && conComentarios.length === 0) {
-      setError("Escriba al menos un comentario en alguna actividad para devolver el subperíodo.");
+      setError(`Escriba al menos un comentario en alguna actividad para devolver el ${unidad}.`);
       return;
     }
     const avisoSinVer = sinVer.length > 0 ? ` Aún no ha abierto ${sinVer.length} actividad${sinVer.length > 1 ? "es" : ""}.` : "";
     const mensaje =
       decision === "aprobar"
-        ? `${conComentarios.length > 0 ? "Se aprobará el subperíodo completo y sus comentarios quedarán como retroalimentación para el estudiante." : "¿Confirma que aprueba el subperíodo completo?"}${avisoSinVer}`
-        : `Se devolverá el subperíodo al estudiante con ${totalComentarios} comentario${totalComentarios > 1 ? "s" : ""} en ${conComentarios.length} actividad${conComentarios.length > 1 ? "es" : ""}.${avisoSinVer} ¿Continuar?`;
+        ? `${conComentarios.length > 0 ? `Se aprobará el ${unidad} completo y sus comentarios quedarán como retroalimentación para el estudiante.` : `¿Confirma que aprueba el ${unidad} completo?`}${avisoSinVer}`
+        : `Se devolverá el ${unidad} al estudiante con ${totalComentarios} comentario${totalComentarios > 1 ? "s" : ""} en ${conComentarios.length} actividad${conComentarios.length > 1 ? "es" : ""}.${avisoSinVer} ¿Continuar?`;
     if (!confirm(mensaje)) return;
 
     setEnviando(decision);
@@ -558,7 +561,7 @@ export default function RevisionSemanaClient({ data, actividadInicial, reglas }:
             <div className="space-y-1.5">
               <p className="text-[10px] font-extrabold uppercase tracking-wide text-slate-500">Observaciones estándar</p>
               <div className="flex flex-wrap gap-2">
-                {OBSERVACIONES_ESTANDAR.map((o) => {
+                {lim.revision.observaciones.map((o) => {
                   const editable = puedeRevisar && a.estado === "enviado";
                   const marcada = (editable ? comentarios[a.id]?.estandar : a.comentariosSecciones.estandar)?.includes(o.id) ?? false;
                   if (!editable && !marcada) return null;
@@ -745,9 +748,9 @@ export default function RevisionSemanaClient({ data, actividadInicial, reglas }:
     <div className="space-y-6 max-w-6xl mx-auto pb-16">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
         <div>
-          <p className="text-[11px] font-extrabold uppercase tracking-wide text-unicaes">Revisión por subperíodo</p>
+          <p className="text-[11px] font-extrabold uppercase tracking-wide text-unicaes">{esLote ? "Revisión por lote de subperíodos" : "Revisión por subperíodo"}</p>
           <h1 className="text-xl font-extrabold text-card-dark">
-            Subperíodo {semana} del Período {periodo}
+            {nombreSemanas(data.semanas)} del Período {periodo}
           </h1>
           <p className="text-xs text-muted mt-1 font-semibold">
             {data.egresado.nombreCompleto} ({data.egresado.carnet})
@@ -777,13 +780,13 @@ export default function RevisionSemanaClient({ data, actividadInicial, reglas }:
         </div>
       </div>
 
-      <div className={`p-4 rounded-xl border text-xs font-semibold ${banner.className}`}>{banner.texto}</div>
+      <div className={`p-4 rounded-xl border text-xs font-semibold ${banner.className}`}>{esLote ? banner.texto.replace(/subperíodo/g, "lote") : banner.texto}</div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)] gap-6 items-start">
         {/* Actividades de la semana */}
         <aside className="lg:sticky lg:top-4 bg-white border border-border rounded-2xl shadow-sm">
           <div className="px-4 pt-4 pb-3 border-b border-slate-100 space-y-2">
-            <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-800">Actividades del subperíodo</h2>
+            <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-800">Actividades del {unidad}</h2>
             {puedeRevisar && (
               <div className="space-y-1">
                 <div className="flex justify-between text-[11px] font-semibold text-slate-500">
@@ -863,7 +866,7 @@ export default function RevisionSemanaClient({ data, actividadInicial, reglas }:
                     : sinGuardar
                       ? "Cambios sin guardar."
                       : borradorGuardadoEn
-                        ? `Borrador guardado (${borradorGuardadoEn.toLocaleTimeString("es-SV", { timeZone: "America/El_Salvador", hour: "2-digit", minute: "2-digit" })}). El estudiante no lo ve hasta que registre la revisión.`
+                        ? `Borrador guardado (${borradorGuardadoEn.toLocaleTimeString("es-SV", { timeZone: "America/El_Salvador", hour: "2-digit", minute: "2-digit" }).replace(/\s/g, " ")}). El estudiante no lo ve hasta que registre la revisión.`
                         : "Sus comentarios se guardan como borrador automáticamente."}
               </span>
             </p>
@@ -890,7 +893,7 @@ export default function RevisionSemanaClient({ data, actividadInicial, reglas }:
                 onClick={() => revisar("aprobar")}
                 className="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md transition-all active:scale-95 disabled:opacity-50"
               >
-                {enviando === "aprobar" ? "Aprobando..." : "Aprobar subperíodo"}
+                {enviando === "aprobar" ? "Aprobando..." : `Aprobar ${unidad}`}
               </button>
             </div>
           </div>

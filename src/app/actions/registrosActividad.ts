@@ -30,7 +30,10 @@ import {
   codigoActividad,
   validarContenidoRegistro,
   ESTADOS_REGISTRADOS,
+  limiteRevisionDe,
+  lotesRevisionPasantia,
 } from "@/lib/habilitacionActividades";
+import { nombreSemanas } from "@/lib/revision/lotesSemanas";
 import { hoyISOElSalvador, rangoSemanaISO, nombreInforme } from "@/lib/periodosPasantia";
 import { reglasPasantiaDePropuesta } from "@/lib/reglasPasantiaPropuesta";
 import { registrarEvento } from "@/lib/bitacora";
@@ -116,7 +119,7 @@ export async function getSeguimientoEgresado(propuestaId: number) {
     }
 
     const registrosPorActividad = new Map(registros.map((r) => [r.actividadId, r]));
-    const grupos = calcularHabilitacion(acts, registrosPorActividad);
+    const grupos = calcularHabilitacion(acts, registrosPorActividad, await limiteRevisionDe(propuestaId));
     const pospuestas = await getActividadesPospuestas(propuestaId);
 
     const totalActividades = acts.length;
@@ -152,6 +155,8 @@ export async function getSeguimientoEgresado(propuestaId: number) {
         periodo: g.periodo,
         semana: g.semana,
         estadoGrupo: g.estadoGrupo,
+        // Revisión del asesor R2b: semanas que se revisan juntas.
+        semanasLote: grupos.filter((h) => h.lote === g.lote).map((h) => h.semana),
         actividades: g.actividades.map((x) => ({
           id: x.actividad.id,
           codigo: codigoActividad(x.actividad),
@@ -213,7 +218,7 @@ export async function getRegistroActividadDetalle(actividadId: number) {
     // Determinar si esta actividad pertenece al grupo actualmente habilitado
     const { actividades: acts, registros } = await ensureRegistros(actividad.propuestaId);
     const registrosPorActividad = new Map(registros.map((r) => [r.actividadId, r]));
-    const grupos = calcularHabilitacion(acts, registrosPorActividad);
+    const grupos = calcularHabilitacion(acts, registrosPorActividad, await limiteRevisionDe(actividad.propuestaId));
     const grupo = grupos.find((g) => g.periodo === actividad.periodo && g.semana === actividad.semana);
     const indice = grupo ? grupo.actividades.findIndex((x) => x.actividad.id === actividadId) : -1;
     const siguiente = grupo && indice >= 0 ? grupo.actividades[indice + 1]?.actividad : undefined;
@@ -284,7 +289,7 @@ export async function guardarRegistroActividad(
     // Verificar que la semana de esta actividad esté habilitada (o en observación)
     const { actividades: acts, registros } = await ensureRegistros(actividad.propuestaId);
     const registrosPorActividad = new Map(registros.map((r) => [r.actividadId, r]));
-    const grupos = calcularHabilitacion(acts, registrosPorActividad);
+    const grupos = calcularHabilitacion(acts, registrosPorActividad, await limiteRevisionDe(actividad.propuestaId));
     const grupo = grupos.find((g) => g.periodo === actividad.periodo && g.semana === actividad.semana);
     if (grupo && grupo.estadoGrupo === "bloqueada") {
       return { success: false, error: "Esta actividad pertenece a un subperíodo que aún no está habilitado." };
@@ -354,7 +359,7 @@ export async function enviarSemanaActividades(propuestaId: number, declaraAutori
 
     const { actividades: acts, registros } = await ensureRegistros(propuestaId);
     const registroPorActividad = new Map(registros.map((r) => [r.actividadId, r]));
-    const grupos = calcularHabilitacion(acts, registroPorActividad);
+    const grupos = calcularHabilitacion(acts, registroPorActividad, await limiteRevisionDe(propuestaId));
     const grupo = grupoActualDe(grupos);
     if (!grupo || grupo.estadoGrupo === "completada") {
       return { success: false, error: "No hay un subperíodo pendiente de envío." };
@@ -409,17 +414,22 @@ export async function enviarSemanaActividades(propuestaId: number, declaraAutori
       referencia: `semana:${grupo.periodo}.${grupo.semana}`,
     });
 
-    if (prop.asesorId) {
+    // Revisión del asesor R2b: si el lote tiene semanas por enviar, el asesor recibe el aviso al completarse.
+    const restoLote = grupos.filter((g) => g.lote === grupo.lote && g !== grupo && !g.enRevision);
+    const semanasLote = grupos.filter((g) => g.lote === grupo.lote).map((g) => g.semana);
+    if (prop.asesorId && restoLote.length === 0) {
       await db.insert(notificaciones).values({
         usuarioId: prop.asesorId,
         tipo: "actividad_registrada",
-        mensaje: `El estudiante de la propuesta #${prop.numero} envió ${porEnviar.length} actividad${porEnviar.length > 1 ? "es" : ""} del Subperíodo ${grupo.semana} del Período ${grupo.periodo} para su revisión.`,
+        mensaje: semanasLote.length > 1
+          ? `El estudiante de la propuesta #${prop.numero} completó el envío de los ${nombreSemanas(semanasLote)} del Período ${grupo.periodo} para su revisión.`
+          : `El estudiante de la propuesta #${prop.numero} envió ${porEnviar.length} actividad${porEnviar.length > 1 ? "es" : ""} del Subperíodo ${grupo.semana} del Período ${grupo.periodo} para su revisión.`,
       });
     }
 
     revalidatePath(`/egresado/reportes`);
     revalidatePath(`/asesor/seguimiento/${propuestaId}`);
-    return { success: true, enviadas: porEnviar.length };
+    return { success: true, enviadas: porEnviar.length, restanEnLote: restoLote.map((g) => g.semana) };
   } catch (err: any) {
     console.error("Error al enviar el subperíodo de actividades:", err);
     return { success: false, error: err.message || "Error al enviar el subperíodo" };
@@ -683,7 +693,7 @@ async function resumenPasantia(prop: typeof propuestas.$inferSelect) {
   if (acts.length === 0) return null;
 
   const registrosPorActividad = new Map(registros.map((r) => [r.actividadId, r]));
-  const grupos = calcularHabilitacion(acts, registrosPorActividad);
+  const grupos = calcularHabilitacion(acts, registrosPorActividad, await limiteRevisionDe(prop.id));
   const grupoActual = grupoActualDe(grupos);
 
   const completadas = registros.filter((r) => ESTADOS_REGISTRADOS.includes(r.estado)).length;
@@ -696,24 +706,26 @@ async function resumenPasantia(prop: typeof propuestas.$inferSelect) {
   const informes = "informes" in infResult && infResult.informes ? infResult.informes : [];
   const datosEgresado = { nombreCompleto: egresado?.nombreCompleto ?? "", carnet: egresado?.carnet ?? "" };
 
-  const semanasPendientes: EntradaBandejaAsesor[] = grupos
-    .filter((g) => estadoSemanaAsesor(g.actividades.map((x) => x.registro?.estado || "pendiente")) === "por_revisar")
-    .map((g) => {
-      const envios = g.actividades.map((x) => x.registro?.enviadoEn?.getTime() ?? 0);
+  // Revisión del asesor R2b: un elemento por lote (una semana, 15 días o el período, según la ficha).
+  const lotes = lotesRevisionPasantia(grupos);
+  const semanasPendientes: EntradaBandejaAsesor[] = lotes
+    .filter((l) => l.estado === "por_revisar")
+    .map((l) => {
+      const envios = l.actividades.map((x) => x.registro?.enviadoEn?.getTime() ?? 0);
       const enviadoEn = Math.max(...envios) > 0 ? new Date(Math.max(...envios)) : null;
       const dias = diasDesde(enviadoEn);
-      const porRevisar = g.actividades.filter((x) => x.registro?.estado === "enviado").length;
+      const porRevisar = l.actividades.filter((x) => x.registro?.estado === "enviado").length;
       return {
-        clave: `s-${prop.id}-${g.periodo}.${g.semana}`,
+        clave: `s-${prop.id}-${l.periodo}.${l.semanas[0]}`,
         tipo: "semana" as const,
         propuestaId: prop.id,
         egresado: datosEgresado,
-        titulo: `Período ${g.periodo}, Subperíodo ${g.semana}`,
-        detalle: `${porRevisar} de ${g.actividades.length} actividad${g.actividades.length === 1 ? "" : "es"} por revisar`,
+        titulo: `Período ${l.periodo}, ${nombreSemanas(l.semanas)}`,
+        detalle: `${porRevisar} de ${l.actividades.length} actividad${l.actividades.length === 1 ? "" : "es"} por revisar`,
         enviadoEn,
         diasEsperando: dias,
         fueraDePlazo: dias > DIAS_PLAZO_REVISION,
-        href: `/asesor/seguimiento/${prop.id}/semana/${g.periodo}/${g.semana}`,
+        href: `/asesor/seguimiento/${prop.id}/semana/${l.periodo}/${l.semanas[0]}`,
       };
     });
   const informesPendientes: EntradaBandejaAsesor[] = informes
@@ -737,9 +749,7 @@ async function resumenPasantia(prop: typeof propuestas.$inferSelect) {
   // Estatus del estudiante para el panel: lo que requiere la atención del asesor o del estudiante.
   const hoy = hoyISOElSalvador();
   const periodosProp = await getPeriodosPropuesta(prop.id);
-  const enCorreccion = grupos.filter(
-    (g) => estadoSemanaAsesor(g.actividades.map((x) => x.registro?.estado || "pendiente")) === "en_correccion"
-  ).length;
+  const enCorreccion = lotes.filter((l) => l.estado === "en_correccion").length;
   const informesAtrasados = informes.filter((i) => {
     if (i.estado === "enviado" || i.estado === "aprobado") return false;
     const entrega = periodosProp.find((p) => p.num === i.numero)?.fin ?? i.fechaLimite;
@@ -840,12 +850,13 @@ export async function getSeguimientoAsesor(propuestaId: number) {
     }
 
     const registrosPorActividad = new Map(registros.map((r) => [r.actividadId, r]));
-    const grupos = calcularHabilitacion(acts, registrosPorActividad);
+    const grupos = calcularHabilitacion(acts, registrosPorActividad, await limiteRevisionDe(propuestaId));
 
     const totalActividades = acts.length;
     const completadas = registros.filter((r) => ESTADOS_REGISTRADOS.includes(r.estado)).length;
     const porcentajeAvance = Math.round((completadas / totalActividades) * 100);
     const pendientesRevision = contarSemanasPorRevisar(grupos);
+    const estadoLote = new Map(lotesRevisionPasantia(grupos).map((l) => [l.lote, l] as const));
 
     const [egresado] = await db.select().from(usuarios).where(eq(usuarios.id, prop.egresadoId)).limit(1);
 
@@ -861,7 +872,11 @@ export async function getSeguimientoAsesor(propuestaId: number) {
         periodo: g.periodo,
         semana: g.semana,
         estadoGrupo: g.estadoGrupo,
-        estadoSemana: estadoSemanaAsesor(g.actividades.map((x) => x.registro?.estado || "pendiente")),
+        // Revisión del asesor R2b: una semana enviada cuyo lote aún no está completo queda «en espera».
+        estadoSemana: ((e: string) => (e === "por_revisar" && estadoLote.get(g.lote)?.estado !== "por_revisar" ? "en_espera" : e))(
+          estadoSemanaAsesor(g.actividades.map((x) => x.registro?.estado || "pendiente"))
+        ),
+        semanasLote: estadoLote.get(g.lote)?.semanas ?? [g.semana],
         actividades: g.actividades.map((x) => ({
           id: x.actividad.id,
           codigo: codigoActividad(x.actividad),
@@ -932,24 +947,35 @@ async function cargarSemanaAsesor(propuestaId: number, periodo: number, semana: 
   }
 
   const { actividades: acts, registros } = await ensureRegistros(propuestaId);
-  const grupos = calcularHabilitacion(acts, new Map(registros.map((r) => [r.actividadId, r])));
-  const indice = grupos.findIndex((g) => g.periodo === periodo && g.semana === semana);
+  const grupos = calcularHabilitacion(acts, new Map(registros.map((r) => [r.actividadId, r])), await limiteRevisionDe(propuestaId));
+  // Revisión del asesor R2b: se revisa el lote que contiene la semana (una semana, 15 días o el período).
+  const lotes = lotesRevisionPasantia(grupos);
+  const indice = lotes.findIndex((l) => l.periodo === periodo && l.semanas.includes(semana));
   if (indice === -1) return { error: "El subperíodo indicado no tiene actividades en el cronograma." };
+  const lote = lotes[indice];
+  const grupo = { periodo: lote.periodo, semana: lote.semanas[0], semanas: lote.semanas, actividades: lote.actividades };
 
-  return { error: undefined, session, prop, grupos, indice, grupo: grupos[indice] };
+  return { error: undefined, session, prop, grupos: lotes.map((l) => ({ periodo: l.periodo, semana: l.semanas[0] })), indice, grupo };
 }
 
 /** Semana completa para el asesor: contenido de cada actividad (incluidos los borradores) y estado de la revisión. */
 export async function getSemanaRevision(propuestaId: number, periodo: number, semana: number) {
+  // Revisión del asesor R1: casillas de la rúbrica de la ficha (sin ficha, las de la fase 1).
+  const idsObservaciones = (await reglasPasantiaDePropuesta(propuestaId)).revision.observaciones.map((o) => o.id);
   try {
     const ctx = await cargarSemanaAsesor(propuestaId, periodo, semana);
     if (ctx.error !== undefined) return { success: false as const, error: ctx.error };
     const { prop, grupos, indice, grupo } = ctx;
+    // El borrador y las acciones usan la primera semana del lote.
+    semana = grupo.semana;
 
     const [egresado] = await db.select().from(usuarios).where(eq(usuarios.id, prop.egresadoId)).limit(1);
     const periodoProp = (await getPeriodosPropuesta(propuestaId)).find((p) => p.num === periodo);
-    const rango =
-      periodoProp?.inicio && periodoProp.fin ? rangoSemanaISO(periodoProp.inicio, periodoProp.fin, semana, periodoProp.semanas) : null;
+    const rangoDe = (s: number) =>
+      periodoProp?.inicio && periodoProp.fin ? rangoSemanaISO(periodoProp.inicio, periodoProp.fin, s, periodoProp.semanas) : null;
+    const primero = rangoDe(grupo.semanas[0]);
+    const ultimo = rangoDe(grupo.semanas[grupo.semanas.length - 1]);
+    const rango = primero && ultimo ? { inicio: primero.inicio, fin: ultimo.fin } : null;
     const anterior = grupos[indice - 1];
     const siguiente = grupos[indice + 1];
     const adicionales = await imagenesAdicionalesDe(
@@ -976,7 +1002,7 @@ export async function getSemanaRevision(propuestaId: number, periodo: number, se
       borrador: borrador
         ? {
             comentarios: Object.fromEntries(
-              Object.entries(datosBorrador.comentarios ?? {}).map(([id, c]) => [Number(id), leerComentariosSecciones(c)])
+              Object.entries(datosBorrador.comentarios ?? {}).map(([id, c]) => [Number(id), leerComentariosSecciones(c, idsObservaciones)])
             ) as Record<number, ComentariosSecciones>,
             vistas: Array.isArray(datosBorrador.vistas) ? datosBorrador.vistas.filter((v): v is number => typeof v === "number") : [],
             actualizadoEn: borrador.actualizadoEn,
@@ -986,6 +1012,7 @@ export async function getSemanaRevision(propuestaId: number, periodo: number, se
       egresado: { nombreCompleto: egresado?.nombreCompleto ?? "", carnet: egresado?.carnet ?? "" },
       periodo,
       semana,
+      semanas: grupo.semanas,
       rango,
       estadoSemana: estadoSemanaAsesor(grupo.actividades.map((x) => x.registro?.estado || "pendiente")),
       anterior: anterior ? { periodo: anterior.periodo, semana: anterior.semana } : null,
@@ -1008,7 +1035,7 @@ export async function getSemanaRevision(propuestaId: number, periodo: number, se
         numeroImagen: x.registro?.numeroImagen ?? null,
         imagenOrigen: x.registro?.imagenOrigen ?? null,
         imagenFuente: x.registro?.imagenFuente ?? null,
-        comentariosSecciones: leerComentariosSecciones(x.registro?.comentariosSecciones),
+        comentariosSecciones: leerComentariosSecciones(x.registro?.comentariosSecciones, idsObservaciones),
         revisadoEn: x.registro?.revisadoEn ?? null,
         imagenes: adicionales
           .filter((i) => i.registroId === x.registro?.id)
@@ -1058,10 +1085,13 @@ export async function revisarSemanaActividades(
   decision: "aprobar" | "corregir",
   observaciones: { actividadId: number; comentarios: ComentariosSecciones }[]
 ) {
+  // Revisión del asesor R1: casillas de la rúbrica de la ficha (sin ficha, las de la fase 1).
+  const idsObservaciones = (await reglasPasantiaDePropuesta(propuestaId)).revision.observaciones.map((o) => o.id);
   try {
     const ctx = await cargarSemanaAsesor(propuestaId, periodo, semana);
     if (ctx.error !== undefined) return { success: false, error: ctx.error };
     const { session, prop, grupo } = ctx;
+    semana = grupo.semana;
 
     if (estadoSemanaAsesor(grupo.actividades.map((x) => x.registro?.estado || "pendiente")) !== "por_revisar") {
       return { success: false, error: "Este subperíodo no está pendiente de revisión." };
@@ -1070,7 +1100,7 @@ export async function revisarSemanaActividades(
     const porRevisar = grupo.actividades.filter((x) => x.registro?.estado === "enviado");
     const comentariosPorActividad = new Map(
       observaciones
-        .map((o) => [o.actividadId, leerComentariosSecciones(o.comentarios)] as const)
+        .map((o) => [o.actividadId, leerComentariosSecciones(o.comentarios, idsObservaciones)] as const)
         .filter(([, c]) => contarComentarios(c) > 0)
     );
     if ([...comentariosPorActividad.values()].some((c) => textosComentarios(c).some((t) => t.length < MIN_CARACTERES_COMENTARIO))) {
@@ -1129,7 +1159,7 @@ export async function revisarSemanaActividades(
       .delete(borradoresRevision)
       .where(and(eq(borradoresRevision.propuestaId, propuestaId), eq(borradoresRevision.periodo, periodo), eq(borradoresRevision.semana, semana)));
 
-    const etiquetaSemana = `el Subperíodo ${semana} del Período ${periodo}`;
+    const etiquetaSemana = `${grupo.semanas.length > 1 ? "los" : "el"} ${nombreSemanas(grupo.semanas)} del Período ${periodo}`;
     const codigosObservados = observadas.map((x) => codigoActividad(x.actividad)).join(", ");
     await db.insert(notificaciones).values({
       usuarioId: prop.egresadoId,
@@ -1137,7 +1167,7 @@ export async function revisarSemanaActividades(
       mensaje:
         decision === "aprobar"
           ? `Su asesor designado aprobó ${etiquetaSemana}.`
-          : `Su asesor designado solicitó correcciones en ${etiquetaSemana} (actividades ${codigosObservados}). Corríjalas y vuelva a enviar el subperíodo.`,
+          : `Su asesor designado solicitó correcciones en ${etiquetaSemana} (actividades ${codigosObservados}). Corríjalas y vuelva a enviar ${grupo.semanas.length > 1 ? "cada subperíodo" : "el subperíodo"}.`,
     });
 
     await registrarEvento({
@@ -1174,10 +1204,13 @@ export async function guardarBorradorRevision(
   semana: number,
   datos: { comentarios: Record<number, ComentariosSecciones>; vistas: number[] }
 ) {
+  // Revisión del asesor R1: casillas de la rúbrica de la ficha (sin ficha, las de la fase 1).
+  const idsObservaciones = (await reglasPasantiaDePropuesta(propuestaId)).revision.observaciones.map((o) => o.id);
   try {
     const ctx = await cargarSemanaAsesor(propuestaId, periodo, semana);
     if (ctx.error !== undefined) return { success: false, error: ctx.error };
     const { session, grupo } = ctx;
+    semana = grupo.semana;
     if (estadoSemanaAsesor(grupo.actividades.map((x) => x.registro?.estado || "pendiente")) !== "por_revisar") {
       return { success: false, error: "Este subperíodo no está pendiente de revisión." };
     }
@@ -1186,7 +1219,7 @@ export async function guardarBorradorRevision(
     const comentarios = Object.fromEntries(
       Object.entries(datos.comentarios ?? {})
         .filter(([id]) => idsSemana.has(Number(id)))
-        .map(([id, c]) => [id, leerComentariosSecciones(c)] as const)
+        .map(([id, c]) => [id, leerComentariosSecciones(c, idsObservaciones)] as const)
         .filter(([, c]) => contarComentarios(c) > 0)
     );
     const vistas = (datos.vistas ?? []).filter((id) => idsSemana.has(id));

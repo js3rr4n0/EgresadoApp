@@ -7,6 +7,7 @@ import { DIAS_POR_PERIODO, DURACION_PASANTIA_DIAS, SEMANAS_POR_PERIODO } from ".
 import { CONCLUSION_MAX_PALABRAS, CONCLUSION_MIN_PALABRAS, DESCRIPTOR_MAX_PALABRAS, DESCRIPTOR_MIN_PALABRAS } from "./reglasRegistroActividad";
 import { PAGINAS_MINIMAS_INFORME } from "./metricaPaginas";
 import { MAX_IMAGENES_ACTIVIDAD } from "./fuenteImagen";
+import { configRevisionPorDefecto, leerConfigRevision, type ConfigRevision } from "./revision/configRevision";
 import { configFinalFase1, configPeriodoFase1, leerConfigFinal, leerConfigPeriodo, type ConfigDocumentoFinal, type ConfigInformePeriodo } from "./fichas/documentoFinalPasantia";
 
 export interface ReglasPasantia {
@@ -27,6 +28,8 @@ export interface ReglasPasantia {
   /** Entrega W3: contenido del documento final y partes del informe de período. */
   documentoFinal: ConfigDocumentoFinal;
   informePeriodo: ConfigInformePeriodo;
+  /** Revisión del asesor (R1): casillas de la rúbrica y límite de revisión. */
+  revision: ConfigRevision;
 }
 
 export const REGLAS_FASE1: ReglasPasantia = {
@@ -41,6 +44,7 @@ export const REGLAS_FASE1: ReglasPasantia = {
   deFicha: false,
   documentoFinal: configFinalFase1(),
   informePeriodo: configPeriodoFase1(),
+  revision: configRevisionPorDefecto("pasantia"),
 };
 
 interface EjecucionLeida {
@@ -76,6 +80,7 @@ export function reglasDeDefinicion(def: { etapas?: unknown[] } | null | undefine
     deFicha: true,
     documentoFinal: leerConfigFinal(ejec.informe?.documentoFinal),
     informePeriodo: leerConfigPeriodo(ejec.informe?.periodo),
+    revision: leerConfigRevision((ejec as { revisionAsesor?: unknown }).revisionAsesor, "pasantia"),
   };
 }
 

@@ -10,7 +10,10 @@ import { registrarEvento } from "@/lib/bitacora";
 import { and, asc, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { aplanar, productosDe } from "@/lib/fichas/planTrabajo";
-import { avanceObjetivo, problemasEntrega, quienesEntregan } from "@/lib/fichas/entregasObjetivo";
+import { archivosPorProducto, avanceObjetivo, problemasEntrega, quienesEntregan } from "@/lib/fichas/entregasObjetivo";
+import { contarComentariosRevision, leerComentariosRevision, problemasComentarios, resumenComentariosRevision, type ComentariosRevision } from "@/lib/revision/comentarios";
+import { configRevisionDePropuesta } from "@/lib/revision/configRevisionPropuesta";
+import { borradoresRevisionFicha } from "@/lib/schema";
 import { leerEvidenciaFormulario } from "@/lib/evidenciaArchivo";
 import { limpiarModificacion } from "@/lib/fichas/bitacora";
 import { getEjecucionProyecto, type DatosEjecucion } from "./ejecucionProyecto";
@@ -160,7 +163,17 @@ export async function eliminarProductoObjetivo(propuestaId: number, objetivoId: 
   }
 }
 
-export async function revisarEntregaObjetivo(propuestaId: number, objetivoId: string, decision: "aprobar" | "observar", comentario: string): Promise<Resultado> {
+/** Ámbito del borrador de la revisión de los productos de un objetivo (R3). */
+const ambitoObjetivo = (objetivoId: string) => `objetivo:${objetivoId.replace(/[^A-Za-z0-9_-]/g, "")}`;
+
+export async function revisarEntregaObjetivo(
+  propuestaId: number,
+  objetivoId: string,
+  decision: "aprobar" | "observar",
+  comentario: string,
+  // Revisión del asesor R3: comentarios por producto, sobre frases y casillas, con el nombre de cada apartado.
+  estructurados?: { comentarios: ComentariosRevision; etiquetas: Record<string, string> }
+): Promise<Resultado> {
   const session = await getSession();
   if (!session || session.rol !== "asesor") return { success: false, error: "No autorizado" };
   const res = await getEjecucionProyecto(propuestaId);
@@ -169,12 +182,27 @@ export async function revisarEntregaObjetivo(propuestaId: number, objetivoId: st
   const ctx = contexto(res.datos, objetivoId);
   if ("error" in ctx) return { success: false, error: ctx.error! };
   if (ctx.entrega?.estado !== "enviado") return { success: false, error: "La entrega no está pendiente de revisión." };
-  const texto = comentario.trim();
+  const config = await configRevisionDePropuesta(propuestaId);
+  const comentarios = estructurados ? leerComentariosRevision(estructurados.comentarios, { observaciones: config.observacionesProductos.map((o) => o.id) }) : null;
+  const problemas = comentarios ? problemasComentarios(comentarios) : [];
+  if (problemas.length) return { success: false, error: problemas[0] };
+  // Lo que lee el integrante y va a la bitácora: el comentario escrito o el resumen de los comentarios.
+  const texto = comentario.trim() || (comentarios ? resumenComentariosRevision(comentarios, estructurados!.etiquetas, config.observacionesProductos) : "");
   if (decision === "observar" && texto.length < 10) return { success: false, error: "Escribe la observación (al menos 10 caracteres)." };
+  const e = ctx.entrega;
   await db
     .update(entregasObjetivo)
-    .set({ estado: decision === "aprobar" ? "aprobado" : "observado", comentarioAsesor: texto || null, revisadoPor: session.userId, revisadoEn: new Date() })
-    .where(eq(entregasObjetivo.id, ctx.entrega.id));
+    .set({
+      estado: decision === "aprobar" ? "aprobado" : "observado", comentarioAsesor: texto || null, revisadoPor: session.userId, revisadoEn: new Date(),
+      // Se guarda también lo revisado, para resaltar los cambios cuando el integrante reenvíe la entrega.
+      comentariosRevision: {
+        ...(comentarios && contarComentariosRevision(comentarios) > 0 ? comentarios : {}),
+        version: { conclusion: e.conclusion, modificacion: e.modificacion ?? "", archivos: archivosPorProducto(e.archivos) },
+      },
+    })
+    .where(eq(entregasObjetivo.id, e.id));
+  await db.delete(borradoresRevisionFicha)
+    .where(and(eq(borradoresRevisionFicha.propuestaId, propuestaId), eq(borradoresRevisionFicha.ambito, ambitoObjetivo(objetivoId))));
   await registrarEvento({
     propuestaId,
     actorId: session.userId,

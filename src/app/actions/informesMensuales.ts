@@ -37,7 +37,8 @@ import { hoyISOElSalvador, formatearFechaLarga, esInformeFinal, nombreInforme, s
 import { reglasPasantiaDePropuesta } from "@/lib/reglasPasantiaPropuesta";
 import { calendarioFase1 } from "@/lib/reglasPasantia";
 import { esCapituloExtra, leerApartadosExtra, problemasCapituloExtra } from "@/lib/fichas/documentoFinalPasantia";
-import { leerCartaFinalizacion, validarAgradecimientos, leerIntroduccion, validarIntroduccion } from "@/lib/informeFinal";
+import { leerCartaFinalizacion, validarAgradecimientos, leerIntroduccion, validarIntroduccion, introduccionCompleta } from "@/lib/informeFinal";
+import { balanceDe, rubricaFinal, rubricaPeriodo, type PuntoRubrica } from "@/lib/revision/rubricaPasantia";
 
 async function assertAccesoPropuesta(propuestaId: number) {
   const session = await getSession();
@@ -468,18 +469,12 @@ async function evaluarRequisitosInforme(informe: InformeMensual, prop: Propuesta
   };
 }
 
-export interface PuntoRubrica {
-  id: string;
-  titulo: string;
-  estado: "cumple" | "pendiente" | "revisar";
-  detalle: string;
-  automatico: boolean;
-}
+export type { PuntoRubrica } from "@/lib/revision/rubricaPasantia";
 
 /**
- * Lista de verificación de la rúbrica del informe: el sistema valida casi todos los puntos por sí solo para que el
- * asesor se concentre en el contenido. Los criterios de redacción, involucramiento y valor de la actividad provienen
- * de las observaciones estándar que el asesor marcó en la revisión semanal.
+ * Rúbrica del informe (R4, specs/fichas/REVISION_ASESOR.md §5): el sistema comprueba lo que puede, porque todo se
+ * redacta dentro de él; lo demás sale de las casillas que marca el asesor al revisar las actividades y, en el informe
+ * final, al revisar el informe. El informe de período usa la rúbrica de 11 puntos y el final la de 16.
  */
 async function verificarRubrica(
   informe: InformeMensual,
@@ -488,86 +483,115 @@ async function verificarRubrica(
   paginasEstimadas: number
 ): Promise<PuntoRubrica[]> {
   const { actividades: acts, registros } = await ensureRegistros(prop.id);
-  const actsPeriodo = acts.filter((a) => a.periodo === informe.numero);
+  const reglas = await reglasPasantiaDePropuesta(prop.id);
+  const final = esInformeFinal(informe.numero, reglas.periodos);
   const registroPorActividad = new Map(registros.map((r) => [r.actividadId, r]));
-  const registrosPeriodo = actsPeriodo.map((a) => ({ a, r: registroPorActividad.get(a.id) }));
-  const req = (id: string) => requisitos.find((r) => r.id === id);
-  const sinAprobar = registrosPeriodo.filter((x) => x.r?.estado !== "aprobado").length;
-  const sinDeclaracion = registrosPeriodo.filter((x) => !x.r?.declaracionAutoriaEn).length;
+  // El informe final evalúa el documento completo; el de período, sus actividades.
+  const actsEvaluadas = final ? acts : acts.filter((a) => a.periodo === informe.numero);
+  const evaluados = actsEvaluadas.map((a) => ({ a, r: registroPorActividad.get(a.id) }));
+  const registrados = evaluados.map((x) => x.r).filter((r): r is NonNullable<typeof r> => !!r && ESTADOS_REGISTRADOS.includes(r.estado));
+  const conImagenes = await conImagenesAdicionales(registrados);
+  const sinAprobar = evaluados.filter((x) => x.r?.estado !== "aprobado").length;
+
+  // Casillas de las actividades (las de la ficha; sin ficha, las de la fase 1) y en qué actividades se marcaron.
+  const observaciones = reglas.revision.observaciones;
+  const idsObservaciones = observaciones.map((o) => o.id);
+  const observadas: Record<string, string[]> = {};
+  for (const x of evaluados) {
+    for (const id of leerComentariosSecciones(x.r?.comentariosSecciones, idsObservaciones).estandar ?? []) (observadas[id] ??= []).push(codigoActividad(x.a));
+  }
+
+  const agradecimientos = final && reglas.documentoFinal.agradecimientos ? informe.agradecimientos || "" : "";
+  const introduccion = final ? leerIntroduccion(informe.introduccion) : [];
+  const extras = final ? Object.values(leerApartadosExtra(informe.apartadosExtra)) : [];
   const dudosas = [
     ...new Set(
-      (
-        await Promise.all(
-          registrosPeriodo.map((x) => palabrasDudosas(x.r?.marcoTeorico, x.r?.descriptor, x.r?.conclusionTecnica))
-        )
-      ).flat()
+      (await Promise.all([
+        ...evaluados.map((x) => palabrasDudosas(x.r?.marcoTeorico, x.r?.descriptor, x.r?.conclusionTecnica)),
+        ...(final ? [palabrasDudosas(agradecimientos, ...introduccion, ...extras)] : []),
+      ])).flat()
     ),
   ];
-  const conObservacion = (id: string) =>
-    registrosPeriodo.filter((x) => leerComentariosSecciones(x.r?.comentariosSecciones).estandar?.includes(id as never)).map((x) => codigoActividad(x.a));
+  const balance = balanceDe(conImagenes);
 
-  const punto = (id: string, titulo: string, cumple: boolean | null, detalle: string, automatico = true): PuntoRubrica => ({
-    id,
-    titulo,
-    estado: cumple === null ? "pendiente" : cumple ? "cumple" : "revisar",
-    detalle,
-    automatico,
+  if (!final) {
+    const idsPeriodo = new Set(actsEvaluadas.map((a) => a.id));
+    const cambios = await db.select().from(solicitudesCambioActividad)
+      .where(and(eq(solicitudesCambioActividad.propuestaId, prop.id), eq(solicitudesCambioActividad.estado, "aprobada")));
+    return rubricaPeriodo({
+      cumplimiento: informe.cumplimiento,
+      paginas: paginasEstimadas,
+      paginasMinimas: reglas.paginasMinimas,
+      balance,
+      dudosas,
+      sinAprobar,
+      cambiosAprobados: cambios.filter((s) => (s.actividadId && idsPeriodo.has(s.actividadId)) || s.periodoDestino === informe.numero).length,
+      sinDeclaracion: evaluados.filter((x) => !x.r?.declaracionAutoriaEn).length,
+      observadas,
+      observaciones,
+    });
+  }
+
+  const doc = reglas.documentoFinal;
+  const conIntroduccion = doc.capitulos.some((c) => c.clave === "introduccion" && c.activo);
+  const conCarta = doc.anexos.some((a) => a.clave === "carta" && a.activo);
+  const carta = leerCartaFinalizacion(informe.cartaFinalizacion);
+  const casillasFinal = reglas.revision.observacionesFinal;
+  return rubricaFinal({
+    cumplimiento: informe.cumplimiento,
+    // Estructura: lo que el documento final de la ficha pide y todavía falta (portada, capítulos de texto, carta…).
+    faltantesEstructura: requisitos.filter((r) => !r.cumplido && r.id !== "extension" && r.id !== "cambios" && r.id !== "actividades" && r.id !== "contenido").map((r) => r.titulo),
+    agradecimientos: doc.agradecimientos ? { texto: agradecimientos, problemas: validarAgradecimientos(agradecimientos) } : null,
+    introduccion: conIntroduccion ? { completa: introduccionCompleta(introduccion), problemas: validarIntroduccion(introduccion) } : null,
+    observadas,
+    observaciones,
+    casillasFinal,
+    marcadasFinal: leerCasillasAsesor(informe.casillasAsesor, casillasFinal.map((o) => o.id)),
+    dudosas,
+    paginas: estimarPaginas(conImagenes),
+    // Métrica mínima del documento: las páginas de cada informe por el número de períodos (fase 1: 20 × 5 = 100).
+    paginasMinimas: reglas.paginasMinimas * reglas.periodos,
+    balance,
+    // La métrica y el balance del final se derivan de los períodos: si cada uno cumple, el documento cumple.
+    porPeriodo: Array.from({ length: reglas.periodos }, (_, i) => {
+      const ids = new Set(acts.filter((a) => a.periodo === i + 1).map((a) => a.id));
+      const delPeriodo = conImagenes.filter((r) => ids.has(r.actividadId));
+      return { numero: i + 1, paginas: estimarPaginas(delPeriodo), balance: balanceDe(delPeriodo) };
+    }),
+    paginasMinimasPeriodo: reglas.paginasMinimas,
+    actividades: { total: acts.length, sinAprobar, periodos: reglas.periodos, dias: reglas.duracionDias },
+    carta: { activa: conCarta, adjunta: !!carta, verificada: !!informe.cartaFinalizacionVerificadaEn },
   });
-  const observacionEstandar = (id: string, titulo: string) => {
-    const codigos = conObservacion(id);
-    return punto(
-      id,
-      titulo,
-      codigos.length === 0,
-      codigos.length === 0 ? "Sin observaciones en la revisión por subperíodo." : `Observado en: ${codigos.join(", ")}.`,
-      false
-    );
-  };
+}
 
-  return [
-    punto(
-      "a_tiempo",
-      "Entregado a tiempo",
-      informe.cumplimiento ? informe.cumplimiento === "a_tiempo" : null,
-      informe.cumplimiento ? (informe.cumplimiento === "a_tiempo" ? "Enviado dentro del plazo." : "Enviado fuera del plazo.") : "Aún no se ha enviado."
-    ),
-    punto("formato", "Formato institucional (márgenes, tipografía, interlineado)", true, "Lo aplica el sistema al generar el documento."),
-    punto(
-      "extension",
-      "Extensión mínima de 20 páginas",
-      paginasEstimadas >= 20,
-      `Extensión estimada: ${Math.round(paginasEstimadas)} páginas.`
-    ),
-    punto(
-      "cronograma",
-      "Actividades conforme al cronograma, aprobadas subperíodo a subperíodo",
-      sinAprobar === 0,
-      sinAprobar === 0 ? "Todas las actividades del período están aprobadas." : `${sinAprobar} actividad(es) sin aprobar.`
-    ),
-    punto(
-      "contenido",
-      "Marco teórico con cita APA 7, descripción, imagen con fuente y conclusión",
-      req("contenido")?.cumplido ?? false,
-      req("contenido")?.cumplido ? "Todos los apartados cumplen." : (req("contenido")?.detalles[0] ?? "Hay apartados incompletos.")
-    ),
-    punto(
-      "ortografia",
-      "Ortografía",
-      dudosas.length === 0,
-      dudosas.length === 0
-        ? "Sin palabras desconocidas."
-        : `Revise: ${dudosas.slice(0, 8).join(", ")}${dudosas.length > 8 ? "..." : ""} (pueden ser errores o palabras en otro idioma).`
-    ),
-    punto(
-      "produccion_propia",
-      "Producción propia del egresado",
-      sinDeclaracion === 0,
-      sinDeclaracion === 0 ? "Declarada al enviar cada subperíodo." : `${sinDeclaracion} actividad(es) sin declaración de autoría.`
-    ),
-    observacionEstandar("redaccion", "Redacción acorde al nivel del egresado"),
-    observacionEstandar("involucramiento", "Involucramiento del egresado en las actividades"),
-    observacionEstandar("no_reportable", "Actividades reportables con valor para el egresado"),
-  ];
+/** Casillas del informe final marcadas por el asesor (solo las que la ficha tiene). */
+function leerCasillasAsesor(v: unknown, ids: string[]): string[] {
+  return Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && ids.includes(x)))] : [];
+}
+
+/**
+ * Revisión del asesor R4: guarda las casillas del informe final que marcó (lo que el sistema no puede comprobar). Solo el
+ * asesor asignado, mientras el informe está enviado.
+ */
+export async function guardarCasillasInformeFinal(informeId: number, ids: string[]) {
+  try {
+    const session = await getSession();
+    if (!session || !session.userId || session.rol !== "asesor") return { success: false, error: "No autorizado" };
+    const [informe] = await db.select().from(informesMensuales).where(eq(informesMensuales.id, informeId)).limit(1);
+    if (!informe) return { success: false, error: "Informe no encontrado" };
+    const [prop] = await db.select().from(propuestas).where(eq(propuestas.id, informe.propuestaId)).limit(1);
+    if (!prop || prop.asesorId !== session.userId) return { success: false, error: "No tiene permisos sobre este informe." };
+    const reglas = await reglasPasantiaDePropuesta(prop.id);
+    if (!esInformeFinal(informe.numero, reglas.periodos)) return { success: false, error: "Estas casillas son del informe final." };
+    if (informe.estado !== "enviado") return { success: false, error: "El informe no está pendiente de revisión." };
+    const casillas = leerCasillasAsesor(ids, reglas.revision.observacionesFinal.map((o) => o.id));
+    await db.update(informesMensuales).set({ casillasAsesor: casillas }).where(eq(informesMensuales.id, informeId));
+    revalidatePath(`/asesor/seguimiento/${prop.id}/informe/${informeId}`);
+    return { success: true, casillas };
+  } catch (err: unknown) {
+    console.error("Error al guardar las casillas del informe final:", err);
+    return { success: false, error: err instanceof Error ? err.message : "No se pudieron guardar las casillas." };
+  }
 }
 
 export async function getEnvioInformeMensual(informeId: number) {
@@ -718,6 +742,16 @@ async function requisitosAprobacionAsesor(informe: InformeMensual) {
   // Entrega W3: sin el anexo de la carta en la ficha, no hay carta que verificar.
   if (esInformeFinal(informe.numero, reglasAprobacion.periodos) && reglasAprobacion.documentoFinal.anexos.some((a) => a.clave === "carta" && a.activo) && !informe.cartaFinalizacionVerificadaEn) {
     pendientes.push("Debe verificar la carta de finalización satisfactoria antes de aprobar el informe final.");
+  }
+  // R4: una casilla del informe final marcada es algo que no cumple; se corrige antes de aprobar.
+  if (esInformeFinal(informe.numero, reglasAprobacion.periodos)) {
+    const opciones = reglasAprobacion.revision.observacionesFinal;
+    const marcadas = leerCasillasAsesor(informe.casillasAsesor, opciones.map((o) => o.id));
+    if (marcadas.length > 0) {
+      pendientes.push(
+        `No puede aprobar el informe final con casillas marcadas (${opciones.filter((o) => marcadas.includes(o.id)).map((o) => o.label).join("; ")}). Devuélvalo para corrección o desmárquelas si ya se corrigió.`
+      );
+    }
   }
   if (informe.numero === NUMERO_INFORME_VISITA) {
     const [visita] = await db

@@ -2,6 +2,7 @@
 // Devuelve la lista de problemas en lenguaje del administrador; una lista vacía significa que la ficha es válida.
 import { CATALOGO, elementoEnEtapa, elementoRetirado } from "./catalogo";
 import { leerConfigFinal, problemasConfigFinal } from "./documentoFinalPasantia";
+import { leerConfigRevision, problemasConfigRevision } from "../revision/configRevision";
 import { esRecurso } from "./elementosRecurso";
 import { ELEMENTOS_CON_CAMPOS_EXTRA, problemasCampos, problemasElementoPropio, tieneFormaCampos, tieneFormaCopia } from "./elementosPropios";
 import { partePrecarga, partesConfiguradas, tipoApartado, TIPOS_APARTADO } from "./apartadosAcademicos";
@@ -331,6 +332,13 @@ export function validarDefinicion(def: DefinicionFicha): ProblemaFicha[] {
   // Etapas de ejecución.
   const ejecuciones = resto.filter(esEtapaEjecucion);
   ejecuciones.forEach((e, i) => validarEjecucion(e, i + 1, problemas));
+  // Revisión del asesor (R1): casillas de la rúbrica de la ficha.
+  for (const e of ejecuciones) {
+    if (e.revisionAsesor) {
+      for (const m of problemasConfigRevision(leerConfigRevision(e.revisionAsesor, def.modalidad))) problemas.push({ ubicacion: e.id, mensaje: `Revisión del asesor: ${m}` });
+      if ([...(Array.isArray(e.revisionAsesor.observaciones) ? e.revisionAsesor.observaciones : []), ...(Array.isArray(e.revisionAsesor.observacionesProductos) ? e.revisionAsesor.observacionesProductos : []), ...(Array.isArray(e.revisionAsesor.observacionesFinal) ? e.revisionAsesor.observacionesFinal : [])].some((o) => !o?.label?.trim())) problemas.push({ ubicacion: e.id, mensaje: "Revisión del asesor: hay una casilla de la rúbrica sin texto." });
+    }
+  }
   // Pasantía (W3): el contenido del documento final que se configuró en la ejecución.
   for (const e of ejecuciones) {
     if (e.informe.documentoFinal) {

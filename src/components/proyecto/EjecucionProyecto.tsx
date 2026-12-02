@@ -249,6 +249,9 @@ function Bitacora({ datos }: { datos: DatosEjecucion }) {
 /** Enlace a la página de registro de una actividad, según el rol. */
 export function enlaceActividad(datos: DatosEjecucion, nodoId: string, periodo: number) {
   const id = datos.plan.propuesta.id;
+  // Revisión del asesor R2: lo enviado se revisa en su lote; lo demás se consulta en la vista de la actividad.
+  const enviado = datos.plan.rol === "asesor" ? datos.registros.find((r) => r.nodoId === nodoId && r.periodo === periodo && r.estado === "enviado") : undefined;
+  if (enviado) return `/asesor/ejecucion/${id}/revision?registro=${enviado.id}`;
   return datos.plan.rol === "asesor"
     ? `/asesor/ejecucion/${id}/actividad?nodo=${encodeURIComponent(nodoId)}&periodo=${periodo}`
     : `/egresado/ejecucion/actividad?id=${id}&nodo=${encodeURIComponent(nodoId)}&periodo=${periodo}`;

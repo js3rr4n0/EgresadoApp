@@ -1,0 +1,139 @@
+# Revisión del asesor en la fase 2 (fichas)
+
+Pedido del usuario (2-dic-2026): revisar cómo revisa el asesor cada elemento de la ejecución en las tres modalidades
+y armar una ruta para que la revisión vuelva a ser tan completa como en la fase 1, ahora que todo sale de la ficha.
+
+## 1. Cómo revisaba la fase 1 (pasantía)
+
+La revisión semanal (`asesor/seguimiento/[propuestaId]/semana/[periodo]/[semana]`) es el modelo a seguir:
+
+| Pieza | Qué hace |
+|-------|----------|
+| Vista de lectura | La actividad se muestra como en el documento (marco con su cita APA, descripción, imágenes con pie y origen, conclusión), no como el formulario del egresado. |
+| Comentarios por apartado | Un comentario por apartado (marco, descripción, imágenes, conclusión y general). |
+| Comentarios sobre frases | El asesor selecciona una frase y la comenta, como en Word (`TextoRevisable`). |
+| Observaciones estándar | Casillas de la rúbrica: redacción, involucramiento del egresado y actividad no reportable (`comentariosRevision.ts`). Alimentan la rúbrica del informe. |
+| Revisión automática visible | Conteo de palabras con mínimos y máximos y los problemas de contenido (`validarContenidoRegistro`). |
+| Cambios resaltados | Lo que el egresado cambió desde la última revisión. |
+| Borrador de revisión | Guarda los comentarios sin enviarlos; marca qué actividades ya vio. |
+| Revisión por lote | Navega las actividades de la semana y aprueba o devuelve el subperíodo completo. |
+| Informe de período | Rúbrica: formato, extensión, cronograma, contenido, ortografía y producción propia (automáticos), más las tres observaciones estándar marcadas en las actividades. También las preguntas para el decanato, la visita como requisito y la carta en el informe final. |
+
+## 2. Cómo está hoy cada elemento
+
+| Elemento | Pasantía | Proyecto e investigación (fichas) |
+|----------|----------|-----------------------------------|
+| Propuesta | Revisión por actividad del cronograma, con motivo por actividad (`PropuestaProgresoClient`). | Aprobar o pedir ajustes con un solo texto. |
+| Protocolo y plan de trabajo | No aplica. | Un solo texto («dictamen») y aprobar o pedir ajustes (`PlanTrabajoEquipo`). No se puede comentar un objetivo, una actividad o un capítulo del protocolo en particular. |
+| Registro de actividades (y elementos de investigación) | Revisión semanal completa (§1). | **El asesor ve el formulario del egresado** (con campos de fecha y avisos pensados para el egresado) y abajo un solo texto con dos botones (`RegistroActividadProyecto`). Sin comentarios por apartado, sin frases, sin casillas de rúbrica, sin revisión automática visible, sin cambios resaltados, sin borrador y sin revisión por lote. |
+| Productos de cada objetivo | No aplica. | Un solo texto y dos botones (`EntregaObjetivoProyecto`). |
+| Informe de período | Revisión con rúbrica, preguntas para el decanato, visita y carta (`RevisionInformeClient`). | Vista previa del documento; la decisión se toma en la pantalla de ejecución con un solo texto. Sin rúbrica, sin preguntas para el decanato. |
+| Informe final | Es el informe del último período, con la rúbrica y la verificación de la carta. | Por capítulos: cada capítulo con un solo texto y dos botones (`InformeFinalEquipo`). La revisión automática del apartado académico existe para el equipo, pero el asesor no la usa para revisar. Al final aprueba o devuelve la versión ratificada. |
+| Visita y primer contacto | Formularios del asesor. | El primer contacto aplica solo con supervisor (pendiente P2 de SEGUIMIENTO_COHORTES). |
+
+**Hallazgos de esta revisión:**
+- **H-A (urgente):** en el servidor de desarrollo, las pantallas del asesor con un segundo segmento dinámico dentro de
+  `seguimiento/[propuestaId]` dan **404**: `semana/[periodo]/[semana]`, `actividad/[actividadId]` e
+  `informe/[informeId]`. Las estáticas (`visita`, `bitacora`) sí abren. El asesor no puede abrir la revisión semanal de
+  pasantía. Puede deberse al servidor que estaba corriendo (no tuve acceso a su registro); hay que reproducirlo con el
+  servidor reiniciado y, si sigue, corregirlo antes de todo lo demás.
+- **H-B:** la rúbrica del informe de período dice «Extensión mínima de 20 páginas» y compara con 20 fijo. En una
+  pasantía con ficha debe usar las páginas mínimas de la ficha (entrega W2).
+- **H-C:** en el registro de proyecto e investigación, el asesor ve textos del egresado («Esta actividad fue enviada y
+  está en revisión por su asesor designado») y campos que parecen editables («¿Cuándo se realizó?»).
+
+## 3. Ruta de mejora
+
+La idea es una **revisión común** para todo lo que revisa el asesor, con las piezas de la fase 1, que se arma con lo
+que dice la ficha (qué apartados tiene cada registro, capítulo o informe).
+
+| Entrega | Qué | Por qué en este orden |
+|---------|-----|-----------------------|
+| **R0** (hecha, 2-dic-2026) | Los 404 (H-A) eran el servidor de desarrollo: un error de módulos de Turbopack dejó mal sus rutas, y al reiniciarlo la revisión semanal, la de cada actividad y la del informe abren. La rúbrica usa las páginas mínimas de la ficha (H-B). Se corrigió un error de hidratación en la revisión semanal (la hora del borrador). | Sin esto el asesor de pasantía no puede revisar. |
+| **R1** (hecha, 2-dic-2026) | **Base común de revisión.** En la ficha (ejecución, «Revisión del asesor»): las casillas de la rúbrica, con lo que marca el asesor, lo que lee el egresado y el criterio de la rúbrica, y el límite de revisión (semana, 15 días o período). Modelo de comentarios por apartado (los que defina cada pantalla), sobre frases, casillas y general (`lib/revision/comentarios.ts`); borrador por ámbito (`borradores_revision_ficha`, `actions/revisionFicha.ts`); `registros_plan.comentarios_revision`; panel reutilizable `components/revision/PanelRevision.tsx` (con `TextoRevisable`, ahora en `components/revision`). Pasantía ya usa las casillas de la ficha en la revisión semanal, en lo que ve el egresado y en la rúbrica del informe. | Lo usan todas las demás entregas. |
+| **R2** (hecha para proyecto e investigación, 2-dic-2026) | **Registro de actividades.** Pantalla nueva `asesor/ejecucion/[id]/revision` (`RevisionLoteProyecto`): los registros que un integrante envió en un período, agrupados por el límite de la ficha (`lib/revision/lotesRegistros.ts`: cada registro cae en el subperíodo planificado de su actividad). Cada actividad en vista de lectura con el panel de R1: fechas, metodología planificada (investigación), lo que se hizo y el resultado (o los textos de cada elemento de investigación) con su conteo de palabras y la revisión de la conclusión, el marco teórico, las evidencias, la bitácora y el avance. Comentarios por apartado y sobre frases, casillas, borrador automático, «vistas», una decisión por actividad (aprobar o devolver) y el registro del lote de una vez (`revisarLoteRegistros`). Se guarda lo revisado para resaltar los cambios del reenvío. La bandeja del asesor y la ejecución llevan a esta pantalla; la vista de la actividad ya no tiene la caja de un solo texto. El egresado ve el resumen de la revisión (casillas con su indicación, comentarios por apartado y sobre frases). | Es lo que el usuario vio mal y lo más frecuente. |
+| **R3** (hecha, 2-dic-2026) | **Productos de cada objetivo.** Cuando la entrega está enviada (o ya revisada), el asesor la ve con el panel de R1 (`components/revision/RevisionEntregaObjetivo.tsx`): las actividades del objetivo con su avance y evidencias, cada producto prometido con sus adjuntos (imagen, documento o enlace) y si cambió desde la revisión anterior, la conclusión con su conteo de palabras y su revisión automática, y la bitácora. Comentario por producto, sobre frases de la conclusión y general; casillas propias de productos, que la ficha define aparte («Casillas para los productos de cada objetivo»: el producto no corresponde al objetivo, está incompleto o no abre, la conclusión no se sustenta). Borrador automático (ámbito `objetivo:<id>`), decisión única (aprobar o devolver, con «devolver» por defecto si hay comentarios). Se guarda en `entregas_objetivo.comentarios_revision` con la versión revisada; el integrante lee el resumen. La vista del integrante ya no tiene la caja de un solo texto del asesor. | Depende de R1; lo revisa al cerrar cada objetivo. |
+| **R4** | **Informe de período con fichas**: la misma revisión que pasantía. Rúbrica automática (contenido, extensión, cronograma y avance, ortografía) más los criterios marcados en las actividades, preguntas para el decanato si la ficha las pide, y comentarios por sección del informe. | Usa lo marcado en R2. |
+| **R5** | **Informe final por capítulos**: lectura del capítulo con la revisión automática del apartado académico a la vista del asesor, comentarios por subapartado y sobre frases, y una rúbrica del informe final. | Usa R1 y la revisión de apartados que ya existe. |
+| **R6** | **Plan de trabajo y protocolo**: comentarios por objetivo, macroactividad o actividad del plan y por capítulo del protocolo, en lugar de un solo dictamen. | Antes de la ejecución; menos frecuente. |
+| **R7** | **Propuesta con fichas**: comentarios por paso de la propuesta (como hoy por actividad en pasantía). | Cierra el ciclo. |
+
+**R2b (hecha, 2-dic-2026): límite de revisión en la pasantía.** El egresado sigue enviando semana por semana, pero
+dentro de un lote (15 días o período, según la ficha) envía una semana y continúa con la siguiente sin esperar al asesor
+(estado «en_espera» de la semana enviada; `lib/revision/lotesSemanas.ts`, `calcularHabilitacion(..., limite)`). El asesor
+recibe el aviso cuando el lote está completo y lo revisa en la misma pantalla de subperíodo, que ahora carga el lote
+entero («Subperíodos 1 y 2 del Período 1») y lo aprueba o devuelve completo. La bandeja, el panel y el seguimiento
+cuentan lotes; el seguimiento marca las semanas «Enviada, falta el resto del lote». Con el límite «semana» todo queda
+como en la fase 1.
+
+Cada entrega se prueba en el navegador con un asesor de prueba en las tres modalidades. Las pasantías de la fase 1
+siguen con su revisión, que es el modelo.
+
+## 4. Decisiones (2-dic-2026)
+
+- **Q1.** Las casillas de la rúbrica (redacción, involucramiento, actividad no reportable) son las mismas en las tres
+  modalidades, y el administrador debe poder definirlas en la ficha.
+- **Q2.** El asesor revisa cada elemento del plan de trabajo: actividad, macroactividad, objetivo y, en investigación,
+  la metodología y los demás elementos. La ficha define el límite de revisión:
+  - semana por semana (como la pasantía);
+  - dos subperíodos juntos (15 días);
+  - el período completo (30 días), el caso más flexible.
+- **Q3.** Las preguntas del asesor para el decanato se piden siempre en las tres modalidades, pero son un formulario
+  para el decanato: **no forman parte del informe**.
+- **Q4.** La mayoría de los criterios de la rúbrica del informe de período y del final son los mismos en las tres
+  modalidades, con unos pocos distintos. Antes de R4 y R5 hay que pedirle al usuario cada rúbrica completa (período y
+  final, por modalidad).
+
+## 5. Rúbricas de pasantía (entregadas por el usuario el 2-dic-2026; R4 para pasantía, hecha)
+
+Principio del usuario: el sistema comprueba todo lo que puede, porque todo se redacta dentro de él; lo que no puede
+comprobar es lo que el asesor marca en casillas. Código: `lib/revision/rubricaPasantia.ts` (puro) y `verificarRubrica`
+en `actions/informesMensuales.ts`. Las casillas salen de la ficha (Revisión del asesor): las de las actividades y una
+lista nueva, «Casillas del informe final».
+
+**Informe de período (11 puntos)**
+
+| # | Punto | Cómo se comprueba |
+|---|-------|-------------------|
+| 1 | Entregado a tiempo | Automático (fecha de envío contra el fin del período). |
+| 2 | Métrica adecuada para el período | Automático: páginas estimadas ≥ páginas mínimas de la ficha (20). |
+| 3 | Proporción 40 % descripción, 30 % marco teórico, 30 % soporte | Automático: líneas de cada parte (descripción y conclusión / marco y cita / imágenes), tolerancia ±10 puntos. |
+| 4 | Redacción acorde al grado académico | Casilla «redacción» de las actividades del período. |
+| 5 | Sin errores ortográficos | Automático (diccionario). |
+| 6 | Actividades no difieren del cronograma | Automático: son las del cronograma y están aprobadas; indica los cambios aprobados. |
+| 7 | Tamaño de fotografías y soporte | Automático: el sistema las ajusta a 5 × 5 cm. |
+| 8 | Márgenes y edición | Automático: lo aplica el sistema. |
+| 9 | Producción propia | Automático: declaración al enviar cada subperíodo. |
+| 10 | Involucramiento del alumno | Casilla «involucramiento». |
+| 11 | Valor para el alumno | Casilla «no reportable». |
+
+Las casillas que el administrador agregue en la ficha aparecen después del punto 11.
+
+**Informe final (16 puntos)**
+
+| # | Punto | Cómo se comprueba |
+|---|-------|-------------------|
+| 1 | Entregado a tiempo | Automático. |
+| 2 | Estructura del documento | Automático: capítulos y anexos que pide la ficha (portada, introducción, capítulos de texto, carta). |
+| 3 | Agradecimientos | Mixto: una página y 4 párrafos como máximo (automático) + casilla del informe final (lenguaje, tónica, filosofía institucional). Si no hay agradecimientos, cumple (son opcionales). |
+| 4 | Introducción | Mixto: sus cuatro párrafos completos y válidos + casilla (introduce el trabajo, no es una oda). |
+| 5 | Redacción de las actividades | Casilla «redacción» en cualquier período. |
+| 6 | Aprovechamiento del tiempo | Automático: todas las actividades de los 5 períodos (150 días) aprobadas y la extensión mínima alcanzada. |
+| 7 | Actividades de valor | Casilla «no reportable» en cualquier período. |
+| 8 | Gramática general | Casilla del informe final. |
+| 9 | Ortografía general | Automático: actividades, agradecimientos, introducción y capítulos de texto. |
+| 10 | Dicción y vocabulario | Casilla del informe final. |
+| 11 | Métrica mínima (100 páginas) | Automático, a partir de los informes de período: cumple si cada uno alcanzó sus 20 páginas (20 × 5 = 100). |
+| 12 | Balance del documento | Automático, igual que el punto 3 del período: cumple si cada informe de período tiene la proporción. Solo cuentan las actividades (no agradecimientos, introducción, índices ni anexos); se muestra también el balance del documento completo. |
+| 13 | Conclusiones | Casilla del informe final. |
+| 14 | Cronograma firmado | Casilla del informe final: el cronograma real se imprime y se firma a mano. |
+| 15 | Coincidencia cronograma–informe | Automático: el informe se arma con las actividades del cronograma, todas aprobadas. |
+| 16 | Carta de finalización | La verificación del asesor que ya existía. |
+
+Las casillas del informe final se marcan en la revisión del informe final (`informes_mensuales.casillas_asesor`, lo
+agrega `crear_revision_ficha`). La rúbrica se recalcula al marcar. Al devolver el informe, las casillas marcadas van
+como observaciones para el estudiante. Con una casilla marcada el informe final no se puede aprobar (decisión del usuario, 2-dic): se devuelve o, si ya se corrigió, el asesor la desmarca.
+
+**Confirmado por el usuario (2-dic):** el balance se mide en líneas con ±10 puntos; la fase 1 medía las páginas pero no
+el balance (solo exigía el contenido de cada actividad), así que el balance es nuevo. Faltan las rúbricas de proyecto e
+investigación (R4 con fichas).

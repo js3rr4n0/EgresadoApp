@@ -659,6 +659,25 @@ export const imagenesActividad = pgTable(
 );
 
 // Borrador de la revisión semanal del asesor: comentarios aún no registrados. El egresado no lo ve.
+// Borrador de la revisión del asesor con fichas (R1): lo que lleva comentado antes de registrar la revisión, por ámbito
+// (por ejemplo «registros:2:5» = registros del período 2 del integrante 5). Script: scripts/fichas/crear_revision_ficha.ts
+export const borradoresRevisionFicha = pgTable(
+  "borradores_revision_ficha",
+  {
+    id: serial("id").primaryKey(),
+    propuestaId: integer("propuesta_id")
+      .notNull()
+      .references(() => propuestas.id, { onDelete: "cascade" }),
+    ambito: varchar("ambito", { length: 120 }).notNull(),
+    asesorId: integer("asesor_id")
+      .notNull()
+      .references(() => usuarios.id),
+    datos: jsonb("datos").notNull(), // { comentarios: Record<clave, ComentariosRevision>, vistas: string[] }
+    actualizadoEn: timestamp("actualizado_en", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("borradores_revision_ficha_unico").on(table.propuestaId, table.ambito)]
+);
+
 export const borradoresRevision = pgTable(
   "borradores_revision",
   {
@@ -1099,6 +1118,8 @@ export const informesMensuales = pgTable(
     // Script: scripts/fichas/crear_apartados_extra_informe.ts
     apartadosExtra: jsonb("apartados_extra"),
     cartaFinalizacion: jsonb("carta_finalizacion"), // { url, nombre, subidaEn }: imagen de la carta emitida por la empresa
+    // Revisión del asesor R4: casillas del informe final que marcó el asesor (ids de la ficha). Script: crear_revision_ficha
+    casillasAsesor: jsonb("casillas_asesor"),
     cartaFinalizacionVerificadaEn: timestamp("carta_finalizacion_verificada_en", { withTimezone: true }),
     cartaFinalizacionVerificadaPor: integer("carta_finalizacion_verificada_por").references(() => usuarios.id),
 
@@ -1410,6 +1431,9 @@ export const registrosPlan = pgTable(
     modificacion: text("modificacion"),
     estado: varchar("estado", { length: 20 }).notNull().default("borrador"), // borrador | enviado | observado | aprobado
     comentarioAsesor: text("comentario_asesor"),
+    // Revisión del asesor (R1): comentarios por apartado, sobre frases y casillas de la rúbrica (lib/revision/comentarios.ts).
+    // Script: scripts/fichas/crear_revision_ficha.ts
+    comentariosRevision: jsonb("comentarios_revision"),
     enviadoEn: timestamp("enviado_en", { withTimezone: true }),
     revisadoPor: integer("revisado_por").references(() => usuarios.id),
     revisadoEn: timestamp("revisado_en", { withTimezone: true }),
@@ -1503,6 +1527,8 @@ export const entregasObjetivo = pgTable(
     /** Período de la ejecución en que se envió por última vez (aparece en su informe). */
     periodo: smallint("periodo"),
     comentarioAsesor: text("comentario_asesor"),
+    /** Revisión del asesor R3: comentarios por producto, sobre frases y casillas, con la versión revisada. */
+    comentariosRevision: jsonb("comentarios_revision"),
     enviadoEn: timestamp("enviado_en", { withTimezone: true }),
     revisadoPor: integer("revisado_por").references(() => usuarios.id),
     revisadoEn: timestamp("revisado_en", { withTimezone: true }),

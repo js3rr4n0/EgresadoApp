@@ -1,6 +1,8 @@
 import { getEjecucionProyecto } from "@/app/actions/ejecucionProyecto";
 import { getArchivosEntrega } from "@/app/actions/entregasObjetivo";
+import { getBorradorRevisionFicha } from "@/app/actions/revisionFicha";
 import EntregaObjetivoProyecto from "@/components/proyecto/EntregaObjetivoProyecto";
+import RevisionEntregaObjetivo from "@/components/revision/RevisionEntregaObjetivo";
 
 // Revisión de los productos de un objetivo específico (notas del 13-nov-2026).
 export default async function RevisionEntregaObjetivoPage({
@@ -19,5 +21,10 @@ export default async function RevisionEntregaObjetivoPage({
   }
   const entrega = res.datos.entregas.find((e) => e.nodoId === nodo);
   const archivos = entrega ? await getArchivosEntrega(res.datos.plan.propuesta.id, [entrega.id]) : [];
+  // Revisión del asesor R3: lo enviado (o ya revisado) se lee con el panel de revisión común.
+  if (res.datos.plan.rol === "asesor" && entrega && entrega.estado !== "borrador") {
+    const borrador = await getBorradorRevisionFicha(res.datos.plan.propuesta.id, `objetivo:${nodo.replace(/[^A-Za-z0-9_-]/g, "")}`);
+    return <RevisionEntregaObjetivo key={nodo} datos={res.datos} objetivoId={nodo} archivos={archivos} borrador={borrador.success ? borrador.borrador : null} />;
+  }
   return <EntregaObjetivoProyecto key={nodo} datos={res.datos} objetivoId={nodo} archivos={archivos} />;
 }

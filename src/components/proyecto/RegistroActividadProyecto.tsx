@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { guardarRegistroPlan, revisarRegistroPlan, type DatosEjecucion } from "@/app/actions/ejecucionProyecto";
+import { guardarRegistroPlan, type DatosEjecucion } from "@/app/actions/ejecucionProyecto";
 import { actividadesDelPeriodo, aplanar, arrastradasAlPeriodo, faltaParaAvance, periodosPlanificados, responsables, validarRegistroProyecto } from "@/lib/fichas/planTrabajo";
 import TextoRedaccion from "@/app/egresado/reportes/actividad/[actividadId]/TextoRedaccion";
 import { rutaEnPlan, enlaceActividad, ESTADO_ACTIVIDAD } from "./EjecucionProyecto";
@@ -76,7 +76,6 @@ export default function RegistroActividadProyecto({
   const [fechaFin, setFechaFin] = useState(registro?.fechaFin ?? "");
   const [modTipo, setModTipo] = useState<string | null>(registro?.modificacionTipo ?? null);
   const [modTexto, setModTexto] = useState(registro?.modificacion ?? "");
-  const [comentario, setComentario] = useState("");
   const [saving, setSaving] = useState<"borrador" | "siguiente" | "enviar" | "revisar" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [problemas, setProblemas] = useState<string[]>([]);
@@ -126,17 +125,10 @@ export default function RegistroActividadProyecto({
     }
   }
 
-  async function revisar(decision: "aprobar" | "observar") {
-    if (!registro) return;
-    setError(null);
-    setSaving("revisar");
-    const res = await revisarRegistroPlan(plan.propuesta.id, registro.id, decision, comentario);
-    setSaving(null);
-    if (!res.success) return setError(res.error);
-    router.push(volver);
-  }
-
-  const banner = ESTADO_BANNER[estado];
+  // Revisión del asesor R2: el asesor no ve los avisos del integrante.
+  const banner = esAsesor
+    ? estado === "enviado" ? { className: "bg-blue-50 border-blue-200 text-blue-900", title: "El integrante envió esta actividad: revísela en su lote, con comentarios por apartado y las casillas de la rúbrica." } : ESTADO_BANNER[estado]?.className && estado === "aprobado" ? { className: ESTADO_BANNER.aprobado.className, title: "Usted ya aprobó esta actividad." } : null
+    : ESTADO_BANNER[estado];
   const info = ESTADO_ACTIVIDAD[estado] ?? ESTADO_ACTIVIDAD.pendiente;
 
   return (
@@ -395,27 +387,13 @@ export default function RegistroActividadProyecto({
         </>
       )}
 
-      {esAsesor && estado === "enviado" && (
+      {esAsesor && estado === "enviado" && registro && (
         <div className={tarjeta}>
-          <div className="border-b border-slate-100 pb-2">
-            <h2 className={tituloTarjeta}>Revisión del asesor</h2>
-            <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
-              {textos ? `Valide «${elemento!.titulo}»${nodo.id !== elemento!.id ? ` (subactividad ${nodo.codigo})` : ""} o solicite correcciones. El elemento queda validado cuando su último registro llega al 100 % y usted lo aprueba.` : "Apruebe la actividad o solicite correcciones al integrante responsable."}
-              {registro?.modificacion ? " Al aprobar, también acepta el cambio reportado en la bitácora." : ""}
-            </p>
-          </div>
-          <textarea rows={3} value={comentario} onChange={(e) => setComentario(e.target.value)} aria-label="Observaciones para el integrante"
-            placeholder="Observaciones para el integrante (obligatorias si solicita correcciones)"
-            className="w-full bg-white border border-border rounded-lg px-3 py-2 text-xs font-medium focus:ring-1 focus:ring-unicaes outline-none resize-none" />
-          <div className="flex flex-col sm:flex-row gap-3 justify-end">
-            <button type="button" disabled={saving !== null} onClick={() => revisar("observar")}
-              className="px-5 py-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 font-extrabold text-xs disabled:opacity-50">
-              Solicitar correcciones
-            </button>
-            <button type="button" disabled={saving !== null} onClick={() => revisar("aprobar")}
-              className="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md disabled:opacity-50">
-              {textos ? (registro?.avance === 100 ? "Validar elemento" : "Aprobar avance") : "Aprobar actividad"}
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-slate-600 font-semibold">La revisión se hace en el lote del integrante, en vista de lectura.</p>
+            <Link href={`/asesor/ejecucion/${plan.propuesta.id}/revision?registro=${registro.id}`} className="px-5 py-2.5 rounded-xl bg-unicaes hover:bg-unicaes-hover text-white font-extrabold text-xs">
+              Revisar en el lote
+            </Link>
           </div>
         </div>
       )}

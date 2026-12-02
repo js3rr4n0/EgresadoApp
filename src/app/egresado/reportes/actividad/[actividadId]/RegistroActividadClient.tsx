@@ -14,7 +14,7 @@ import AyudaEjemplo from "@/components/AyudaEjemplo";
 import ImagenesActividad from "./ImagenesActividad";
 import ComentarioAsesor from "./ComentarioAsesor";
 import DeclaracionAutoria from "../../DeclaracionAutoria";
-import { leerComentariosSecciones, contarComentarios, OBSERVACIONES_ESTANDAR } from "@/lib/comentariosRevision";
+import { leerComentariosSecciones, contarComentarios } from "@/lib/comentariosRevision";
 import type { DatosOrigenImagen } from "./OrigenImagenCampos";
 import TextoRedaccion from "./TextoRedaccion";
 import CitaApaCampos from "./CitaApaCampos";
@@ -184,7 +184,7 @@ export default function RegistroActividadClient({ data, reglas }: { data: any; r
             {contarComentarios(comentariosAsesor)} comentario{contarComentarios(comentariosAsesor) > 1 ? "s" : ""}. Cada uno aparece junto al
             apartado al que se refiere{observado ? "; corríjalos y vuelva a enviar el subperíodo." : "."}
           </p>
-          {OBSERVACIONES_ESTANDAR.filter((o) => comentariosAsesor.estandar?.includes(o.id)).map((o) => (
+          {lim.revision.observaciones.filter((o) => comentariosAsesor.estandar?.includes(o.id)).map((o) => (
             <div key={o.id} className="p-3 rounded-lg border-l-4 border-amber-400 bg-amber-50 text-amber-950 space-y-0.5">
               <p className="text-xs font-extrabold">{o.label}</p>
               <p className="text-xs font-medium">{o.detalle}</p>

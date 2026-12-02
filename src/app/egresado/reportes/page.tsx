@@ -171,6 +171,10 @@ export default async function SeguimientoEgresadoPage({
   const periodoActual = periodosProp.find((p) => p.num === res.mesActual) || null;
   const grupoActual = res.grupos.find((g) => g.estadoGrupo === "habilitada" || g.estadoGrupo === "en_revision") || null;
   const semanaEnRevision = grupoActual?.estadoGrupo === "en_revision";
+  // Revisión del asesor R2b: semanas ya enviadas cuyo lote (15 días o período) se revisa junto con la actual.
+  const enEspera = res.grupos.filter((g) => g.estadoGrupo === "en_espera");
+  const loteActual = grupoActual?.semanasLote ?? [];
+  const restoDelLote = grupoActual ? loteActual.filter((s) => s > grupoActual.semana) : [];
   // Margen de una semana: con la semana actual enviada, la siguiente puede redactarse en borrador.
   const grupoAdelantado = res.grupos.find((g) => g.estadoGrupo === "adelantada") || null;
   const metrica = res.metricaPaginas;
@@ -216,7 +220,7 @@ export default async function SeguimientoEgresadoPage({
   const hrefVista = (v: Vista, p?: number) => `/egresado/reportes?vista=${v}${p && p > 1 ? `&pagina=${p}` : ""}`;
 
   const pestanas: { id: Vista; label: string; total: number }[] = [
-    { id: "actual", label: "Subperíodo actual", total: (grupoActual?.actividades.length ?? 0) + (grupoAdelantado?.actividades.length ?? 0) },
+    { id: "actual", label: "Subperíodo actual", total: (grupoActual?.actividades.length ?? 0) + (grupoAdelantado?.actividades.length ?? 0) + enEspera.reduce((n, g) => n + g.actividades.length, 0) },
     { id: "proximas", label: "Próximas", total: proximas.length },
     { id: "completadas", label: "Completadas", total: completadas.length },
   ];
@@ -500,9 +504,18 @@ export default async function SeguimientoEgresadoPage({
                   </div>
                 </div>
 
+                {loteActual.length > 1 && (
+                  <div className="p-3 rounded-xl border bg-sky-50 border-sky-200 text-sky-900 text-[11px] font-semibold">
+                    Su asesor designado revisa juntos los subperíodos {loteActual.join(", ")} del Período {grupoActual.periodo}.{" "}
+                    {restoDelLote.length
+                      ? `Al enviar este subperíodo podrá continuar con el siguiente; la revisión empieza cuando envíe el subperíodo ${loteActual[loteActual.length - 1]}.`
+                      : "Este es el último del grupo: al enviarlo, su asesor designado revisa todo el grupo."}
+                  </div>
+                )}
+
                 {semanaEnRevision ? (
                   <div className="p-4 rounded-xl border bg-blue-50 border-blue-200 text-blue-900 text-xs font-semibold">
-                    El subperíodo fue enviado y se encuentra en revisión por su asesor designado.
+                    {loteActual.length > 1 ? "Los subperíodos fueron enviados y se encuentran" : "El subperíodo fue enviado y se encuentra"} en revisión por su asesor designado.
                     {grupoAdelantado
                       ? " Mientras tanto puede avanzar en el borrador del subperíodo siguiente; podrá enviarlo cuando el asesor apruebe este."
                       : " El subperíodo siguiente se habilitará cuando el asesor apruebe este."}
@@ -519,6 +532,23 @@ export default async function SeguimientoEgresadoPage({
                 <ul className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
                   {grupoActual.actividades.map(filaActividad)}
                 </ul>
+
+                {enEspera.map((g) => (
+                  <div key={`${g.periodo}.${g.semana}`} className="space-y-3 pt-2">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-slate-900">
+                        Período {g.periodo}, Subperíodo {g.semana}
+                        <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border bg-sky-50 text-sky-800 border-sky-200 align-middle">
+                          Enviado
+                        </span>
+                      </h3>
+                      <p className="text-[11px] text-slate-500 font-semibold">
+                        Su asesor designado lo revisará junto con los subperíodos {g.semanasLote.filter((s) => s !== g.semana).join(", ")}.
+                      </p>
+                    </div>
+                    <ul className="divide-y divide-slate-100 border border-slate-200 rounded-xl">{g.actividades.map(filaActividad)}</ul>
+                  </div>
+                ))}
 
                 {grupoAdelantado && (
                   <div className="space-y-3 pt-2">

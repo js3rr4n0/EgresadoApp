@@ -12,6 +12,8 @@ import {
   type Posicion,
 } from "@/lib/periodosPasantia";
 import { estimarPaginas, nivelRitmo } from "@/lib/metricaPaginas";
+import { estadosDeGrupos, lotesDeSemanas } from "@/lib/revision/lotesSemanas";
+import type { LimiteRevision } from "@/lib/revision/configRevision";
 
 export {
   DESCRIPTOR_MIN_PALABRAS,
@@ -61,7 +63,7 @@ export async function ensureRegistros(propuestaId: number) {
  * Margen de una semana: cuando la semana actual ya fue enviada (en revisión o devuelta con observaciones), la siguiente queda
  * "adelantada": el egresado puede redactarla en borrador, pero solo la envía cuando el asesor aprueba la semana actual.
  */
-export function calcularHabilitacion(acts: Actividad[], registrosPorActividad: Map<number, RegistroActividad>) {
+export function calcularHabilitacion(acts: Actividad[], registrosPorActividad: Map<number, RegistroActividad>, limite: LimiteRevision = "semana") {
   const grupos: {
     periodo: number;
     semana: number;
@@ -85,22 +87,24 @@ export function calcularHabilitacion(acts: Actividad[], registrosPorActividad: M
     yaEnviado: g.actividades.every((x) => ESTADOS_REGISTRADOS.includes(x.registro?.estado || "")),
   }));
 
-  let grupoActualIdx = gruposConEstado.findIndex((g) => !g.completo);
-  if (grupoActualIdx === -1) grupoActualIdx = gruposConEstado.length - 1;
-  const grupoAdelantadoIdx = gruposConEstado[grupoActualIdx]?.yaEnviado ? grupoActualIdx + 1 : -1;
+  // Revisión del asesor R2b: con un límite de 15 días o período, las semanas enviadas de un lote quedan «en_espera»
+  // mientras el egresado envía las demás del lote (lib/revision/lotesSemanas.ts).
+  return estadosDeGrupos(gruposConEstado, limite);
+}
 
-  return gruposConEstado.map((g, idx) => ({
-    ...g,
-    estadoGrupo: g.completo
-      ? ("completada" as const)
-      : idx === grupoActualIdx
-        ? g.enRevision
-          ? ("en_revision" as const)
-          : ("habilitada" as const)
-        : idx === grupoAdelantadoIdx
-          ? ("adelantada" as const)
-          : ("bloqueada" as const),
-  }));
+/** Límite de revisión de la ficha de la propuesta (sin ficha, por semana). */
+export async function limiteRevisionDe(propuestaId: number): Promise<LimiteRevision> {
+  return (await reglasPasantiaDePropuesta(propuestaId)).revision.limite;
+}
+
+type GrupoHabilitado = ReturnType<typeof calcularHabilitacion>[number];
+
+/** Lotes de revisión del asesor: semanas del mismo lote, con todas sus actividades y su estado. */
+export function lotesRevisionPasantia(grupos: GrupoHabilitado[]) {
+  return lotesDeSemanas(grupos).map((l) => {
+    const acts = l.grupos.flatMap((g) => g.actividades);
+    return { ...l, actividades: acts, estado: estadoSemanaAsesor(acts.map((x) => x.registro?.estado || "pendiente")) };
+  });
 }
 
 /** Semana siguiente que el egresado puede redactar en borrador mientras el asesor revisa la actual. */
@@ -124,10 +128,9 @@ export function estadoSemanaAsesor(estados: string[]): EstadoSemanaAsesor {
   return "en_redaccion";
 }
 
-/** Semanas enviadas que esperan la revisión del asesor. */
-export function contarSemanasPorRevisar(grupos: { actividades: { registro: RegistroActividad | undefined }[] }[]) {
-  return grupos.filter((g) => estadoSemanaAsesor(g.actividades.map((x) => x.registro?.estado || "pendiente")) === "por_revisar")
-    .length;
+/** Lotes enviados que esperan la revisión del asesor (con el límite «semana», cada lote es una semana). */
+export function contarSemanasPorRevisar(grupos: GrupoHabilitado[]) {
+  return lotesRevisionPasantia(grupos).filter((l) => l.estado === "por_revisar").length;
 }
 
 /** Agrega a cada registro cuántas imágenes de soporte adicionales tiene (para estimar la extensión del informe). */
@@ -203,7 +206,7 @@ export function grupoActualDe<T extends { estadoGrupo: string }>(grupos: T[]): T
 export async function getPosicionActual(propuestaId: number): Promise<Posicion | null> {
   const { actividades: acts, registros } = await ensureRegistros(propuestaId);
   if (acts.length === 0) return null;
-  const grupos = calcularHabilitacion(acts, new Map(registros.map((r) => [r.actividadId, r])));
+  const grupos = calcularHabilitacion(acts, new Map(registros.map((r) => [r.actividadId, r])), await limiteRevisionDe(propuestaId));
   const actual = grupoActualDe(grupos)!;
   return { mes: actual.periodo, semana: actual.semana };
 }

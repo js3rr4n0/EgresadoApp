@@ -46,7 +46,8 @@ export const OBSERVACIONES_ESTANDAR = [
   },
 ] as const;
 
-export type ObservacionEstandar = (typeof OBSERVACIONES_ESTANDAR)[number]["id"];
+/** Id de una casilla de la rúbrica. Las de la fase 1 son las de arriba; con ficha, las que defina (R1). */
+export type ObservacionEstandar = string;
 
 export type ComentariosSecciones = Partial<Record<SeccionRevision, string>> & {
   marcas?: MarcaTexto[];
@@ -77,7 +78,11 @@ function leerMarcas(valor: unknown): MarcaTexto[] {
 }
 
 /** Lee los comentarios guardados (jsonb) y descarta los vacíos. */
-export function leerComentariosSecciones(valor: unknown): ComentariosSecciones {
+export function leerComentariosSecciones(
+  valor: unknown,
+  // Revisión del asesor R1: las casillas válidas son las de la ficha (sin ficha, las de la fase 1).
+  idsObservaciones: readonly string[] = OBSERVACIONES_ESTANDAR.map((o) => o.id)
+): ComentariosSecciones {
   if (!valor || typeof valor !== "object") return {};
   const v = valor as Record<string, unknown>;
   const resultado: ComentariosSecciones = {};
@@ -88,7 +93,7 @@ export function leerComentariosSecciones(valor: unknown): ComentariosSecciones {
   const marcas = leerMarcas(v.marcas);
   if (marcas.length) resultado.marcas = marcas;
   const estandar = Array.isArray(v.estandar)
-    ? OBSERVACIONES_ESTANDAR.map((o) => o.id).filter((id) => (v.estandar as unknown[]).includes(id))
+    ? idsObservaciones.filter((id) => (v.estandar as unknown[]).includes(id))
     : [];
   if (estandar.length) resultado.estandar = estandar;
   return resultado;
