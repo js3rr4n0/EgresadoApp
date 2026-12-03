@@ -33,6 +33,8 @@ export interface DatosPreEjecucion {
   requisitos: Record<ClaveRequisito, EstadoRequisito>;
   /** Estado del plan de trabajo del equipo (proyecto e investigación); null si no hay. */
   estadoPlan: string | null;
+  /** El plan está enviado y ya tuvo una revisión: el equipo lo reenvió con los ajustes (notas del 3-dic-2026). */
+  planReenviado: boolean;
 }
 
 export async function datosPreEjecucion(props: PropuestaPreEjecucion[], hoy: string): Promise<Map<number, DatosPreEjecucion>> {
@@ -65,6 +67,7 @@ export async function datosPreEjecucion(props: PropuestaPreEjecucion[], hoy: str
       aprobacion,
       inicioEjecucion,
       estadoPlan: plan?.estado ?? null,
+      planReenviado: plan?.estado === "enviado" && !!plan.revisadoEn,
       requisitos: {
         // Pasantía: el plan firmado (fase 1). Proyecto e investigación: el plan de trabajo aprobado por el asesor.
         plan: p.tipo === "pasantia" ? doc("plan_trabajo_firmado") : plan?.estado === "aprobado" ? dia(plan.revisadoEn) ?? hoy : null,

@@ -18,6 +18,7 @@ import { textosModalidad } from "@/lib/fichas/textosModalidad";
 import { elementoDe, TEXTOS_ELEMENTO } from "@/lib/fichas/elementosEjecucion";
 import { leerMetodologia, textoMetodologia } from "@/lib/fichas/metodologiaPlan";
 import { revisarConclusionObjetivo } from "@/lib/fichas/entregasObjetivo";
+import { problemaTopeAvance, referenciaRegistro, type ReferenciaAvance } from "@/lib/fichas/avanceReferencia";
 
 const ESTADO_BANNER: Record<string, { className: string; title: string }> = {
   enviado: { className: "bg-blue-50 border-blue-200 text-blue-900", title: "Esta actividad fue enviada y está en revisión por su asesor designado." },
@@ -98,8 +99,14 @@ export default function RegistroActividadProyecto({
   const textos = elemento?.componente ? TEXTOS_ELEMENTO[elemento.componente] : null;
   const metodologiaPlan = elemento?.componente === "metodologia" ? leerMetodologia(elemento) : null;
   const revisionConclusion = textos?.conclusion && resultado.trim() ? revisarConclusionObjetivo(resultado) : [];
+  // Porcentaje de referencia (notas del 3-dic-2026): según los subperíodos planificados y las fechas del registro.
+  const referencia = reglas.avance
+    ? referenciaRegistro({ nodo, periodo, registros, diasColumna: datos.diasColumna, granularidad: plan.etapa.granularidad, fechaInicio, fechaFin })
+    : null;
+  const tope = problemaTopeAvance(valores.avance, referencia);
   const pendientes = [
     ...validarRegistroProyecto(valores, reglas, nodo.nivel === 5),
+    ...(tope ? [tope] : []),
     ...revisionConclusion.filter((r) => r.nivel === "falta").map((r) => r.mensaje),
     ...(limiteEvidencias.max > 0 && evidencias.length < limiteEvidencias.min ? [`Adjunte al menos ${limiteEvidencias.min} evidencia(s).`] : []),
   ];
@@ -353,9 +360,11 @@ export default function RegistroActividadProyecto({
               Antes de indicar el avance, registre {faltaAvance.length > 1 ? `${faltaAvance.slice(0, -1).join(", ")} y ${faltaAvance.at(-1)}` : faltaAvance[0]}.
             </p>
           )}
+          {referencia && <ReferenciaAvanceCaja referencia={referencia} fechas={!!fechaInicio && !!fechaFin} editable={editable && faltaAvance.length === 0}
+            usar={() => setAvance(String(referencia.sugerida))} />}
           <div className="flex items-center gap-4">
             <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
-              <input type="number" min={0} max={100} value={avance} disabled={!editable || faltaAvance.length > 0} onChange={(e) => setAvance(e.target.value)} aria-label={`Avance de ${nodo.codigo}`}
+              <input type="number" min={0} max={referencia?.maximo ?? 100} value={avance} disabled={!editable || faltaAvance.length > 0} onChange={(e) => setAvance(e.target.value)} aria-label={`Avance de ${nodo.codigo}`}
                 className="w-24 bg-white border border-border rounded-lg px-3 py-2 text-xs font-bold text-right focus:ring-1 focus:ring-unicaes outline-none disabled:bg-slate-100 disabled:text-slate-500" />
               %
             </label>
@@ -363,6 +372,7 @@ export default function RegistroActividadProyecto({
               <div className="h-full bg-emerald-600 rounded-full" style={{ width: `${Math.min(100, Math.max(0, Number(avance) || 0))}%` }} />
             </div>
           </div>
+          {editable && tope && <p className="text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{tope}</p>}
         </div>
       )}
 
@@ -399,6 +409,46 @@ export default function RegistroActividadProyecto({
             </Link>
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+const pct = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} %`;
+const dias = (n: number) => `${n} día${n === 1 ? "" : "s"}`;
+
+/**
+ * Porcentaje de referencia (notas del 3-dic-2026): cuánto del tiempo planificado cubren las fechas del registro. Solo
+ * guía al egresado; el tope evita sumar más que 2 subperíodos de la actividad en un registro.
+ */
+function ReferenciaAvanceCaja({ referencia: r, fechas, editable, usar }: { referencia: ReferenciaAvance; fechas: boolean; editable: boolean; usar: () => void }) {
+  const unidad = r.unidades === 1 ? r.nombreUnidad : `${r.nombreUnidad}s`;
+  return (
+    <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-950 space-y-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-extrabold uppercase tracking-wide text-[10px] text-sky-800">Porcentaje de referencia</p>
+        {fechas && <span className="text-lg font-extrabold text-sky-900">{r.sugerida} %</span>}
+      </div>
+      <p>
+        En el plan de trabajo esta actividad se ejecuta en <strong>{r.unidades} {unidad}</strong> ({dias(r.diasPlan)}){r.unidades > 1 ? <>: cada {r.nombreUnidad} equivale a unos <strong>{pct(r.porUnidad)}</strong></> : ""}.
+      </p>
+      {fechas ? (
+        <p>
+          Las fechas que indicó suman <strong>{dias(r.diasRegistro)}</strong>
+          {r.diasRegistro > 0 ? <> (<strong>+{pct(r.incremento)}</strong>)</> : " nuevos (ya estaban en registros anteriores)"}
+          {r.avanceAnterior > 0 ? <>; con el avance anterior ({r.avanceAnterior} %) la referencia es <strong>{r.sugerida} %</strong>.</> : <>; la referencia es <strong>{r.sugerida} %</strong>.</>}
+          {r.sugerida === 100 && r.acumulada >= 100 && " Con estas fechas se completa el tiempo planificado."}
+        </p>
+      ) : (
+        <p>Indique las fechas en que se realizó para calcular la referencia.</p>
+      )}
+      <p className="text-[11px] text-sky-800">
+        Es solo un estimado: indique el avance real. En este registro puede indicar hasta <strong>{r.maximo} %</strong>.
+      </p>
+      {editable && fechas && (
+        <button type="button" onClick={usar} className="mt-1 px-3 py-1.5 rounded-lg border border-sky-300 bg-white hover:bg-sky-100 text-sky-900 font-bold text-[11px]">
+          Usar {r.sugerida} %
+        </button>
       )}
     </div>
   );

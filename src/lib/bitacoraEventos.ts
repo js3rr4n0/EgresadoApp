@@ -27,6 +27,7 @@ export const TIPOS_EVENTO = {
   plan_enviado: "Plan de trabajo enviado",
   plan_aprobado: "Plan de trabajo aprobado",
   plan_observado: "Plan de trabajo con observaciones",
+  objetivo_ajustado: "Objetivo ajustado por observación del asesor",
   registro_enviado: "Registro de actividad enviado",
   registro_aprobado: "Registro de actividad aprobado",
   registro_observado: "Registro con observaciones",

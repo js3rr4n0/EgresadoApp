@@ -17,6 +17,7 @@ import { fechaLimiteDictamen } from "@/lib/fichas/protocolo";
 import { reglaObjetivosDe, reglaUniforme, rangoObjetivos, rangoPorPersona, type RangoObjetivos } from "@/lib/fichas/objetivos";
 
 const fechaCorta = (d: Date) => d.toLocaleDateString("es-SV", { day: "numeric", month: "long", year: "numeric" });
+import { objetivosEspecificos } from "@/lib/fichas/planTrabajo";
 import { cambioNoPermitido, columnasPlan, normalizarArbol, numerar, validarPlanEquipo, type NodoPlan, type ProblemaPlan, objetivosCoinciden, sincronizarObjetivos, problemasPeriodos, type ObjetivoPropuesta } from "@/lib/fichas/planTrabajo";
 import { COMPONENTES_CIERRE, COMPONENTES_INVESTIGACION, type Espacio } from "@/lib/fichas/tipos";
 import { arbolConCitas, metodologiaValida, pideMetodologia } from "@/lib/fichas/metodologiaPlan";
@@ -416,6 +417,57 @@ export async function revisarPlanTrabajo(propuestaId: number, decision: "aprobar
   );
   revalidatePath(`/asesor/plan/${propuestaId}`);
   return { success: true };
+}
+
+/**
+ * Correcciones al plan (notas del 3-dic-2026, punto 3): si el asesor comentó un objetivo (general o específico), el líder
+ * puede ajustarlo mientras el plan está observado. Los objetivos del plan son los de la propuesta (P1), así que el cambio
+ * se guarda en la propuesta y el plan se sincroniza en el mismo momento. Devuelve la versión nueva del plan.
+ */
+export async function ajustarObjetivoPlan(propuestaId: number, nodoId: string, titulo: string, descripcion: string, version: number): Promise<Resultado<{ version: number }>> {
+  const res = await getPlanTrabajo(propuestaId);
+  if (!res.success) return res;
+  const { datos } = res;
+  if (datos.rol !== "lider") return { success: false, error: "Solo el líder ajusta los objetivos." };
+  if (datos.plan.estado !== "observado") return { success: false, error: "Los objetivos se ajustan solo cuando el asesor pidió correcciones." };
+  if (!datos.plan.revision?.secciones[nodoId]) return { success: false, error: "El asesor no pidió corrección a este objetivo." };
+  if (datos.plan.version !== version) return { success: false, error: "Otro integrante guardó cambios mientras editabas. Recarga la página para ver la última versión." };
+  const t = titulo.trim();
+  const d = descripcion.trim();
+  if (t.length < 5 || t.length > 500) return { success: false, error: "El objetivo debe tener entre 5 y 500 caracteres." };
+  if (d.length > 1500) return { success: false, error: "La descripción no puede pasar de 1500 caracteres." };
+
+  const esGeneral = datos.plan.arbol.id === nodoId;
+  const indice = objetivosEspecificos(datos.plan.arbol).findIndex((o) => o.id === nodoId);
+  if (!esGeneral && indice < 0) return { success: false, error: "Solo se ajustan el objetivo general y los objetivos específicos." };
+  const general = esGeneral ? t : datos.objetivosPropuesta.general;
+  const especificos = datos.objetivosPropuesta.especificos.map((o, i) => (i === indice ? { titulo: t, descripcion: d } : o));
+  const anterior = esGeneral ? datos.objetivosPropuesta.general : datos.objetivosPropuesta.especificos[indice]?.titulo ?? "";
+
+  const [det] = await db.select({ especificos: detallesProyecto.objetivosEspecificos }).from(detallesProyecto).where(eq(detallesProyecto.propuestaId, propuestaId));
+  if (!det) return { success: false, error: "La propuesta no tiene objetivos registrados." };
+  // Se conservan los demás campos que guarde cada objetivo en la propuesta.
+  const lista = (Array.isArray(det.especificos) ? det.especificos : []) as Record<string, unknown>[];
+  await db.update(detallesProyecto)
+    .set(esGeneral ? { objetivoGeneral: t } : { objetivosEspecificos: lista.map((o, i) => (i === indice ? { ...o, titulo: t, descripcion: d } : o)) })
+    .where(eq(detallesProyecto.propuestaId, propuestaId));
+  const arbol = normalizarArbol(sincronizarObjetivos(datos.plan.arbol, general, especificos), datos.etapa);
+  const [act] = await db.update(planesTrabajo)
+    .set({ arbol, version: version + 1, actualizadoPor: datos.miId, actualizadoEn: new Date() })
+    .where(and(eq(planesTrabajo.propuestaId, propuestaId), eq(planesTrabajo.version, version), eq(planesTrabajo.estado, "observado")))
+    .returning({ version: planesTrabajo.version });
+  if (!act) return { success: false, error: "Otro integrante guardó cambios mientras editabas. Recarga la página para ver la última versión." };
+  await registrarEvento({
+    propuestaId,
+    actorId: datos.miId,
+    actorRol: "egresado",
+    tipo: "objetivo_ajustado",
+    descripcion: `Ajustó ${esGeneral ? "el objetivo general" : `el objetivo específico ${indice + 1}`} por la observación del asesor.`,
+    detalle: `Antes: ${anterior}\nAhora: ${t}`,
+    referencia: "plan",
+  });
+  revalidatePath("/egresado/plan");
+  return { success: true, version: act.version };
 }
 
 /** Estado del plan para otras pantallas (dar inicio, paneles). null si la ficha de la propuesta no tiene plan. */

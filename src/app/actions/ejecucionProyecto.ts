@@ -20,6 +20,7 @@ import { esEtapaEjecucion, opcionesRegistro, productosObjetivo } from "@/lib/fic
 import { actividadesDelPeriodo, adelantable, aplanar, faltaParaAvance, fechaValida, responsables, validarRegistroProyecto, type ReglasRegistroProyecto } from "@/lib/fichas/planTrabajo";
 import { aISOLocal, fechaLocalDesdeISO, sumarDiasISO } from "@/lib/periodosPasantia";
 import { getPlanTrabajo, type DatosPlan } from "./planTrabajo";
+import { diasPorColumna, problemaTopeAvance, referenciaRegistro } from "@/lib/fichas/avanceReferencia";
 import { armarInformePeriodo } from "@/lib/fichas/informePeriodo";
 import { notificarEquipo } from "@/lib/notificarEquipo";
 import { leerComentarios, validarComentariosCompletos } from "@/lib/comentariosAsesor";
@@ -93,6 +94,8 @@ export interface DatosEjecucion {
   modificaciones: boolean;
   /** Se pueden adelantar actividades de períodos siguientes al período abierto (notas del 13-nov-2026). */
   adelantar: boolean;
+  /** Días de cada columna del plan, para el porcentaje de referencia del avance (notas del 3-dic-2026). */
+  diasColumna: number[];
 }
 
 type Resultado<T = object> = ({ success: true } & T) | { success: false; error: string; problemas?: string[] };
@@ -193,6 +196,7 @@ export async function getEjecucionProyecto(propuestaId: number): Promise<Resulta
       modificaciones: op.modo === "actividad" && op.modificaciones,
       adelantar: op.modo === "actividad" && op.adelantar,
       entregas,
+      diasColumna: diasPorColumna(plan.columnas, ejec),
       revision: configRevision,
       registros: filas.map((f) => ({
         id: f.id, nodoId: f.nodoId, periodo: f.periodo, egresadoId: f.egresadoId, avance: f.avance,
@@ -227,7 +231,7 @@ export async function guardarRegistroPlan(
     if (!Number.isInteger(periodo) || periodo < 1 || periodo > periodoActual) return { success: false, error: "Ese período todavía no está abierto." };
 
     const nodo = aplanar(plan.plan.arbol).find((n) => n.id === nodoId);
-    if (!nodo || !registrable(res.datos, nodoId, periodo)) {
+    if (!nodo || !(await registrable(res.datos, nodoId, periodo))) {
       return { success: false, error: "Esa actividad no está planificada en este período." };
     }
     if (responsables(plan.plan.arbol).get(nodoId) !== plan.miId) return { success: false, error: "Esta actividad está a cargo de otro integrante." };
@@ -249,6 +253,12 @@ export async function guardarRegistroPlan(
     if (limpio.avance !== null && faltaParaAvance(limpio, { adjuntas: previo?.evidencias.length ?? 0, ...evidencias }).length > 0) limpio.avance = null;
     if (limpio.avance !== null && (limpio.avance < 0 || limpio.avance > 100)) return { success: false, error: "El avance va de 0 a 100 %." };
     if (nodo.nivel === 5 && limpio.avance !== null && limpio.avance !== 0 && limpio.avance !== 100) return { success: false, error: "Una subactividad se registra como terminada o no terminada." };
+    // Tope del avance (notas del 3-dic-2026): no más que 2 subperíodos de la actividad (o lo que cubren sus fechas).
+    if (reglas.avance) {
+      const ref = referenciaRegistro({ nodo, periodo, registros, diasColumna: res.datos.diasColumna, granularidad: plan.etapa.granularidad, fechaInicio: limpio.fechaInicio, fechaFin: limpio.fechaFin });
+      const tope = problemaTopeAvance(limpio.avance, ref);
+      if (tope) return { success: false, error: tope };
+    }
     if (enviar) {
       const problemas = validarRegistroProyecto(limpio, reglas, nodo.nivel === 5);
       const adjuntas = previo?.evidencias.length ?? 0;

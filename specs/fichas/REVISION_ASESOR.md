@@ -264,3 +264,22 @@ arriba del paso), comprobación del asesor asignado en `actions/asesor.ts`. Colu
 `crear_revision_ficha` (corrido en dev; **correrlo en la base principal antes de publicar**, porque toda lectura de
 `propuestas` la usa). Al pedir ajustes o decidir, la pantalla manda lo que muestra (también en R6), así no se pierde el
 último comentario escrito. Probado con la propuesta 70 como asesor y como líder (restaurada). Pruebas: sección 56.
+
+## 9. Correcciones al plan de trabajo (notas del 3-dic-2026)
+
+Pedido del usuario, sobre lo hecho en R6:
+
+| # | Nota | Qué se hace |
+|---|------|-------------|
+| 1 | El plan se ve muy comprimido. | Tabla con letra de 14 px, filas más altas, la descripción más ancha y separación entre objetivos. |
+| 2 | Los objetivos específicos en otro color. | Fila del objetivo específico en azul (fondo, borde izquierdo e identificador en etiqueta azul); el objetivo general en gris oscuro. |
+| 3 | Si el asesor observa un objetivo específico, el egresado debe poder editarlo. | Con el plan observado, el líder puede editar el título y la descripción del objetivo (general o específico) que el asesor comentó. El cambio se guarda también en los objetivos de la propuesta, que son los mismos (P1), y queda en la bitácora. Los objetivos sin comentario siguen fijos. |
+| 4 | Pedir correcciones seleccionando el identificador. | El asesor hace clic en el ID (1.2, 1.2.1…) de la fila: queda marcada y debajo se abre «Corrección solicitada» para escribir la observación. Una barra fija cuenta lo seleccionado y lleva a la decisión, que lista cada elemento con su observación. Al quitar la selección se borra su observación. El egresado ve las filas marcadas «Requiere ajustes» con la observación debajo, y arriba la lista de elementos a ajustar con enlace a cada fila (y a los capítulos del protocolo). |
+| 5 | El aviso «Plan de trabajo: Pendiente · te toca» no llama la atención. | En el panel del asesor, el requisito del plan enviado se resalta (fondo rojo, borde, punto que late), dice si es un reenvío con ajustes y trae el botón «Revisar plan». |
+
+**Hecho (3-dic-2026, sin commit):** puntos 1 a 5 en `components/proyecto/PlanTrabajoEquipo.tsx` (tabla de 14 px con
+filas más altas; la columna de agregar y quitar solo para quien edita, así cabe a 1024 px; objetivo general en gris,
+específicos en azul; selección por ID, fila «Corrección solicitada», barra fija y lista en la decisión; panel «N elementos
+requieren ajustes» con enlace a cada fila; «Editar objetivo»), `ajustarObjetivoPlan` en `actions/planTrabajo.ts` (evento
+`objetivo_ajustado`), `requisitosProceso(..., { propuestaId, reenviado })` y la fila destacada en `asesor/ProcesosAsesor.tsx`.
+Probado con la propuesta 71 como asesor y como líder (restaurada). Pruebas: sección 57.

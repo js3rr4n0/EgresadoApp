@@ -77,6 +77,7 @@ import { seOfreceEn, sedesPorCarrera } from "../../src/lib/carrerasSedes";
 import { semaforoAntes, semaforoEjecucion, vencimientosCronograma } from "../../src/lib/seguimientoCoordinacion";
 import { contenidoPaso, leerRevisionPropuesta, leerVersionPropuesta, pasosCambiados, pasosComentados, versionPropuesta } from "../../src/lib/revision/revisionPropuesta";
 import type { Espacio as EspacioR7 } from "../../src/lib/fichas/tipos";
+import { diasPorColumna, diasRango, problemaTopeAvance, referenciaAvance, referenciaRegistro } from "../../src/lib/fichas/avanceReferencia";
 import { capitulosCambiados, etiquetasPlan, leerRevisionPlan, leerVersionPlan, nodosCambiados, seccionCapitulo, seccionesPlan, textosCapitulos, versionPlan } from "../../src/lib/revision/revisionPlan";
 import { adelantable, periodosPlanificados, ganttPlan, responsables, actividadesDelPeriodo, arrastradasAlPeriodo, avancePorNodo, validarRegistroProyecto, faltaParaAvance, aplanar, cambioNoPermitido, cargaPorIntegrante, numerar, planEjemplo, planIndividual, productosDe, totalesNodo, validarPlanEquipo, type NodoPlan } from "../../src/lib/fichas/planTrabajo";
 
@@ -2291,6 +2292,52 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   comprobar("R7: sin cambios no se marca nada", pasosCambiados(v, espacios, d).size === 0 && pasosComentados(leerRevisionPropuesta(guardado)).join() === "obj");
   const d2 = { ...d, detalles: { ...d.detalles, objetivosEspecificos: [{ titulo: "Uno", descripcion: "Uno" }, { titulo: "Dos medible", descripcion: "Detalle" }] }, respuestas: { ...d.respuestas, "libre#extra": "y" } };
   comprobar("R7: se marcan los objetivos cambiados y el texto por sus campos adicionales", [...pasosCambiados(v, espacios, d2)].sort().join() === "libre,obj" && pasosCambiados(null, espacios, d2).size === 0);
+}
+
+// 57. Correcciones al plan (notas del 3-dic-2026, punto 5): el plan enviado se destaca para el asesor
+{
+  const req = { plan: null, dictamen_propuesta: null, dictamen_plan: null, primer_contacto: "no_aplica" } as const;
+  const nuevo = requisitosProceso("proyecto", { ...req }, "enviado", { propuestaId: 70 }).find((r) => r.clave === "plan")!;
+  const reenv = requisitosProceso("investigacion", { ...req }, "enviado", { propuestaId: 71, reenviado: true }).find((r) => r.clave === "plan")!;
+  const obs = requisitosProceso("proyecto", { ...req }, "observado", { propuestaId: 70 }).find((r) => r.clave === "plan")!;
+  comprobar("Plan: enviado = listo para revisar, con acceso directo", nuevo.destacar?.texto === "Listo para revisar" && nuevo.destacar.href === "/asesor/plan/70" && nuevo.responsable === "asesor");
+  comprobar("Plan: reenviado = ajustes recibidos y lo dice", reenv.destacar?.texto === "Ajustes recibidos" && reenv.accion.includes("reenvió el protocolo y el plan"));
+  comprobar("Plan: observado no se destaca (le toca al equipo)", !obs.destacar && obs.responsable === "equipo");
+}
+
+// 58. Porcentaje de referencia del avance (notas del 3-dic-2026)
+{
+  const cols = [1, 1, 2, 2].map((periodo, i) => ({ periodo, sub: (i % 2) + 1 }));
+  const dc = diasPorColumna(cols, { unidad: "dias", duracionPeriodo: 14, subperiodos: 2 });
+  comprobar("Referencia: días por subperíodo (14 / 2 = 7) y rango con ambos días", dc.join() === "7,7,7,7" && diasRango("2026-01-01", "2026-01-07") === 7 && diasRango("2026-01-07", "2026-01-01") === 0);
+  const base = { diasColumna: dc, granularidad: "subperiodo" as const, anteriores: [], avanceAnterior: 0 };
+  const dos = referenciaAvance({ ...base, montos: [1, 1, 0, 0], fechaInicio: "2026-01-01", fechaFin: "2026-01-07" })!;
+  const una = referenciaAvance({ ...base, montos: [1, 0, 0, 0], fechaInicio: "2026-01-01", fechaFin: "2026-01-07" })!;
+  comprobar("Referencia: 1 semana de una actividad de 2 = 50 %; de una de 1 = 100 %", dos.sugerida === 50 && dos.unidades === 2 && una.sugerida === 100);
+  const tres = (anteriores: { fechaInicio: string; fechaFin: string }[], avanceAnterior: number, ini: string, fin: string) =>
+    referenciaAvance({ ...base, montos: [1, 1, 1, 0], anteriores, avanceAnterior, fechaInicio: ini, fechaFin: fin })!;
+  const s1 = tres([], 0, "2026-01-01", "2026-01-07");
+  const s2 = tres([{ fechaInicio: "2026-01-01", fechaFin: "2026-01-07" }], 33, "2026-01-08", "2026-01-14");
+  const s3 = tres([{ fechaInicio: "2026-01-01", fechaFin: "2026-01-14" }], 66, "2026-01-15", "2026-01-21");
+  comprobar("Referencia: 3 subperíodos = 33.33 %, 66.67 % y el último compensa hasta 100 %", s1.incremento === 33.33 && s1.sugerida === 33 && s2.acumulada === 66.67 && s2.sugerida === 66 && s3.acumulada === 100 && s3.sugerida === 100);
+  const dias3 = referenciaAvance({ ...base, montos: [1, 0, 0, 0], fechaInicio: "2026-01-01", fechaFin: "2026-01-03" })!;
+  comprobar("Referencia: 3 días de una semana = 42.86 %", dias3.incremento === 42.86 && dias3.sugerida === 43);
+  const traslape = tres([{ fechaInicio: "2026-01-01", fechaFin: "2026-01-07" }], 33, "2026-01-05", "2026-01-10");
+  comprobar("Referencia: los días ya registrados no se cuentan dos veces", traslape.diasRegistro === 3);
+  const cuatro = referenciaAvance({ ...base, montos: [1, 1, 1, 1], fechaInicio: "2026-01-01", fechaFin: "2026-01-07" })!;
+  comprobar("Tope: en un registro no se suma más de 2 subperíodos (4 subperíodos → hasta 50 %)", cuatro.maximo === 50 && problemaTopeAvance(50, cuatro) === null && !!problemaTopeAvance(51, cuatro));
+  const largo = referenciaAvance({ ...base, montos: [1, 1, 1, 1], fechaInicio: "2026-01-01", fechaFin: "2026-01-21" })!;
+  comprobar("Tope: si las fechas cubren más de 2 subperíodos, el tope es lo que cubren", largo.maximo === 75);
+  const conAnterior = referenciaAvance({ ...base, montos: [1, 1, 1, 1], anteriores: [{ fechaInicio: "2026-01-01", fechaFin: "2026-01-07" }], avanceAnterior: 60, fechaInicio: "2026-01-08", fechaFin: "2026-01-14" })!;
+  comprobar("Tope: parte del avance anterior y nunca pasa de 100 %", conAnterior.maximo === 100 && conAnterior.sugerida === 85);
+  const nodo = { id: "a", nivel: 4, montos: [1, 1, 0, 0] };
+  const regs = [
+    { nodoId: "a", periodo: 1, estado: "aprobado", avance: 50, fechaInicio: "2026-01-01", fechaFin: "2026-01-07" },
+    { nodoId: "a", periodo: 2, estado: "borrador", avance: 90, fechaInicio: "2026-01-08", fechaFin: "2026-01-14" },
+  ];
+  const r2 = referenciaRegistro({ nodo, periodo: 2, registros: regs, diasColumna: dc, granularidad: "subperiodo", fechaInicio: "2026-01-08", fechaFin: "2026-01-14" })!;
+  comprobar("Registro: cuentan los períodos anteriores enviados, no el borrador del período", r2.avanceAnterior === 50 && r2.diasAnteriores === 7 && r2.sugerida === 100);
+  comprobar("Registro: subactividad y actividad sin planificar no tienen referencia", referenciaRegistro({ nodo: { ...nodo, nivel: 5 }, periodo: 1, registros: [], diasColumna: dc, granularidad: "subperiodo", fechaInicio: null, fechaFin: null }) === null && referenciaAvance({ ...base, montos: [0, 0, 0, 0], fechaInicio: null, fechaFin: null }) === null);
 }
 
 console.log(fallas === 0 ? "\nTodo en orden." : `\n${fallas} comprobación(es) fallaron.`);

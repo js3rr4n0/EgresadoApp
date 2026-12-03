@@ -38,18 +38,25 @@ export interface RequisitoProceso {
   responsable: Responsable;
   /** Qué hay que hacer, en palabras del asesor. */
   accion: string;
+  /** Notas del 3-dic-2026, punto 5: el plan enviado espera al asesor y se resalta con un acceso directo. */
+  destacar?: { texto: string; href: string };
 }
 
 /**
  * Requisitos de los 21 días con quién debe actuar (respuesta 2): los dictámenes y el primer contacto son del asesor; el
  * plan de trabajo lo elabora el equipo y el asesor lo revisa cuando se envía (en pasantía, el asesor sube el plan firmado).
  */
-export function requisitosProceso(tipo: string, requisitos: Record<ClaveRequisito, EstadoRequisito>, estadoPlan: string | null): RequisitoProceso[] {
-  const plan: Pick<RequisitoProceso, "responsable" | "accion"> =
+export function requisitosProceso(tipo: string, requisitos: Record<ClaveRequisito, EstadoRequisito>, estadoPlan: string | null, opciones: { propuestaId?: number; reenviado?: boolean } = {}): RequisitoProceso[] {
+  const que = tipo === "investigacion" ? "el protocolo y el plan" : "el plan";
+  const plan: Pick<RequisitoProceso, "responsable" | "accion" | "destacar"> =
     tipo === "pasantia"
       ? { responsable: "asesor", accion: "Sube el plan de trabajo firmado." }
       : estadoPlan === "enviado"
-        ? { responsable: "asesor", accion: "El equipo envió el plan: revísalo." }
+        ? {
+            responsable: "asesor",
+            accion: opciones.reenviado ? `El equipo reenvió ${que} con los ajustes que pediste: revísalo de nuevo.` : `El equipo envió ${que}: revísalo.`,
+            ...(opciones.propuestaId ? { destacar: { texto: opciones.reenviado ? "Ajustes recibidos" : "Listo para revisar", href: `/asesor/plan/${opciones.propuestaId}` } } : {}),
+          }
         : estadoPlan === "observado"
           ? { responsable: "equipo", accion: "El equipo corrige el plan con tus observaciones." }
           : { responsable: "equipo", accion: "El equipo elabora el plan de trabajo." };

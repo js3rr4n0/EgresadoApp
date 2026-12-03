@@ -93,7 +93,7 @@ async function armarProcesos(props: FilaProceso[]): Promise<ProcesoAsesor[]> {
     const d = datos.get(p.id)!;
     const lider = lideres.find((l) => l.id === p.egresadoId);
     const cohorte = cohortes.find((c) => c.id === p.periodoId);
-    const requisitos = requisitosProceso(p.tipo, d.requisitos, d.estadoPlan);
+    const requisitos = requisitosProceso(p.tipo, d.requisitos, d.estadoPlan, { propuestaId: p.id, reenviado: d.planReenviado });
     let dias: ProcesoAsesor["dias"] = null;
     if (pestana === "propuesta" && d.presentacion && cohorte) {
       const c = calcularPreEjecucion({ fechaAprobacion: d.presentacion, inicioEjecucion: null, requisitos: d.requisitos, cohorte }, hoy);

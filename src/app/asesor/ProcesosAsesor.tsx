@@ -196,6 +196,27 @@ export function DetalleAntesEjecucion({ p }: { p: ProcesoAsesor }) {
             const noAplica = r.estado === "no_aplica";
             const hecho = !!r.estado && !noAplica;
             const tuyo = !hecho && !noAplica && r.responsable === "asesor";
+            // Notas del 3-dic-2026, punto 5: el plan enviado (o reenviado con ajustes) llama la atención y lleva a revisarlo.
+            if (tuyo && r.destacar) {
+              return (
+                <li key={r.clave} className="border-l-4 border-l-red-600 bg-red-50 px-3 py-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
+                        <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-600" />
+                      </span>
+                      <span className="text-xs font-extrabold text-red-900">{r.nombre}</span>
+                      <span className="rounded-full bg-red-700 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">{r.destacar.texto}</span>
+                    </span>
+                    <Link href={r.destacar.href} className="shrink-0 rounded-lg bg-brand-red px-3 py-1.5 text-xs font-extrabold text-white shadow-sm hover:bg-brand-red-hover">
+                      Revisar plan →
+                    </Link>
+                  </div>
+                  <p className="mt-1 text-[11px] font-semibold text-red-900">{r.accion}</p>
+                </li>
+              );
+            }
             return (
               <li key={r.clave} className="flex items-start justify-between gap-3 px-3 py-2">
                 <span className="min-w-0">

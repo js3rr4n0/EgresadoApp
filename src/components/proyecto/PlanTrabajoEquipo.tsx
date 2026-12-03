@@ -8,7 +8,7 @@ import ComentarioPlan from "@/components/revision/ComentarioPlan";
 import MetodologiaObjetivo from "./MetodologiaObjetivo";
 import { fuentesCitadasPlan } from "@/lib/fichas/metodologiaPlan";
 import { useRouter } from "next/navigation";
-import { enviarPlanTrabajo, guardarComentarioPlan, guardarPlanTrabajo, revisarPlanTrabajo, type DatosPlan } from "@/app/actions/planTrabajo";
+import { ajustarObjetivoPlan, enviarPlanTrabajo, guardarComentarioPlan, guardarPlanTrabajo, revisarPlanTrabajo, type DatosPlan } from "@/app/actions/planTrabajo";
 import { componentesDe, documentoSolicitado, esCronogramaInvestigacion, productosObjetivo } from "@/lib/fichas/tipos";
 import {
   aplanar, cargaPorIds, esHojaPlan, normalizarArbol, numerar, planIndividual, productosDe, responsables, totalesNodo, validarPlanEquipo, type NodoPlan, type ProblemaPlan, objetivosEspecificos,
@@ -104,9 +104,56 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
   const hijoDe = (n: NodoPlan) => (investigacion ? (n.nivel === 1 ? "objetivo" : n.componente ? "subactividad" : "") : HIJO[n.nivel]);
   const nombreNivel = (n: NodoPlan) => (investigacion && n.nivel === 4 ? "Subactividad" : NIVEL[n.nivel]);
 
+  // Correcciones al plan (notas del 3-dic-2026, punto 4): el asesor selecciona el identificador de la fila y escribe la
+  // corrección debajo; el equipo ve esas filas marcadas «Requiere ajustes» con la observación.
+  const [seleccion, setSeleccion] = useState<Set<string>>(
+    () => new Set(Object.entries(datos.plan.borrador ?? {}).filter(([k, t]) => k !== "general" && !k.startsWith("cap:") && t.trim()).map(([k]) => k))
+  );
+  const nodos = useMemo(() => aplanar(arbol), [arbol]);
+  const seleccionados = nodos.filter((n) => seleccion.has(n.id));
+  const alternar = (n: NodoPlan) => {
+    if (seleccion.has(n.id)) {
+      if (borrador[n.id]?.trim() && !window.confirm(`¿Quitar la corrección de ${n.codigo}? Se borra la observación que escribiste.`)) return;
+      setSeleccion((s) => { const r = new Set(s); r.delete(n.id); return r; });
+      setBorrador((b) => { const r = { ...b }; delete r[n.id]; return r; });
+      // Después de que la caja se cierre y guarde lo pendiente (las acciones del servidor van en orden).
+      setTimeout(() => void guardarComentarioPlan(datos.propuesta.id, n.id, ""), 0);
+    } else {
+      setSeleccion((s) => new Set(s).add(n.id));
+    }
+  };
+  const porAjustar = (id: string) => estado === "observado" && !!anteriores[id];
+  const nodosObservados = estado === "observado" ? nodos.filter((n) => anteriores[n.id]) : [];
+  const capitulosObservados = Object.keys(anteriores).filter((k) => k.startsWith("cap:")).length;
+  const irAFila = (id: string) => {
+    setVista(0);
+    if (porSub) setPeriodo(0);
+    setTimeout(() => document.getElementById(`plan-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+  };
+
+  // Punto 3: con el plan observado, el líder ajusta el objetivo que el asesor comentó (se guarda también en la propuesta).
+  const [objetivoEditado, setObjetivoEditado] = useState<{ id: string; titulo: string; descripcion: string } | null>(null);
+  const puedeAjustarObjetivo = (n: NodoPlan) => rol === "lider" && porAjustar(n.id) && vista === 0 && (n.nivel === 1 || esObjetivo(n));
+  const guardarObjetivo = () => {
+    if (!objetivoEditado) return;
+    const o = objetivoEditado;
+    setMensaje(null);
+    iniciar(async () => {
+      const r = await ajustarObjetivoPlan(datos.propuesta.id, o.id, o.titulo, o.descripcion, version);
+      if (!r.success) return setMensaje({ tipo: "error", texto: r.error });
+      setVersion(r.version);
+      setArbol((a) => actualizar(a, o.id, (x) => ({ ...x, titulo: o.titulo.trim() })));
+      setObjetivoEditado(null);
+      setMensaje({ tipo: "ok", texto: "Objetivo ajustado. También quedó así en la propuesta." });
+      router.refresh();
+    });
+  };
+
   const mostrado = vista === 0 ? arbol : planIndividual(arbol, vista);
   const filas = mostrado ? aplanar(mostrado) : [];
 
+  // Columna de agregar y quitar: solo para quien edita (el asesor y la lectura ganan ancho).
+  const conAcciones = editableEstado && vista === 0;
   const puedeEditar = (n: NodoPlan) => editableEstado && vista === 0 && (rol === "lider" || resp.get(n.id) === miId);
   const puedeAgregar = (n: NodoPlan) =>
     editableEstado && vista === 0 && n.nivel !== 1 && (investigacion ? !!hijoDe(n) : n.nivel < maxNivel) && (rol === "lider" || (n.nivel >= 2 && resp.get(n.id) === miId));
@@ -189,7 +236,37 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
         </div>
       </div>
 
-      {(estado === "observado" || (prot && estado === "aprobado")) && datos.plan.comentarioAsesor && (
+      {(nodosObservados.length > 0 || (estado === "observado" && capitulosObservados > 0)) ? (
+        <section className="p-4 bg-amber-50 border-2 border-amber-400 rounded-xl text-sm text-amber-950 space-y-3" aria-label="Elementos que requieren ajustes">
+          <div>
+            <h2 className="font-extrabold text-base">
+              {nodosObservados.length + capitulosObservados} elemento{nodosObservados.length + capitulosObservados === 1 ? "" : "s"} requiere{nodosObservados.length + capitulosObservados === 1 ? "" : "n"} ajustes
+            </h2>
+            <p className="text-xs">
+              El asesor marcó lo que debes corregir. Cada fila marcada en la tabla tiene su observación debajo.
+              {capitulosObservados > 0 && ` Además, ${capitulosObservados} capítulo${capitulosObservados === 1 ? "" : "s"} del protocolo (pestaña del protocolo, marcados con 💬).`}
+            </p>
+          </div>
+          {anteriores.general && (
+            <p className="whitespace-pre-wrap rounded-lg bg-white/80 border border-amber-200 px-3 py-2"><strong>Comentario general: </strong>{anteriores.general}</p>
+          )}
+          {nodosObservados.length > 0 && (
+            <ul className="space-y-1.5">
+              {nodosObservados.map((n) => (
+                <li key={n.id} className="flex items-start gap-2 rounded-lg bg-white/80 border border-amber-200 px-3 py-2">
+                  <button type="button" onClick={() => irAFila(n.id)} className="shrink-0 font-mono text-xs font-bold rounded-md bg-amber-600 text-white px-2 py-0.5 hover:bg-amber-700" title="Ir a la fila en el plan">
+                    {n.codigo}
+                  </button>
+                  <span className="min-w-0">
+                    <span className="block text-xs font-bold">{nombreNivel(n)}: {n.titulo || "sin título"}</span>
+                    <span className="block text-xs whitespace-pre-wrap">{anteriores[n.id]}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : (estado === "observado" || (prot && estado === "aprobado")) && datos.plan.comentarioAsesor && (
         <div className="p-4 bg-amber-50 border-2 border-amber-300 rounded-xl text-sm text-amber-950">
           <strong className="block text-xs uppercase tracking-wide mb-1">{prot ? "Dictamen del asesor" : "Observaciones del asesor"}</strong>
           <p className="whitespace-pre-wrap">{datos.plan.comentarioAsesor}</p>
@@ -273,18 +350,23 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-xs min-w-[48rem] border border-gray-200">
-            <thead className="bg-gray-800 text-white text-[11px] uppercase">
+          {revisando && (
+            <p className="mb-2 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+              Para pedir una corrección, haz clic en el identificador (ID) del objetivo, macroactividad o actividad: la fila queda marcada y debajo escribes la observación.
+            </p>
+          )}
+          <table className={`w-full text-sm ${conAcciones ? "min-w-[56rem]" : "min-w-[48rem]"} border border-gray-200 border-collapse`}>
+            <thead className="bg-gray-800 text-white text-xs uppercase">
               <tr>
-                <th className="text-left px-2 py-1.5 w-20">ID</th>
-                <th className="text-left px-2 py-1.5 min-w-[16rem]">Descripción</th>
-                {equipoMultiple && <th className="text-left px-2 py-1.5 w-36">Responsable</th>}
-                {visibles.map((c) => <th key={c.i} className="text-right px-1.5 py-1.5 w-20">{porSub ? (periodo === 0 ? `P${c.periodo}·S${c.sub}` : `S${c.sub}`) : c.texto}</th>)}
-                <th className="text-right px-2 py-1.5 w-24">{etapa.presupuesto.activo ? "Total" : ""}</th>
-                <th className="w-28" />
+                <th className="text-left px-3 py-2.5 w-24">ID</th>
+                <th className="text-left px-3 py-2.5 min-w-[18rem]">Descripción</th>
+                {equipoMultiple && <th className="text-left px-3 py-2.5 w-40">Responsable</th>}
+                {visibles.map((c) => <th key={c.i} className="text-right px-2 py-2.5 w-20">{porSub ? (periodo === 0 ? `P${c.periodo}·S${c.sub}` : `S${c.sub}`) : c.texto}</th>)}
+                <th className="text-right px-3 py-2.5 w-24">{etapa.presupuesto.activo ? "Total" : ""}</th>
+                {conAcciones && <th className="w-28" />}
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-gray-200">
               {filas.map((n) => {
                 const totales = totalesNodo(n, columnas.length);
                 const hoja = esHojaPlan(n);
@@ -292,16 +374,57 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
                 const asignable = equipoMultiple && rol === "lider" && editableEstado && vista === 0 && n.nivel === nivelResp && !n.cierre;
                 // Metodología del objetivo (E2): debajo de su elemento, a todo el ancho de la tabla.
                 const conMetodologia = !!datos.metodologia && n.componente === "metodologia";
+                // Notas del 3-dic-2026: objetivos específicos en azul; filas con corrección en ámbar.
+                const marcada = revisando ? seleccion.has(n.id) : porAjustar(n.id);
+                const claseFila = marcada
+                  ? "bg-amber-100 text-amber-950 font-semibold"
+                  : n.nivel === 1 ? "bg-slate-200 font-extrabold text-slate-900"
+                  : n.cierre ? "bg-amber-50/70 font-bold"
+                  : n.nivel === 2 ? "bg-sky-100 font-bold text-sky-950 border-t-2 border-sky-300"
+                  : n.nivel === 3 ? "font-semibold text-gray-800"
+                  : "text-gray-700";
+                const bordeId = marcada ? "border-l-4 border-l-amber-500" : esObjetivo(n) ? "border-l-4 border-l-sky-600" : "border-l-4 border-l-transparent";
+                const etiquetaId = esObjetivo(n) ? "bg-sky-700 text-white" : n.nivel === 1 ? "bg-slate-700 text-white" : "text-gray-500";
+                const columnasTotales = (equipoMultiple ? 1 : 0) + visibles.length + 3 + (conAcciones ? 1 : 0);
                 return (
                   <Fragment key={n.id}>
-                  <tr className={n.nivel === 1 ? "bg-gray-100 font-bold" : n.cierre ? "bg-amber-50/70 font-bold" : n.nivel === 2 ? "bg-sky-50/60 font-bold" : n.nivel === 3 ? "font-bold text-gray-700" : "text-gray-700"}>
-                    <td className="px-2 py-1 font-mono text-gray-500 align-top pt-2">{n.codigo}</td>
-                    <td className="px-2 py-1" style={{ paddingLeft: `${0.5 + (n.nivel - 1) * 0.9}rem` }}>
-                      {esObjetivo(n) ? (
+                  <tr id={`plan-${n.id}`} className={`scroll-mt-24 ${claseFila}`}>
+                    <td className={`px-3 py-2.5 align-top ${bordeId}`}>
+                      {revisando ? (
+                        <button type="button" onClick={() => alternar(n)} aria-pressed={seleccion.has(n.id)}
+                          title={seleccion.has(n.id) ? "Quitar la corrección" : "Pedir corrección a este elemento"}
+                          className={`inline-flex items-center gap-1 font-mono text-xs font-bold rounded-md px-1.5 py-0.5 border ${seleccion.has(n.id) ? "bg-amber-600 border-amber-700 text-white" : "border-dashed border-gray-400 hover:border-amber-600 hover:bg-amber-50 " + (etiquetaId.includes("text-white") ? etiquetaId.replace("text-white", "text-white hover:text-amber-900") : "text-gray-600")}`}>
+                          <span aria-hidden="true">{seleccion.has(n.id) ? "✓" : "○"}</span>{n.codigo}
+                        </button>
+                      ) : (
+                        <span className={`inline-block font-mono text-xs font-bold rounded-md px-1.5 py-0.5 ${marcada ? "bg-amber-600 text-white" : etiquetaId}`}>{n.codigo}</span>
+                      )}
+                      {marcada && !revisando && <span className="block mt-1 text-[10px] font-extrabold uppercase tracking-wide text-amber-800">Requiere ajustes</span>}
+                      {revisando && datos.plan.cambiados.includes(n.id) && <span className="block mt-1 text-[10px] font-extrabold uppercase tracking-wide text-blue-800">Cambió</span>}
+                    </td>
+                    <td className="px-3 py-2.5" style={{ paddingLeft: `${0.75 + (n.nivel - 1) * 1.1}rem` }}>
+                      {objetivoEditado?.id === n.id ? (
+                        <span className="block space-y-1.5">
+                          <input aria-label={`Objetivo ${n.codigo}`} value={objetivoEditado.titulo} maxLength={500}
+                            onChange={(e) => setObjetivoEditado({ ...objetivoEditado, titulo: e.target.value })}
+                            className="w-full h-9 border border-amber-400 rounded-md px-2 text-sm font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-amber-300" />
+                          {n.nivel === 2 && (
+                            <textarea aria-label={`Descripción del objetivo ${n.codigo}`} value={objetivoEditado.descripcion} maxLength={1500} rows={2}
+                              placeholder="Descripción del objetivo (opcional)"
+                              onChange={(e) => setObjetivoEditado({ ...objetivoEditado, descripcion: e.target.value })}
+                              className="w-full border border-amber-300 rounded-md px-2 py-1 text-xs font-normal bg-white focus:outline-none focus:ring-2 focus:ring-amber-300 resize-y" />
+                          )}
+                          <span className="flex flex-wrap gap-2 items-center">
+                            <button type="button" disabled={pendiente} onClick={guardarObjetivo} className="px-3 py-1 rounded-md bg-brand-red text-white text-xs font-bold disabled:opacity-50">Guardar objetivo</button>
+                            <button type="button" onClick={() => setObjetivoEditado(null)} className="px-3 py-1 rounded-md border border-gray-300 text-xs font-bold text-gray-700">Cancelar</button>
+                            <span className="text-[11px] font-normal text-amber-900">El cambio se guarda también en los objetivos de la propuesta.</span>
+                          </span>
+                        </span>
+                      ) : esObjetivo(n) ? (
                         <span className="block">
                           {n.titulo || <em className="text-gray-400">Objetivo sin título</em>}
                           {descripcionObjetivo(n) && descripcionObjetivo(n) !== n.titulo && (
-                            <span className="block text-[11px] font-normal text-gray-600 mt-0.5">{descripcionObjetivo(n)}</span>
+                            <span className="block text-xs font-normal text-sky-900/80 mt-0.5">{descripcionObjetivo(n)}</span>
                           )}
                         </span>
                       ) : editable && n.nivel > 1 && !fijo(n) ? (
@@ -342,14 +465,16 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
                           <span className="block text-[11px] text-gray-500 mt-0.5">Documento: {n.documento}</span>
                         ) : null
                       )}
-                      {(revisando || anteriores[n.id]) && (
-                        <ComentarioPlan propuestaId={datos.propuesta.id} seccion={n.id} etiqueta={`${nombreNivel(n)} ${n.codigo}`} editable={revisando}
-                          inicial={borrador[n.id]} anterior={anteriores[n.id]} cambio={datos.plan.cambiados.includes(n.id)}
-                          onCambio={(s, t) => setBorrador((b) => ({ ...b, [s]: t }))} />
+                      {revisando && anteriores[n.id] && !seleccion.has(n.id) && (
+                        <span className="block mt-1 text-xs font-normal text-gray-500 whitespace-pre-wrap"><strong>Tu corrección anterior:</strong> {anteriores[n.id]}</span>
+                      )}
+                      {puedeAjustarObjetivo(n) && objetivoEditado?.id !== n.id && (
+                        <button type="button" onClick={() => setObjetivoEditado({ id: n.id, titulo: n.nivel === 1 ? n.titulo : datos.objetivosPropuesta.especificos[indiceObjetivo.get(n.id) ?? -1]?.titulo || n.titulo, descripcion: descripcionObjetivo(n) })}
+                          className="mt-1 inline-block text-xs font-bold text-brand-red hover:underline">✏️ Editar objetivo</button>
                       )}
                     </td>
                     {equipoMultiple && (
-                      <td className="px-2 py-1">
+                      <td className="px-3 py-2.5">
                         {asignable ? (
                           <select aria-label={`Responsable de ${n.codigo}`} value={n.responsable ?? ""} className="h-8 w-full border border-gray-200 rounded-md px-1 text-xs bg-white"
                             onChange={(e) => cambiar(actualizar(arbol, n.id, (x) => ({ ...x, responsable: e.target.value ? Number(e.target.value) : null })))}>
@@ -362,7 +487,7 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
                       </td>
                     )}
                     {visibles.map((c) => (
-                      <td key={c.i} className="px-1.5 py-1 text-right tabular-nums">
+                      <td key={c.i} className="px-2 py-2.5 text-right tabular-nums">
                         {hoja && editable ? (
                           etapa.presupuesto.activo ? (
                             <input aria-label={`Monto de ${n.codigo} en ${c.texto}`} type="number" min={0} step="0.01" value={n.montos[c.i] || ""}
@@ -375,8 +500,8 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
                           : totales[c.i] > 0 ? <span className="inline-block w-full h-2.5 bg-brand-red/70 rounded-sm" aria-label="Se ejecuta" /> : ""}
                       </td>
                     ))}
-                    <td className="px-2 py-1 text-right tabular-nums font-bold">{etapa.presupuesto.activo ? dinero(totales.reduce((a, b) => a + b, 0), etapa.presupuesto.moneda) : ""}</td>
-                    <td className="px-1 py-1 text-right whitespace-nowrap">
+                    <td className="px-3 py-2.5 text-right tabular-nums font-bold">{etapa.presupuesto.activo ? dinero(totales.reduce((a, b) => a + b, 0), etapa.presupuesto.moneda) : ""}</td>
+                    {conAcciones && <td className="px-2 py-2.5 text-right whitespace-nowrap">
                       {puedeAgregar(n) && (
                         <button type="button" onClick={() => agregar(n)} className="text-[11px] font-bold text-brand-red hover:underline mr-2">+ {hijoDe(n)}</button>
                       )}
@@ -384,12 +509,23 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
                         <button type="button" aria-label={`Quitar ${n.codigo}`} onClick={() => { if (n.hijos.length === 0 || window.confirm(`¿Quitar ${n.codigo} y todo lo que contiene?`)) cambiar(quitar(arbol, n.id)); }}
                           className="text-[11px] font-bold text-gray-400 hover:text-red-700">Quitar</button>
                       )}
-                    </td>
+                    </td>}
                   </tr>
+                  {(revisando ? seleccion.has(n.id) : !!anteriores[n.id]) && (
+                    <tr className={revisando || porAjustar(n.id) ? "bg-amber-50" : "bg-gray-50"}>
+                      <td className="border-l-4 border-l-amber-500" />
+                      <td colSpan={columnasTotales - 1} className="px-3 pb-3 pt-1" style={{ paddingLeft: `${0.75 + (n.nivel - 1) * 1.1}rem` }}>
+                        {revisando && <p className="text-xs font-extrabold text-amber-900">Corrección solicitada para {n.codigo} · {nombreNivel(n)}</p>}
+                        <ComentarioPlan key={n.id} propuestaId={datos.propuesta.id} seccion={n.id} etiqueta={`${nombreNivel(n)} ${n.codigo}`} editable={revisando} abierto
+                          inicial={borrador[n.id]} anterior={anteriores[n.id]} cambio={false}
+                          onCambio={(s, t) => setBorrador((b) => ({ ...b, [s]: t }))} />
+                      </td>
+                    </tr>
+                  )}
                   {conMetodologia && (
                     <tr>
                       <td />
-                      <td colSpan={(equipoMultiple ? 1 : 0) + visibles.length + 3} className="px-2 pb-2" style={{ paddingLeft: `${0.5 + (n.nivel - 1) * 0.9}rem` }}>
+                      <td colSpan={columnasTotales - 1} className="px-2 pb-2" style={{ paddingLeft: `${0.5 + (n.nivel - 1) * 0.9}rem` }}>
                         <MetodologiaObjetivo nodo={n} objetivo={buscarPadre(arbol, n.id)?.titulo ?? ""} editable={editable} propuestaId={datos.propuesta.id}
                           fuentes={datos.metodologia!.fuentes} citadas={citadas} registroEditable={rol === "lider" && editableEstado} protocolo={datos.metodologia!.protocolo}
                           onChange={(m) => cambiar(actualizar(arbol, n.id, (x) => ({ ...x, metodologia: m })))} />
@@ -422,17 +558,41 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
         </section>
       )}
 
+      {revisando && seleccion.size > 0 && (
+        <div className="fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-2xl border-2 border-amber-500 bg-amber-950 px-4 py-3 text-white shadow-2xl print:hidden">
+          <span className="text-sm font-extrabold">{seleccion.size} elemento{seleccion.size === 1 ? "" : "s"} con corrección</span>
+          <a href="#decision-plan" className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-amber-950 hover:bg-amber-400">Ir a la decisión ↓</a>
+        </div>
+      )}
       {rol === "asesor" && estado === "enviado" && (
-        <section className="bg-white border border-border rounded-xl p-5 shadow-xs space-y-3">
+        <section id="decision-plan" className="scroll-mt-24 bg-white border border-border rounded-xl p-5 shadow-xs space-y-3">
           <h2 className="font-bold text-card-dark">{prot ? "Dictamen del protocolo y el plan de trabajo" : "Revisión del plan"}</h2>
           <p className="text-xs text-muted">
-            Comenta cada elemento con «Comentar» en su fila{prot ? " y cada capítulo en la pestaña del protocolo" : ""}: el equipo lo verá junto a lo que debe ajustar.
+            Selecciona el ID de cada elemento que deba corregirse y escribe la observación debajo de su fila{prot ? "; los capítulos se comentan en la pestaña del protocolo" : ""}. El equipo verá esas filas marcadas «Requiere ajustes».
             Todo se guarda solo hasta que registres la decisión.{prot ? " El dictamen general es por escrito, también al aprobar." : ""}
           </p>
-          <p className="text-xs font-bold text-card-dark">
-            {comentados.length ? `Comentarios por elemento: ${comentados.length - enCapitulos} en el plan${prot ? ` y ${enCapitulos} en el protocolo` : ""}.` : "Todavía no hay comentarios por elemento."}
-            {datos.plan.cambiados.length > 0 && <span className="ml-2 font-semibold text-blue-800">{datos.plan.cambiados.length} elemento(s) cambiaron desde tu revisión anterior.</span>}
-          </p>
+          <div className="space-y-1.5">
+            <p className="text-xs font-bold text-card-dark">
+              {seleccionados.length ? `Correcciones en el plan: ${seleccionados.length}` : "Todavía no seleccionaste elementos del plan."}
+              {prot && ` · Capítulos del protocolo comentados: ${enCapitulos}`}
+              {datos.plan.cambiados.length > 0 && <span className="ml-2 font-semibold text-blue-800">{datos.plan.cambiados.length} elemento(s) cambiaron desde tu revisión anterior.</span>}
+            </p>
+            {seleccionados.length > 0 && (
+              <ul className="space-y-1">
+                {seleccionados.map((n) => (
+                  <li key={n.id} className="flex items-start gap-2 text-xs rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5">
+                    <button type="button" onClick={() => irAFila(n.id)} className="shrink-0 font-mono font-bold rounded bg-amber-600 text-white px-1.5 hover:bg-amber-700" title="Ir a la fila">{n.codigo}</button>
+                    <span className="min-w-0">
+                      <span className="font-bold">{nombreNivel(n)}: {n.titulo || "sin título"}</span>
+                      <span className={`block whitespace-pre-wrap ${borrador[n.id]?.trim() ? "text-gray-800" : "italic text-amber-800"}`}>
+                        {borrador[n.id]?.trim() || "Sin observación: escríbela en la fila o no se enviará."}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           {etapa.aprobacion.validaSupervisor && <p className="text-xs text-muted">Recuerda: el supervisor de la institución valida el plan y queda documentado en tu informe de primer contacto.</p>}
           <textarea value={comentario} onChange={(e) => cambiarGeneral(e.target.value)} rows={3} aria-label="Comentario general para el equipo"
             placeholder={prot ? "Dictamen general escrito para el equipo (obligatorio)" : "Comentario general para el equipo (opcional si comentaste los elementos)"}
