@@ -67,10 +67,17 @@ import { estadosDeGrupos, lotesDeSemanas, nombreSemanas } from "../../src/lib/re
 import { archivosPorProducto, cambioProducto, leerVersionEntrega } from "../../src/lib/fichas/entregasObjetivo";
 import { balanceAdecuado, balanceDe, conCasillas, rubricaFinal, rubricaPeriodo, type DatosRubricaFinal } from "../../src/lib/revision/rubricaPasantia";
 import { OBSERVACIONES_INFORME_FINAL } from "../../src/lib/revision/configRevision";
+import { balanceFases, fasesFuera, rubricaFinalFicha, rubricaPeriodoFicha, type DatosRubricaFinalFicha, type DatosRubricaPeriodoFicha } from "../../src/lib/revision/rubricaFichas";
+import { conCasillas as conCasillasR5 } from "../../src/lib/revision/rubricaPasantia";
+import { CATEGORIAS_COMENTARIO, categoriasComentario } from "../../src/lib/comentariosAsesor";
+import { ID_CARTA_PRESENTACION, informeFinalNuevo as informeFinalInv, informeFinalProyectoNuevo as informeFinalPro } from "../../src/lib/fichas/plantillas";
 import { leerConfigRevision as leerConfigRevisionR3, OBSERVACIONES_PRODUCTOS } from "../../src/lib/revision/configRevision";
 import { lotesDeRevision, nombreLote, subperiodoPlanificado, subperiodosDelPeriodo } from "../../src/lib/revision/lotesRegistros";
 import { seOfreceEn, sedesPorCarrera } from "../../src/lib/carrerasSedes";
 import { semaforoAntes, semaforoEjecucion, vencimientosCronograma } from "../../src/lib/seguimientoCoordinacion";
+import { contenidoPaso, leerRevisionPropuesta, leerVersionPropuesta, pasosCambiados, pasosComentados, versionPropuesta } from "../../src/lib/revision/revisionPropuesta";
+import type { Espacio as EspacioR7 } from "../../src/lib/fichas/tipos";
+import { capitulosCambiados, etiquetasPlan, leerRevisionPlan, leerVersionPlan, nodosCambiados, seccionCapitulo, seccionesPlan, textosCapitulos, versionPlan } from "../../src/lib/revision/revisionPlan";
 import { adelantable, periodosPlanificados, ganttPlan, responsables, actividadesDelPeriodo, arrastradasAlPeriodo, avancePorNodo, validarRegistroProyecto, faltaParaAvance, aplanar, cambioNoPermitido, cargaPorIntegrante, numerar, planEjemplo, planIndividual, productosDe, totalesNodo, validarPlanEquipo, type NodoPlan } from "../../src/lib/fichas/planTrabajo";
 
 let fallas = 0;
@@ -591,8 +598,8 @@ comprobar("La validación de proyecto sin protocolo no cambia", validarDefinicio
   comprobar("La ficha con informe final conserva su forma", tieneFormaDeDefinicion(JSON.parse(JSON.stringify(d))));
   const inf = d.etapas.find(esEtapaInformeFinal)!;
   // Notas del 20-nov-2026 (INFORME_FINAL_INVESTIGACION.md): 17 capítulos en el orden de las notas.
-  comprobar("El informe final trae 23 capítulos (F3 y F4), con bibliografía, reporte de modificaciones y anexos",
-    inf.espacios.length === 23 && inf.espacios.some((e) => e.id === "if_bibliografia") && inf.espacios.some((e) => e.elemento === "archivo"));
+  comprobar("El informe final trae 24 capítulos (F3, F4 y la carta del decanato de R5), con bibliografía, reporte de modificaciones y anexos",
+    inf.espacios.length === 24 && inf.espacios.some((e) => e.id === "if_bibliografia") && inf.espacios.some((e) => e.elemento === "archivo"));
   comprobar("Los capítulos del informe final son apartados académicos de los tipos del informe (los resultados se generan)",
     inf.espacios.filter((e) => e.elemento === "apartado").map((e) => e.parametros.tipo).join() ===
       "agradecimientos,introduccion_informe,generalidades,problematica,justificacion,objetivos_informe,marco_teorico,metodologia_informe,analisis_informe,resultados,comprobacion_hipotesis,discusion,conclusiones,referencias,presentacion_publica");
@@ -1657,7 +1664,7 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   const inv = plantillaRecomendada("investigacion");
   const inf = inv.etapas.find(esEtapaInformeFinal)!;
   comprobar("F1: el informe sigue el orden de las notas",
-    inf.espacios.map((e) => e.id).join() === "if_agradecimientos,if_introduccion,if_generalidades,if_problematica,if_justificacion,if_objetivos,if_marco,if_metodologia,if_resultados,if_analisis,if_resultados_obtenidos,if_hipotesis,if_hallazgos,if_conclusiones,if_referencias,if_bibliografia,if_presentacion,if_derechos,if_carta,if_modificaciones,if_involucrados,if_recursos,if_anexos");
+    inf.espacios.map((e) => e.id).join() === "if_agradecimientos,if_introduccion,if_generalidades,if_problematica,if_justificacion,if_objetivos,if_marco,if_metodologia,if_resultados,if_analisis,if_resultados_obtenidos,if_hipotesis,if_hallazgos,if_conclusiones,if_referencias,if_bibliografia,if_carta_presentacion,if_presentacion,if_derechos,if_carta,if_modificaciones,if_involucrados,if_recursos,if_anexos");
   comprobar("F1: el cuerpo se llama «Desarrollo o ejecución de la investigación» y se genera solo",
     inf.espacios.find((e) => e.id === "if_resultados")!.titulo === "Desarrollo o ejecución de la investigación" && capituloGenerado(inf.espacios.find((e) => e.id === "if_resultados")!));
   comprobar("F1: la plantilla de investigación es válida", validarDefinicion(inv).length === 0, validarDefinicion(inv).map((p) => p.mensaje).join(" | "));
@@ -1834,7 +1841,7 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   const pro = plantillaRecomendada("proyecto");
   const inf = pro.etapas.find(esEtapaInformeFinal)!;
   comprobar("Proyecto: los capítulos van en el orden de las notas",
-    inf.espacios.map((e) => e.id).join(",") === "if_agradecimientos,if_introduccion,if_justificacion,if_alcance,if_objetivos,if_resultados,if_cronograma,if_involucrados,if_conclusiones,if_bibliografia,if_modificaciones,if_presentacion,if_carta,if_anexos",
+    inf.espacios.map((e) => e.id).join(",") === "if_agradecimientos,if_introduccion,if_justificacion,if_alcance,if_objetivos,if_resultados,if_cronograma,if_involucrados,if_conclusiones,if_bibliografia,if_modificaciones,if_carta_presentacion,if_presentacion,if_carta,if_anexos",
     inf.espacios.map((e) => e.id).join(","));
   comprobar("Proyecto: la plantilla es válida", validarDefinicion(pro).length === 0, validarDefinicion(pro).map((p) => p.mensaje).join(" | "));
   const ag = tipoApartado(inf.espacios[0])!;
@@ -2008,8 +2015,59 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   comprobar("R1: pasantía acepta las casillas de su ficha", leerComentariosSecciones({ estandar: ["propia", "redaccion"] }, ["propia"]).estandar?.join() === "propia"
     && leerComentariosSecciones({ estandar: ["propia", "redaccion"] }).estandar?.join() === "redaccion");
   const conVacia = definicionBase("pasantia");
-  conVacia.etapas.find(esEtapaEjecucion)!.revisionAsesor = { observaciones: [{ id: "x", label: "  ", detalle: "", criterio: "" }], observacionesProductos: [], observacionesFinal: [], limite: "semana" };
+  conVacia.etapas.find(esEtapaEjecucion)!.revisionAsesor = { observaciones: [{ id: "x", label: "  ", detalle: "", criterio: "" }], observacionesProductos: [], observacionesInforme: [], observacionesFinal: [], limite: "semana" };
   comprobar("R1: el constructor avisa una casilla sin texto", validarDefinicion(conVacia).some((p) => p.mensaje.startsWith("Revisión del asesor:")));
+}
+
+// 54. Rúbricas de proyecto e investigación: período (14 puntos) y final (16 puntos) (R4f y R5)
+{
+  const cfgPro = leerConfigRevisionR3(undefined, "proyecto"), cfgInv = leerConfigRevisionR3(undefined, "investigacion"), cfgPas = leerConfigRevisionR3(undefined, "pasantia");
+  comprobar("R4f: casillas del informe de período por modalidad (metodología solo en investigación; pasantía sin ellas)",
+    cfgInv.observacionesInforme.some((o) => o.id === "metodologia") && !cfgPro.observacionesInforme.some((o) => o.id === "metodologia")
+    && cfgPro.observacionesInforme.length === 4 && cfgPas.observacionesInforme.length === 0);
+  comprobar("R5: casillas del informe final de fichas (balance solo en proyecto; pasantía conserva las suyas)",
+    cfgPro.observacionesFinal.some((o) => o.id === "balance") && !cfgInv.observacionesFinal.some((o) => o.id === "balance")
+    && cfgInv.observacionesFinal.some((o) => o.id === "redaccion_informe") && cfgPas.observacionesFinal.some((o) => o.id === "conclusiones"));
+  const basePer: DatosRubricaPeriodoFicha = {
+    investigacion: false, cumplimiento: "a_tiempo", sinRegistro: [], sinAvance: [], avanceTrabajo: 40, presupuestoEjecutado: 500, sinEvidencia: [], sinResultado: [],
+    conclusionesParciales: 0, metodos: 0, productos: 1, bitacora: 2, dudosas: [], arrastradas: ["1.1.1.2"], sinDeclaracion: [],
+    observaciones: cfgPro.observaciones, observadas: {}, casillas: cfgPro.observacionesInforme, marcadas: [],
+  };
+  const per = rubricaPeriodoFicha(basePer);
+  comprobar("R4f: la rúbrica de período tiene los 14 puntos en orden", per.length === 14 && per.map((p) => p.id).join() ===
+    "a_tiempo,forma,secuencia,metodologia,resultados,bitacora,redaccion,ortografia,cronograma,graficos,formato,sin_citar,involucramiento,no_reportable"
+    && per.every((p) => p.estado === "cumple") && per[3].origen === "automatico" && per[8].detalle.includes("1.1.1.2"));
+  const perMal = rubricaPeriodoFicha({ ...basePer, sinEvidencia: ["1.1.1.1"], sinDeclaracion: ["1.1.1.1"], marcadas: ["bitacora"], observadas: { involucramiento: ["1.1.1.1"] } });
+  const p = (l: typeof perMal, id: string) => l.find((x) => x.id === id)!;
+  comprobar("R4f: evidencias, autoría, casillas del informe y de las actividades se reflejan", p(perMal, "metodologia").estado === "revisar"
+    && p(perMal, "sin_citar").estado === "revisar" && p(perMal, "bitacora").estado === "revisar" && p(perMal, "involucramiento").estado === "revisar"
+    && conCasillasR5(p(perMal, "bitacora"), cfgPro.observacionesInforme, []).estado === "cumple");
+  const perInv = rubricaPeriodoFicha({ ...basePer, investigacion: true, casillas: cfgInv.observacionesInforme, marcadas: ["metodologia"] });
+  comprobar("R4f: en investigación la metodología es una casilla del asesor", p(perInv, "metodologia").origen === "mixto" && p(perInv, "metodologia").estado === "revisar");
+
+  const b = balanceFases({ planteamiento: 400, pruebas: 200, resultados: 300, conclusiones: 100 });
+  comprobar("R5: balance de investigación por fases 40/20/30/10 ±10", !!b && fasesFuera(b).length === 0
+    && fasesFuera(balanceFases({ planteamiento: 800, pruebas: 50, resultados: 100, conclusiones: 50 })).includes("planteamiento") && balanceFases({}) === null);
+  const baseFin: DatosRubricaFinalFicha = {
+    investigacion: true, cumplimiento: "a_tiempo", faltantesEstructura: [], agradecimientos: { texto: "Gracias.", problemas: [] }, introduccion: { completa: true, problemas: [] },
+    observaciones: cfgInv.observaciones, observadas: {}, casillas: cfgInv.observacionesFinal, marcadas: [], dudosas: [], sinTerminar: [], periodos: 5,
+    objetivosSinAprobar: [], balance: b, carta: { adjunta: true, aprobada: true }, cartaPresentacion: { adjunta: true, aprobada: true },
+  };
+  const fin = rubricaFinalFicha(baseFin);
+  const orden = "a_tiempo,estructura,agradecimientos,introduccion,redaccion_informe,aprovechamiento,no_reportable,gramatica,ortografia,diccion,resultados,balance,cronograma_firmado,coincidencia,carta,carta_presentacion";
+  comprobar("R5: la rúbrica final de investigación tiene los 16 puntos en orden", fin.length === 16 && fin.map((x) => x.id).join() === orden && fin.every((x) => x.estado === "cumple"));
+  const finPro = rubricaFinalFicha({ ...baseFin, investigacion: false, casillas: cfgPro.observacionesFinal, balance: null, marcadas: ["balance"] });
+  comprobar("R5: en proyecto el balance es una casilla del asesor", finPro.length === 16 && p(finPro, "balance").origen === "informe" && p(finPro, "balance").estado === "revisar");
+  const finMal = rubricaFinalFicha({ ...baseFin, cartaPresentacion: { adjunta: false, aprobada: false }, carta: { adjunta: true, aprobada: false }, objetivosSinAprobar: ["Productos del objetivo 1.2"] });
+  comprobar("R5: cartas y resultados se reflejan", p(finMal, "carta_presentacion").estado === "revisar" && p(finMal, "carta").estado === "pendiente" && p(finMal, "resultados").estado === "revisar");
+  comprobar("R5: sin cartas en la ficha, esos puntos no aparecen", rubricaFinalFicha({ ...baseFin, carta: null, cartaPresentacion: null }).length === 14);
+  const pre = (m: string) => categoriasComentario(m).map((c) => c.pregunta).join(" ");
+  comprobar("Preguntas para el decanato: proyecto e investigación sin empresa ni supervisor, con los mismos identificadores",
+    categoriasComentario("pasantia") === CATEGORIAS_COMENTARIO && ["proyecto", "investigacion"].every((m) => !/empresa|supervisor/i.test(pre(m))
+      && categoriasComentario(m).map((c) => c.id).join() === CATEGORIAS_COMENTARIO.map((c) => c.id).join())
+    && pre("proyecto").includes("del proyecto") && pre("investigacion").includes("población"));
+  const idsInv = informeFinalInv("x").espacios.map((e) => e.id), idsPro = informeFinalPro("x").espacios.map((e) => e.id);
+  comprobar("R5: las plantillas piden la carta del decanato antes de la presentación pública", [idsInv, idsPro].every((ids) => ids.indexOf(ID_CARTA_PRESENTACION) >= 0 && ids.indexOf(ID_CARTA_PRESENTACION) === ids.indexOf("if_presentacion") - 1));
 }
 
 // 53. Rúbricas de pasantía: informe de período (11 puntos) e informe final (16 puntos) (R4)
@@ -2195,6 +2253,44 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   const e2 = semaforoEjecucion({ pendientesAsesor: 0, masAntiguaAsesor: 0, atrasos: ["1 actividad vencida"], porVencer: [] }, 3);
   const e3 = semaforoEjecucion({ pendientesAsesor: 1, masAntiguaAsesor: 1, atrasos: [], porVencer: [] }, 3);
   comprobar("G2: en ejecución, revisiones fuera de plazo = en riesgo; atrasos del equipo = atrasado; dentro del plazo = a tiempo", e1.semaforo === "riesgo" && e1.turnos[0].quien === "asesor" && e2.semaforo === "atrasado" && e2.turnos[0].quien === "egresado" && e3.semaforo === "a_tiempo");
+}
+
+// 55. R6: revisión del plan de trabajo y del protocolo por elemento y por capítulo
+{
+  const act = (id: string, codigo: string, titulo: string): NodoPlan => ({ id, codigo, nivel: 4, titulo, responsable: null, montos: [1], hijos: [] });
+  const arbol: NodoPlan = { id: "og", codigo: "1", nivel: 1, titulo: "General", responsable: null, montos: [], hijos: [
+    { id: "oe1", codigo: "1.1", nivel: 2, titulo: "Objetivo uno", responsable: null, montos: [], hijos: [act("a1", "1.1.1", "Encuesta"), act("a2", "1.1.2", "Entrevistas")] },
+  ] };
+  const caps = textosCapitulos(["just", "obj"], { just: "Texto de la justificación", obj: "Objetivos", "obj#extra": "campo" });
+  const v = versionPlan(arbol, caps);
+  const guardado = JSON.parse(JSON.stringify({ secciones: { general: "Buen trabajo en general", a1: "Falta la muestra" }, marcas: [], estandar: [], version: v }));
+  comprobar("R6: la huella se lee de lo guardado y los comentarios también", !!leerVersionPlan(guardado) && leerRevisionPlan(guardado)?.secciones.a1 === "Falta la muestra" && leerRevisionPlan({}) === null);
+  comprobar("R6: sin cambios no se marca nada", nodosCambiados(leerVersionPlan(guardado), arbol).size === 0 && capitulosCambiados(leerVersionPlan(guardado), caps).size === 0);
+  const editado: NodoPlan = { ...arbol, hijos: [{ ...arbol.hijos[0], hijos: [act("a1", "1.1.1", "Encuesta a 50 personas"), act("a2", "1.1.2", "Entrevistas"), act("a3", "1.1.3", "Nueva")] }] };
+  const renumerado: NodoPlan = { ...arbol, hijos: [{ ...arbol.hijos[0], codigo: "1.2" }] };
+  comprobar("R6: se marcan los nodos modificados y los nuevos, no los renumerados", [...nodosCambiados(v, editado)].sort().join() === "a1,a3" && nodosCambiados(v, renumerado).size === 0);
+  const caps2 = textosCapitulos(["just", "obj"], { just: "Texto de la justificación", obj: "Objetivos", "obj#extra": "otro campo" });
+  comprobar("R6: un capítulo cambia también por sus campos adicionales", [...capitulosCambiados(v, caps2)].join() === "obj" && capitulosCambiados(null, caps2).size === 0);
+  const et = etiquetasPlan(arbol, [{ id: "just", titulo: "Justificación" }]);
+  comprobar("R6: etiquetas por nivel y capítulo", et.a1 === "Actividad 1.1.1 (Encuesta)" && et[seccionCapitulo("just")] === "Protocolo, Justificación");
+  comprobar("R6: secciones válidas = nodos + capítulos", seccionesPlan(arbol, ["just"]).join() === "og,oe1,a1,a2,cap:just");
+}
+
+// 56. R7: revisión de la propuesta con fichas por paso
+{
+  const esp = (id: string, elemento: string, origenFase1?: string) => ({ id, elemento, titulo: id, descripcion: "", obligatorio: true, parametros: {}, ...(origenFase1 ? { origenFase1 } : {}) }) as unknown as EspacioR7;
+  const espacios = [esp("problema", "texto", "detalles_proyecto.descripcion_problema"), esp("obj", "objetivos"), esp("libre", "texto"), esp("portada", "portada"), esp("anexo", "archivo")];
+  const d = {
+    detalles: { descripcionProblema: "El problema es…", objetivoGeneral: "General", objetivosEspecificos: [{ titulo: "Uno", descripcion: "Uno" }, { titulo: "Dos", descripcion: "Detalle" }] },
+    respuestas: { libre: "Texto libre", "libre#extra": "x", anexo: "{\"url\":\"a.pdf\"}" },
+  };
+  comprobar("R7: el texto del paso sale de su origen (detalles o respuestas); los objetivos, en lista", contenidoPaso(espacios[0], d).texto === "El problema es…" && contenidoPaso(espacios[2], d).texto === "Texto libre" && contenidoPaso(espacios[1], d).texto === "Objetivo general: General\n1. Uno\n2. Dos — Detalle");
+  comprobar("R7: portada no se compara y el archivo se compara sin mostrarse", contenidoPaso(espacios[3], d).huella === null && contenidoPaso(espacios[4], d).texto === null && !!contenidoPaso(espacios[4], d).huella);
+  const guardado = JSON.parse(JSON.stringify({ secciones: { general: "Bien", obj: "Midan el objetivo dos" }, marcas: [], estandar: [], version: versionPropuesta(espacios, d) }));
+  const v = leerVersionPropuesta(guardado);
+  comprobar("R7: sin cambios no se marca nada", pasosCambiados(v, espacios, d).size === 0 && pasosComentados(leerRevisionPropuesta(guardado)).join() === "obj");
+  const d2 = { ...d, detalles: { ...d.detalles, objetivosEspecificos: [{ titulo: "Uno", descripcion: "Uno" }, { titulo: "Dos medible", descripcion: "Detalle" }] }, respuestas: { ...d.respuestas, "libre#extra": "y" } };
+  comprobar("R7: se marcan los objetivos cambiados y el texto por sus campos adicionales", [...pasosCambiados(v, espacios, d2)].sort().join() === "libre,obj" && pasosCambiados(null, espacios, d2).size === 0);
 }
 
 console.log(fallas === 0 ? "\nTodo en orden." : `\n${fallas} comprobación(es) fallaron.`);

@@ -42,9 +42,15 @@ export default function EditorRevisionAsesor({ pre, valor, modalidad, editable, 
         <ListaCasillas pre={`${pre}-prod`} editable={editable} lista={c.observacionesProductos} onChange={(observacionesProductos) => onChange({ ...c, observacionesProductos })}
           ayuda="El asesor las marca al revisar los productos y la conclusión de cada objetivo específico (por ejemplo, «El producto no corresponde al objetivo»)." />
       </Tarjeta>
+      {modalidad !== "pasantia" && (
+        <Tarjeta titulo="Casillas del informe de período">
+          <ListaCasillas pre={`${pre}-inf`} editable={editable} lista={c.observacionesInforme} onChange={(observacionesInforme) => onChange({ ...c, observacionesInforme })}
+            ayuda="El asesor las marca al revisar el informe de cada período: lo que el sistema no puede comprobar (secuencia lógica, metodología e instrumentos, uso del apartado de modificaciones, claridad de los gráficos, contenido sin citar). Con una casilla marcada el informe no se aprueba." />
+        </Tarjeta>
+      )}
       <Tarjeta titulo="Casillas del informe final">
         <ListaCasillas pre={`${pre}-final`} editable={editable} lista={c.observacionesFinal} onChange={(observacionesFinal) => onChange({ ...c, observacionesFinal })}
-          ayuda="El asesor las marca al revisar el informe final: lo que el sistema no puede comprobar (tono de los agradecimientos, finalidad de la introducción, gramática, dicción, conclusiones, cronograma firmado). Las casillas que agregue aparecen al final de la rúbrica." />
+          ayuda="El asesor las marca al revisar el informe final: lo que el sistema no puede comprobar (tono de los agradecimientos, finalidad de la introducción, gramática, dicción, resultados o conclusiones, cronograma firmado). Las casillas que agregue aparecen al final de la rúbrica. Con una casilla marcada el informe final no se aprueba." />
       </Tarjeta>
     </div>
   );

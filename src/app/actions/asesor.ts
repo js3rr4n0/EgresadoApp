@@ -428,6 +428,8 @@ export async function solicitarAjustesPropuestaAsesor(propuestaId: number, obser
 
     const [prop] = await db.select().from(propuestas).where(eq(propuestas.id, propuestaId)).limit(1);
     if (!prop) return { success: false, error: "Propuesta no encontrada." };
+    // R7: solo el asesor asignado a la propuesta.
+    if (prop.asesorId !== session.userId) return { success: false, error: "Esta propuesta no está asignada a usted." };
 
     const estadoAnterior = prop.estado;
 
@@ -508,6 +510,8 @@ export async function aprobarPropuestaAsesor(propuestaId: number) {
 
     const [prop] = await db.select().from(propuestas).where(eq(propuestas.id, propuestaId)).limit(1);
     if (!prop) return { success: false, error: "Propuesta no encontrada." };
+    // R7: solo el asesor asignado a la propuesta.
+    if (prop.asesorId !== session.userId) return { success: false, error: "Esta propuesta no está asignada a usted." };
 
     const estadoAnterior = prop.estado;
 
@@ -552,6 +556,10 @@ export async function aprobarPropuestaAsesor(propuestaId: number) {
       a: "aprobada",
       usuarioId: session.userId,
     });
+
+    // R7: al aprobar, el borrador de la revisión por paso ya no sirve.
+    const { borradoresRevisionFicha } = await import("@/lib/schema");
+    await db.delete(borradoresRevisionFicha).where(and(eq(borradoresRevisionFicha.propuestaId, propuestaId), eq(borradoresRevisionFicha.ambito, "propuesta")));
 
     await notificarEquipo(prop.id, "propuesta_aprobada", `¡Felicidades! Tu asesor designado ha aprobado tu plan de trabajo y propuesta #${prop.numero}.`);
 

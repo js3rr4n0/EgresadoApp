@@ -42,6 +42,7 @@ import { getRespuestasEspacios } from "@/app/actions/respuestasEspacios";
 import { esRecurso, recursoCompleto } from "@/lib/fichas/elementosRecurso";
 import RecursoEspacioForm from "@/components/proyecto/RecursoEspacioForm";
 import { reglasDeDefinicion } from "@/lib/reglasPasantia";
+import { leerRevisionPropuesta } from "@/lib/revision/revisionPropuesta";
 
 /** Formulario de la fase 1 que atiende cada espacio de la ficha de proyecto (entrega P2). */
 type TipoPasoProyecto = "equipo" | "revision" | "portada" | "empresa" | "supervisor" | "actores" | "carta" | "cronograma" | "justificacion_pasantia" | "problema" | "justificacion" | "alcance" | "objetivos" | "documentos" | "texto" | "recurso" | "propio" | "no_disponible";
@@ -143,8 +144,18 @@ export default async function EgresadoPage({
   const numPasoProyecto = (tipo: TipoPasoProyecto, porDefecto: number) => pasosProyecto.find((p) => p.tipo === tipo)?.num ?? porDefecto;
 
   const defaultStepForAdjustments = isMultiUserFlow ? numPasoProyecto("objetivos", isInvestigacion ? 6 : 7) : isPasantiaFicha ? numPasoProyecto("cronograma", 1) : 5;
+  // R7 (specs/fichas/REVISION_ASESOR.md): en proyecto e investigación el asesor comenta cada paso; con ajustes, el equipo
+  // puede abrir los pasos comentados además del de objetivos, y cada uno muestra su comentario.
+  const revisionAsesor = isMultiUserFlow && hasAdvisorObservations ? leerRevisionPropuesta(propuesta.comentariosRevision) : null;
+  const comentarioDePaso = (num: number) => {
+    const id = pasosProyecto.find((p) => p.num === num)?.espacio.id;
+    return id && id !== "general" ? revisionAsesor?.secciones[id] ?? null : null;
+  };
+  const pasosConComentario = pasosProyecto.filter((p) => comentarioDePaso(p.num)).map((p) => p.num);
+  const pasoPermitido = (num: number) => num === defaultStepForAdjustments || pasosConComentario.includes(num);
+  const pasoPedido = parseInt(params.step || "", 10);
   const currentStep = hasAdvisorObservations
-    ? defaultStepForAdjustments
+    ? (pasoPermitido(pasoPedido) ? pasoPedido : pasosConComentario[0] ?? defaultStepForAdjustments)
     : parseInt(params.step || "1", 10);
 
   let cartaData: any = null;
@@ -389,10 +400,12 @@ export default async function EgresadoPage({
               </div>
               <div>
                 <h3 className="font-extrabold text-amber-950 text-base flex items-center gap-2">
-                  <span>Observaciones del Docente Asesor sobre el Plan de Trabajo</span>
+                  <span>{isMultiUserFlow ? "Observaciones del Docente Asesor sobre la propuesta" : "Observaciones del Docente Asesor sobre el Plan de Trabajo"}</span>
                 </h3>
                 <p className="text-xs text-amber-900 font-medium mt-0.5">
-                  El docente asesor solicitó las correcciones detalladas abajo. Modifica el plan en esta pantalla y haz clic en <strong>Reenviar Propuesta Ajustada</strong> al terminar.
+                  {revisionAsesor
+                    ? <>El docente asesor comentó los pasos marcados con 💬 en el menú: ábrelos, ajústalos y haz clic en <strong>Reenviar Propuesta Ajustada</strong> al terminar.</>
+                    : <>El docente asesor solicitó las correcciones detalladas abajo. Modifica el plan en esta pantalla y haz clic en <strong>Reenviar Propuesta Ajustada</strong> al terminar.</>}
                 </p>
               </div>
             </div>
@@ -456,7 +469,7 @@ export default async function EgresadoPage({
               const active = step.num === currentStep;
               const completed = step.num < currentStep;
               const locked = hasAdvisorObservations
-                ? step.num !== defaultStepForAdjustments
+                ? !pasoPermitido(step.num)
                 : step.num > maxAllowedStep;
 
               const innerContent = (
@@ -497,6 +510,7 @@ export default async function EgresadoPage({
                       }`}
                     >
                       {step.title}
+                      {pasosConComentario.includes(step.num) && <span className="ml-1 text-[11px]" title="Tiene comentario del asesor" aria-label="Tiene comentario del asesor">💬</span>}
                     </h3>
                     <p className="text-xs text-muted mt-0.5">{step.desc}</p>
                   </div>
@@ -604,6 +618,12 @@ export default async function EgresadoPage({
                     <p className="text-[11px] text-muted">
                       Ficha <span className="font-mono font-bold">{fichaProyecto.version.codigo}</span> · versión {fichaProyecto.version.numero}
                     </p>
+                  )}
+                  {comentarioDePaso(currentStep) && (
+                    <div className="p-4 bg-amber-50 border-2 border-amber-300 text-amber-950 rounded-xl text-sm whitespace-pre-wrap">
+                      <strong className="block text-[10px] uppercase tracking-wider font-extrabold mb-1">Comentario del asesor sobre este paso</strong>
+                      {comentarioDePaso(currentStep)}
+                    </div>
                   )}
                   {e.ayuda?.trim() && (
                     <div className="p-4 bg-blue-50 border border-blue-100 text-blue-900 rounded-xl text-sm whitespace-pre-wrap">{e.ayuda}</div>

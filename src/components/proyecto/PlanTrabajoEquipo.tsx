@@ -3,11 +3,12 @@
 // Editor del plan de trabajo del equipo (entrega P3). El líder estructura y asigna responsables; cada integrante
 // completa lo que está a su cargo. Las reglas salen de la etapa "Plan de trabajo" de la ficha. El servidor vuelve a
 // validar todo (actions/planTrabajo.ts); aquí se replica para avisar antes.
-import { Fragment, useMemo, useState, useTransition } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import ComentarioPlan from "@/components/revision/ComentarioPlan";
 import MetodologiaObjetivo from "./MetodologiaObjetivo";
 import { fuentesCitadasPlan } from "@/lib/fichas/metodologiaPlan";
 import { useRouter } from "next/navigation";
-import { enviarPlanTrabajo, guardarPlanTrabajo, revisarPlanTrabajo, type DatosPlan } from "@/app/actions/planTrabajo";
+import { enviarPlanTrabajo, guardarComentarioPlan, guardarPlanTrabajo, revisarPlanTrabajo, type DatosPlan } from "@/app/actions/planTrabajo";
 import { componentesDe, documentoSolicitado, esCronogramaInvestigacion, productosObjetivo } from "@/lib/fichas/tipos";
 import {
   aplanar, cargaPorIds, esHojaPlan, normalizarArbol, numerar, planIndividual, productosDe, responsables, totalesNodo, validarPlanEquipo, type NodoPlan, type ProblemaPlan, objetivosEspecificos,
@@ -49,7 +50,20 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
   const [vista, setVista] = useState<number>(0); // 0 = general; id de integrante = su plan individual
   const [periodo, setPeriodo] = useState(1);
   const [mensaje, setMensaje] = useState<{ tipo: "ok" | "error"; texto: string; problemas?: ProblemaPlan[] } | null>(null);
-  const [comentario, setComentario] = useState("");
+  // R6: el asesor comenta cada elemento (borrador automático) y deja un comentario general, que también se guarda solo.
+  const revisando = rol === "asesor" && datos.plan.estado === "enviado";
+  const [borrador, setBorrador] = useState<Record<string, string>>(datos.plan.borrador ?? {});
+  const [comentario, setComentario] = useState(datos.plan.borrador?.general ?? "");
+  const relojGeneral = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cambiarGeneral = (t: string) => {
+    setComentario(t);
+    if (relojGeneral.current) clearTimeout(relojGeneral.current);
+    relojGeneral.current = setTimeout(() => void guardarComentarioPlan(datos.propuesta.id, "general", t), 900);
+  };
+  useEffect(() => () => { if (relojGeneral.current) clearTimeout(relojGeneral.current); }, []);
+  const comentados = Object.entries(borrador).filter(([k, t]) => k !== "general" && t.trim());
+  const enCapitulos = comentados.filter(([k]) => k.startsWith("cap:")).length;
+  const anteriores = datos.plan.revision?.secciones ?? {};
   const [pendiente, iniciar] = useTransition();
 
   const equipoMultiple = equipo.length > 1;
@@ -328,6 +342,11 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
                           <span className="block text-[11px] text-gray-500 mt-0.5">Documento: {n.documento}</span>
                         ) : null
                       )}
+                      {(revisando || anteriores[n.id]) && (
+                        <ComentarioPlan propuestaId={datos.propuesta.id} seccion={n.id} etiqueta={`${nombreNivel(n)} ${n.codigo}`} editable={revisando}
+                          inicial={borrador[n.id]} anterior={anteriores[n.id]} cambio={datos.plan.cambiados.includes(n.id)}
+                          onCambio={(s, t) => setBorrador((b) => ({ ...b, [s]: t }))} />
+                      )}
                     </td>
                     {equipoMultiple && (
                       <td className="px-2 py-1">
@@ -406,17 +425,24 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
       {rol === "asesor" && estado === "enviado" && (
         <section className="bg-white border border-border rounded-xl p-5 shadow-xs space-y-3">
           <h2 className="font-bold text-card-dark">{prot ? "Dictamen del protocolo y el plan de trabajo" : "Revisión del plan"}</h2>
-          {prot && <p className="text-xs text-muted">Revisa también la pestaña del protocolo. El dictamen es por escrito, también al aprobar.</p>}
+          <p className="text-xs text-muted">
+            Comenta cada elemento con «Comentar» en su fila{prot ? " y cada capítulo en la pestaña del protocolo" : ""}: el equipo lo verá junto a lo que debe ajustar.
+            Todo se guarda solo hasta que registres la decisión.{prot ? " El dictamen general es por escrito, también al aprobar." : ""}
+          </p>
+          <p className="text-xs font-bold text-card-dark">
+            {comentados.length ? `Comentarios por elemento: ${comentados.length - enCapitulos} en el plan${prot ? ` y ${enCapitulos} en el protocolo` : ""}.` : "Todavía no hay comentarios por elemento."}
+            {datos.plan.cambiados.length > 0 && <span className="ml-2 font-semibold text-blue-800">{datos.plan.cambiados.length} elemento(s) cambiaron desde tu revisión anterior.</span>}
+          </p>
           {etapa.aprobacion.validaSupervisor && <p className="text-xs text-muted">Recuerda: el supervisor de la institución valida el plan y queda documentado en tu informe de primer contacto.</p>}
-          <textarea value={comentario} onChange={(e) => setComentario(e.target.value)} rows={3} aria-label="Observaciones para el equipo"
-            placeholder={prot ? "Dictamen escrito para el equipo (obligatorio)" : "Observaciones para el equipo (obligatorias si pides ajustes)"}
+          <textarea value={comentario} onChange={(e) => cambiarGeneral(e.target.value)} rows={3} aria-label="Comentario general para el equipo"
+            placeholder={prot ? "Dictamen general escrito para el equipo (obligatorio)" : "Comentario general para el equipo (opcional si comentaste los elementos)"}
             className="w-full p-3 rounded-lg border border-gray-300 text-sm" />
           <div className="flex flex-wrap gap-2 justify-end">
-            <button type="button" disabled={pendiente} onClick={() => ejecutar(() => revisarPlanTrabajo(datos.propuesta.id, "observar", comentario), "Observaciones enviadas al equipo.")}
+            <button type="button" disabled={pendiente} onClick={() => ejecutar(() => revisarPlanTrabajo(datos.propuesta.id, "observar", comentario, borrador), "Observaciones enviadas al equipo.")}
               className="px-4 py-2 rounded-lg text-sm font-bold border border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100 disabled:opacity-50">
               Pedir ajustes
             </button>
-            <button type="button" disabled={pendiente} onClick={() => { if (window.confirm(`¿Aprobar ${queSeEnvia} del equipo?`)) ejecutar(() => revisarPlanTrabajo(datos.propuesta.id, "aprobar", comentario), prot ? "Protocolo y plan aprobados." : "Plan aprobado."); }}
+            <button type="button" disabled={pendiente} onClick={() => { if (window.confirm(`¿Aprobar ${queSeEnvia} del equipo?`)) ejecutar(() => revisarPlanTrabajo(datos.propuesta.id, "aprobar", comentario, borrador), prot ? "Protocolo y plan aprobados." : "Plan aprobado."); }}
               className="px-4 py-2 rounded-lg text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50">
               {prot ? "Aprobar protocolo y plan" : "Aprobar plan"}
             </button>

@@ -18,10 +18,10 @@ import { revalidatePath } from "next/cache";
 import { fichaDePropuesta, espaciosPropuesta } from "@/lib/fichas/fichaDePropuesta";
 import { esCronogramaInvestigacion, esEtapaInformeFinal, esEtapaProtocolo, productosObjetivo, type Espacio, type EtapaInformeFinal } from "@/lib/fichas/tipos";
 import { hojasElemento, procesoPorObjetivo } from "@/lib/fichas/elementosEjecucion";
-import { aplanar, objetivosEspecificos, type NodoPlan } from "@/lib/fichas/planTrabajo";
-import { columnasTabla, enlaceValido, limitesRecurso, TIPOS_ARCHIVO, type ArchivoEspacio } from "@/lib/fichas/elementosRecurso";
+import { aplanar, esHojaPlan, objetivosEspecificos, type NodoPlan } from "@/lib/fichas/planTrabajo";
+import { columnasTabla, enlaceValido, leerItems, limitesRecurso, TIPOS_ARCHIVO, type ArchivoEspacio } from "@/lib/fichas/elementosRecurso";
 import { fechaLimiteDictamen } from "@/lib/fichas/protocolo";
-import { guardarComoTexto, leerApartado, leerTabla, limpiarFigurasTablas, lineas, parteVacia, tipoApartado } from "@/lib/fichas/apartadosAcademicos";
+import { guardarComoTexto, leerApartado, leerTabla, limpiarFigurasTablas, lineas, parteVacia, textoParte, tipoApartado } from "@/lib/fichas/apartadosAcademicos";
 import { separarReferencias } from "@/lib/fichas/referenciasInforme";
 import { bloquesDerechos, bloquesInvolucrados, bloquesRecursosInforme, type DatosInvolucrados } from "@/lib/fichas/anexosInforme";
 import { leerRespuestaPropia } from "@/lib/fichas/respuestasPropias";
@@ -44,6 +44,16 @@ import { notaImagen } from "@/lib/fuenteImagen";
 import { limpiarRespuesta } from "@/lib/fichas/respuestasPropias";
 import { apartadosInformeFinal, idsFigurasDe, portadaInformeFinal, type AnexoDocumento, type BloqueDocumento, type DocumentoInformeFinal } from "@/lib/fichas/documentoInformeFinal";
 import { urlsFiguras } from "@/lib/fichas/figurasServidor";
+import { configRevisionDePropuesta } from "@/lib/revision/configRevisionPropuesta";
+import type { ObservacionRubrica } from "@/lib/revision/configRevision";
+import type { PuntoRubrica } from "@/lib/revision/rubricaPasantia";
+import { balanceFases, FASE_DE_CAPITULO, rubricaFinalFicha, type BalanceFases, type FaseInvestigacion } from "@/lib/revision/rubricaFichas";
+import { leerComentariosRevision } from "@/lib/revision/comentarios";
+import { introduccionCompleta, validarAgradecimientos, validarIntroduccion } from "@/lib/informeFinal";
+import { palabrasDudosas } from "@/lib/ortografia";
+import { contarPalabras } from "@/lib/reglasRegistroActividad";
+import { ID_CARTA_PRESENTACION } from "@/lib/fichas/plantillas";
+import { getEjecucionProyecto } from "./ejecucionProyecto";
 
 const MAX_TEXTO = 200_000;
 const ESTADOS_PROPUESTA = ["en_ejecucion", "finalizada"];
@@ -651,6 +661,12 @@ export async function revisarInformeFinal(propuestaId: number, decision: "aproba
   if (ctx.fila.estado !== "entregado") return { success: false, error: "El informe final no está entregado." };
   const texto = comentario.trim();
   if (texto.length < 20) return { success: false, error: "Escribe tu dictamen del informe final (al menos 20 caracteres)." };
+  if (decision === "aprobar") {
+    // R5: con casillas del informe final marcadas no se aprueba (decisión del usuario, 2-dic-2026).
+    const opciones = (await configRevisionDePropuesta(propuestaId)).observacionesFinal;
+    const marcadas = leerCasillasFinal(ctx.fila.casillasAsesor, opciones.map((o) => o.id));
+    if (marcadas.length) return { success: false, error: `No puede aprobar el informe final con casillas marcadas (${opciones.filter((o) => marcadas.includes(o.id)).map((o) => o.label).join("; ")}). Devuélvalo o desmárquelas si ya se corrigió.` };
+  }
   await registrarEvento({
     propuestaId,
     actorId: ctx.plan.miId,
@@ -777,4 +793,148 @@ export async function getDocumentoInformeFinal(propuestaId: number): Promise<Res
     success: true,
     documento: { nombre: ctx.etapa.nombre, portada, autoridades: AUTORIDADES_ACADEMICAS, lugarFecha, apartados, anexos, huella: ctx.fila.huellaFinal, estado: ctx.fila.estado },
   };
+}
+
+// ─────────────── R5: rúbrica del informe final de proyecto e investigación (REVISION_ASESOR.md §6) ───────────────
+
+/** Casillas del informe final marcadas, solo las que la ficha tiene. */
+function leerCasillasFinal(v: unknown, ids: string[]): string[] {
+  return Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && ids.includes(x)))] : [];
+}
+
+/** Palabras de los bloques de un capítulo generado (una figura cuenta como media página). */
+function palabrasBloques(bloques: BloqueDocumento[]): number {
+  return bloques.reduce((t, b) => t + (
+    b.tipo === "parrafos" ? b.parrafos.reduce((s, p) => s + contarPalabras(p), 0)
+      : b.tipo === "lista" ? b.items.reduce((s, p) => s + contarPalabras(p), 0)
+      : b.tipo === "tabla" ? b.filas.flat().reduce((s, p) => s + contarPalabras(p), 0)
+      : b.tipo === "figura" ? 126
+      : 0), 0);
+}
+
+export interface RubricaInformeFinalFicha {
+  rubrica: PuntoRubrica[];
+  casillas: { opciones: ObservacionRubrica[]; marcadas: string[] };
+  puedeRevisar: boolean;
+}
+
+/** Rúbrica del informe final (16 puntos) para el asesor: lo que comprueba el sistema y las casillas marcadas. */
+export async function getRubricaInformeFinalFicha(propuestaId: number): Promise<Resultado<{ datos: RubricaInformeFinalFicha }>> {
+  try {
+    const r = await contexto(propuestaId);
+    if (!r.success) return r;
+    const { ctx } = r;
+    if (ctx.plan.rol !== "asesor") return { success: false, error: "Solo el asesor asignado revisa el informe final." };
+    const config = await configRevisionDePropuesta(propuestaId);
+    const opciones = config.observacionesFinal;
+    const marcadas = leerCasillasFinal(ctx.fila.casillasAsesor, opciones.map((o) => o.id));
+    const { contenidos } = vigentes(ctx);
+    const arbol = ctx.plan.plan.arbol as NodoPlan;
+    const codigo = new Map(aplanar(arbol).map((n) => [n.id, n.codigo]));
+
+    // Texto de cada capítulo académico (para la ortografía, los agradecimientos, la introducción y el balance).
+    const textoCapitulo = (e: Espacio) => {
+      const tipo = e.elemento === "apartado" ? tipoApartado(e) : undefined;
+      if (!tipo) return e.elemento === "texto" ? contenidos[e.id] ?? "" : "";
+      const c = leerApartado(tipo, contenidos[e.id]);
+      return tipo.partes.map((p) => textoParte(tipo, c, p.id)).filter(Boolean).join("\n");
+    };
+    const deTipo = (claves: string[]) => ctx.etapa.espacios.find((e) => e.elemento === "apartado" && claves.includes(tipoApartado(e)?.clave ?? ""));
+
+    const espAgr = deTipo(["agradecimientos", "agradecimientos_equipo"]);
+    let agradecimientos: { texto: string; problemas: string[] } | null = null;
+    if (espAgr) {
+      const tipo = tipoApartado(espAgr)!;
+      const c = leerApartado(tipo, contenidos[espAgr.id]);
+      const textos = tipo.partes.map((p) => textoParte(tipo, c, p.id)).filter(Boolean);
+      agradecimientos = { texto: textos.join("\n"), problemas: textos.flatMap((t) => validarAgradecimientos(t)) };
+    }
+    const espIntro = deTipo(["introduccion_informe", "introduccion_proyecto"]);
+    let introduccion: { completa: boolean; problemas: string[] } | null = null;
+    if (espIntro) {
+      const tipo = tipoApartado(espIntro)!;
+      const c = leerApartado(tipo, contenidos[espIntro.id]);
+      const parrafos = tipo.partes.map((p) => textoParte(tipo, c, p.id));
+      introduccion = { completa: introduccionCompleta(parrafos), problemas: validarIntroduccion(parrafos) };
+    }
+
+    // Registros de la ejecución: casillas de las actividades y actividades sin terminar o sin aprobar.
+    const regs = await db.select({ nodoId: registrosPlan.nodoId, avance: registrosPlan.avance, estado: registrosPlan.estado, comentariosRevision: registrosPlan.comentariosRevision })
+      .from(registrosPlan).where(eq(registrosPlan.propuestaId, propuestaId));
+    const idsObs = config.observaciones.map((o) => o.id);
+    const observadas: Record<string, string[]> = {};
+    for (const x of regs) for (const id of leerComentariosRevision(x.comentariosRevision, { observaciones: idsObs }).estandar) (observadas[id] ??= []).push(codigo.get(x.nodoId) ?? x.nodoId);
+    const sinTerminar = aplanar(arbol).filter((n) => esHojaPlan(n) && !n.cierre)
+      .filter((n) => !regs.some((x) => x.nodoId === n.id && x.estado === "aprobado" && (x.avance ?? 0) >= 100)).map((n) => n.codigo);
+
+    const dudosas = [...new Set((await Promise.all(ctx.etapa.espacios.map((e) => palabrasDudosas(textoCapitulo(e))))).flat())];
+
+    // Balance de investigación: extensión de cada fase según sus capítulos (el desarrollo generado incluido).
+    let balance: BalanceFases | null = null;
+    const investigacion = ctx.plan.propuesta.tipo === "investigacion";
+    if (investigacion) {
+      const generados = await capitulosGenerados(propuestaId, ctx);
+      const extension: Partial<Record<FaseInvestigacion, number>> = {};
+      for (const e of ctx.etapa.espacios) {
+        const clave = e.elemento === "apartado" ? tipoApartado(e)?.clave ?? "" : e.elemento;
+        const fase = FASE_DE_CAPITULO[clave];
+        if (!fase) continue;
+        const palabras = generados[e.id] ? palabrasBloques(generados[e.id]) : contarPalabras(textoCapitulo(e));
+        extension[fase] = (extension[fase] ?? 0) + palabras;
+      }
+      balance = balanceFases(extension);
+    }
+
+    const carta = (id: string) => {
+      const e = ctx.etapa.espacios.find((x) => x.id === id);
+      if (!e) return null;
+      return { adjunta: leerItems("archivo", contenidos[id] ?? "").length > 0, aprobada: estadoDe(ctx, id).estado === "aprobado" };
+    };
+    // A tiempo: la entrega final contra el fin del último período del cronograma.
+    const ejec = await getEjecucionProyecto(propuestaId);
+    const fin = ejec.success ? ejec.datos.periodos[ejec.datos.periodos.length - 1]?.hasta ?? null : null;
+    const entregado = ctx.fila.entregadoEn?.toISOString().slice(0, 10) ?? null;
+
+    const rubrica = rubricaFinalFicha({
+      investigacion,
+      cumplimiento: !entregado ? null : !fin || entregado <= fin ? "a_tiempo" : "tarde",
+      faltantesEstructura: capitulosPendientes(ctx.etapa, ctx.estados, contenidos).map((e) => e.titulo),
+      agradecimientos,
+      introduccion,
+      observaciones: config.observaciones,
+      observadas,
+      casillas: opciones,
+      marcadas,
+      dudosas,
+      sinTerminar,
+      periodos: ejec.success ? ejec.datos.periodos.length : 0,
+      objetivosSinAprobar: [...(await objetivosSinProductos(propuestaId, ctx)), ...(await objetivosSinValidar(propuestaId, ctx))],
+      balance,
+      carta: carta("if_carta"),
+      cartaPresentacion: carta(ID_CARTA_PRESENTACION),
+    });
+    return { success: true, datos: { rubrica, casillas: { opciones, marcadas }, puedeRevisar: ctx.fila.estado === "entregado" } };
+  } catch (e) {
+    console.error("Error getRubricaInformeFinalFicha:", e);
+    return { success: false, error: "No se pudo calcular la rúbrica del informe final." };
+  }
+}
+
+/** Guarda las casillas del informe final que marcó el asesor (solo mientras la versión final está entregada). */
+export async function guardarCasillasInformeFinalFicha(propuestaId: number, ids: string[]): Promise<Resultado<{ casillas: string[] }>> {
+  try {
+    const r = await contexto(propuestaId);
+    if (!r.success) return r;
+    const { ctx } = r;
+    if (ctx.plan.rol !== "asesor") return { success: false, error: "Solo el asesor asignado revisa el informe final." };
+    if (ctx.fila.estado !== "entregado") return { success: false, error: "El informe final no está pendiente de revisión." };
+    const config = await configRevisionDePropuesta(propuestaId);
+    const casillas = leerCasillasFinal(ids, config.observacionesFinal.map((o) => o.id));
+    await db.update(informesFinalesFicha).set({ casillasAsesor: casillas, actualizadoEn: new Date() }).where(eq(informesFinalesFicha.propuestaId, propuestaId));
+    refrescar(propuestaId);
+    return { success: true, casillas };
+  } catch (e) {
+    console.error("Error guardarCasillasInformeFinalFicha:", e);
+    return { success: false, error: "No se pudieron guardar las casillas." };
+  }
 }

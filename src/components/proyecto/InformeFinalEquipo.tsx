@@ -5,6 +5,8 @@
 //   - Si otro integrante guardó antes, el guardado se rechaza y el texto propio queda en pantalla junto a la versión nueva.
 //   - Aviso de quién más está editando el capítulo y aviso al salir con cambios sin guardar.
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import RubricaInforme, { textoCasillas } from "@/components/revision/RubricaInforme";
+import type { RubricaInformeFinalFicha } from "@/app/actions/informeFinalFicha";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -49,7 +51,11 @@ const COLOR: Record<string, string> = {
 };
 const campo = "w-full p-2.5 rounded-lg border border-border bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-red text-sm disabled:opacity-75";
 
-export default function InformeFinalEquipo({ datos, capitulo, base, exportar }: { datos: DatosInformeFinal; capitulo: number; base: string; exportar?: { pdf: string; word: string } }) {
+export default function InformeFinalEquipo({ datos, capitulo, base, exportar, rubrica }: {
+  datos: DatosInformeFinal; capitulo: number; base: string; exportar?: { pdf: string; word: string };
+  /** R5: rúbrica del informe final para el asesor (proyecto e investigación). */
+  rubrica?: RubricaInformeFinalFicha | null;
+}) {
   const router = useRouter();
   const { etapa, plan, estado } = datos;
   const actual = Math.min(Math.max(capitulo, 1), datos.capitulos.length);
@@ -59,6 +65,9 @@ export default function InformeFinalEquipo({ datos, capitulo, base, exportar }: 
   const [mensaje, setMensaje] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [pendiente, iniciar] = useTransition();
   const [comentario, setComentario] = useState("");
+  const [marcadas, setMarcadas] = useState<string[]>(rubrica?.casillas.marcadas ?? []);
+  // Al devolver, las casillas marcadas van con su indicación antes del dictamen.
+  const dictamenDevolucion = () => [rubrica ? textoCasillas(rubrica.casillas.opciones, marcadas) : "", comentario.trim()].filter(Boolean).join("\n");
 
   function ejecutar(accion: () => Promise<{ success: boolean; error?: string }>, exito: string) {
     setMensaje(null);
@@ -211,14 +220,21 @@ export default function InformeFinalEquipo({ datos, capitulo, base, exportar }: 
               className="px-4 py-2 rounded-lg text-sm font-bold bg-brand-red hover:bg-brand-red-hover text-white disabled:opacity-50">Entregar versión final</button>
           )}
         </div>
+        {esAsesor && rubrica && estado !== "redactando" && (
+          <div className="border-t border-gray-100 pt-3">
+            <RubricaInforme titulo="Rúbrica del informe final" rubrica={rubrica.rubrica} opciones={rubrica.casillas.opciones} marcadasIniciales={rubrica.casillas.marcadas}
+              editable={rubrica.puedeRevisar} destino={{ tipo: "final", propuestaId: plan.propuesta.id }} onMarcadas={setMarcadas} />
+          </div>
+        )}
         {esAsesor && estado === "entregado" && (
           <div className="space-y-2 border-t border-gray-100 pt-3">
+            {marcadas.length > 0 && <p className="text-[11px] text-amber-900 font-semibold">Hay casillas del informe final marcadas: devuélvalo o desmárquelas si ya se corrigió.</p>}
             <textarea value={comentario} onChange={(e) => setComentario(e.target.value)} rows={3} aria-label="Dictamen del informe final"
               placeholder="Dictamen escrito del informe final (obligatorio)" className="w-full p-3 rounded-lg border border-gray-300 text-sm" />
             <div className="flex flex-wrap gap-2 justify-end">
-              <button type="button" disabled={pendiente} onClick={() => { if (window.confirm("¿Devolver el informe al equipo? Todos los capítulos quedarán con observaciones.")) ejecutar(() => revisarInformeFinal(plan.propuesta.id, "devolver", comentario), "Informe devuelto con observaciones."); }}
+              <button type="button" disabled={pendiente} onClick={() => { if (window.confirm("¿Devolver el informe al equipo? Todos los capítulos quedarán con observaciones.")) ejecutar(() => revisarInformeFinal(plan.propuesta.id, "devolver", dictamenDevolucion()), "Informe devuelto con observaciones."); }}
                 className="px-4 py-2 rounded-lg text-sm font-bold border border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100 disabled:opacity-50">Devolver con observaciones</button>
-              <button type="button" disabled={pendiente} onClick={() => { if (window.confirm("¿Aprobar el informe final? Quedará como versión definitiva.")) ejecutar(() => revisarInformeFinal(plan.propuesta.id, "aprobar", comentario), "Informe final aprobado."); }}
+              <button type="button" disabled={pendiente || marcadas.length > 0} onClick={() => { if (window.confirm("¿Aprobar el informe final? Quedará como versión definitiva.")) ejecutar(() => revisarInformeFinal(plan.propuesta.id, "aprobar", comentario), "Informe final aprobado."); }}
                 className="px-4 py-2 rounded-lg text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50">Aprobar informe final</button>
             </div>
           </div>

@@ -22,6 +22,7 @@ import { aISOLocal, fechaLocalDesdeISO, sumarDiasISO } from "@/lib/periodosPasan
 import { getPlanTrabajo, type DatosPlan } from "./planTrabajo";
 import { armarInformePeriodo } from "@/lib/fichas/informePeriodo";
 import { notificarEquipo } from "@/lib/notificarEquipo";
+import { leerComentarios, validarComentariosCompletos } from "@/lib/comentariosAsesor";
 import { elementoDe, TEXTOS_ELEMENTO } from "@/lib/fichas/elementosEjecucion";
 import { leerVersionEntrega, revisarConclusionObjetivo } from "@/lib/fichas/entregasObjetivo";
 
@@ -47,6 +48,8 @@ export interface RegistroPlan {
   /** Lo que el asesor revisó la última vez (para resaltar los cambios del reenvío). */
   versionRevisada: VersionRegistro | null;
   enviadoEn: string | null;
+  /** Declaración de autoría al enviar (rúbrica, punto 12 del informe de período). */
+  declaracionAutoriaEn: string | null;
   /** Evidencias adjuntas (sin el contenido del archivo; ver getEvidenciasRegistro). */
   evidencias: EvidenciaResumen[];
 }
@@ -195,7 +198,7 @@ export async function getEjecucionProyecto(propuestaId: number): Promise<Resulta
         id: f.id, nodoId: f.nodoId, periodo: f.periodo, egresadoId: f.egresadoId, avance: f.avance,
         acciones: f.acciones ?? "", resultado: f.resultado ?? "", marcoTeorico: f.marcoTeorico ?? "",
         fechaInicio: f.fechaInicio ?? null, fechaFin: f.fechaFin ?? null, modificacionTipo: f.modificacionTipo ?? null, modificacion: f.modificacion ?? null,
-        estado: f.estado, comentarioAsesor: f.comentarioAsesor, enviadoEn: f.enviadoEn?.toISOString() ?? null,
+        estado: f.estado, comentarioAsesor: f.comentarioAsesor, enviadoEn: f.enviadoEn?.toISOString() ?? null, declaracionAutoriaEn: f.declaracionAutoriaEn?.toISOString() ?? null,
         comentariosRevision: f.comentariosRevision ? leerComentariosRevision(f.comentariosRevision, { observaciones: configRevision.observaciones.map((o) => o.id) }) : null,
         versionRevisada: leerVersion(f.comentariosRevision),
         evidencias: resumen
@@ -211,9 +214,12 @@ export async function guardarRegistroPlan(
   nodoId: string,
   periodo: number,
   datos: { avance: number | null; acciones: string; resultado: string; marcoTeorico: string; fechaInicio: string | null; fechaFin: string | null; modificacionTipo?: string | null; modificacion?: string | null },
-  enviar: boolean
+  enviar: boolean,
+  declaraAutoria = false
 ): Promise<Resultado> {
   try {
+    // Rúbrica (punto 12): sin la declaración de autoría no se envía el registro.
+    if (enviar && declaraAutoria !== true) return { success: false, error: "Para enviar la actividad debe declarar que todo el contenido es de su autoría." };
     const res = await getEjecucionProyecto(propuestaId);
     if (!res.success) return res;
     const { plan, reglas, periodoActual, registros, evidencias } = res.datos;
@@ -255,7 +261,11 @@ export async function guardarRegistroPlan(
       if (problemas.length > 0) return { success: false, error: "El registro todavía no cumple las reglas de la ficha.", problemas };
     }
 
-    const valores = { ...limpio, estado: enviar ? "enviado" : previo?.estado === "observado" ? "observado" : "borrador", enviadoEn: enviar ? new Date() : null, actualizadoEn: new Date() };
+    const ahora = new Date();
+    const valores = {
+      ...limpio, estado: enviar ? "enviado" : previo?.estado === "observado" ? "observado" : "borrador", enviadoEn: enviar ? ahora : null, actualizadoEn: ahora,
+      ...(enviar ? { declaracionAutoriaEn: ahora } : {}),
+    };
     await db
       .insert(registrosPlan)
       .values({ propuestaId, nodoId, periodo, egresadoId: plan.miId, ...valores })
@@ -267,7 +277,7 @@ export async function guardarRegistroPlan(
         actorId: plan.miId,
         actorRol: "egresado",
         tipo: "registro_enviado",
-        descripcion: `Envió el registro de ${nodo.codigo} "${nodo.titulo || "Sin título"}" (período ${periodo}${limpio.avance !== null ? `, ${limpio.avance} %` : ""}).`,
+        descripcion: `Envió el registro de ${nodo.codigo} "${nodo.titulo || "Sin título"}" (período ${periodo}${limpio.avance !== null ? `, ${limpio.avance} %` : ""}). Declaró que el contenido es de su autoría.`,
         referencia: `registro:${nodoId}:${periodo}`,
       });
       const [prop] = await db.select().from(registrosPlan).where(and(eq(registrosPlan.propuestaId, propuestaId), eq(registrosPlan.nodoId, nodoId), eq(registrosPlan.periodo, periodo)));
@@ -450,6 +460,18 @@ export async function revisarInformeGeneral(propuestaId: number, periodo: number
   if (!general || general.estado !== "enviado") return { success: false, error: "El informe general no está pendiente de revisión." };
   const texto = comentario.trim();
   if (decision === "observar" && texto.length < 10) return { success: false, error: "Escribe la observación (al menos 10 caracteres)." };
+  if (decision === "aprobar") {
+    // R4f: con casillas del informe marcadas no se aprueba; y, si la ficha las pide, faltan las preguntas para el decanato.
+    const [fila] = await db.select().from(informesPlan).where(and(eq(informesPlan.propuestaId, propuestaId), eq(informesPlan.periodo, periodo), isNull(informesPlan.egresadoId)));
+    const opciones = res.datos.revision.observacionesInforme;
+    const marcadas = Array.isArray(fila?.casillasAsesor) ? opciones.filter((o) => (fila.casillasAsesor as unknown[]).includes(o.id)) : [];
+    if (marcadas.length) return { success: false, error: `No puede aprobar el informe con casillas marcadas (${marcadas.map((o) => o.label).join("; ")}). Devuélvalo para corrección o desmárquelas si ya se corrigió.` };
+    const ficha = await fichaDePropuesta(propuestaId);
+    const pideDecanato = !!ficha?.definicion.etapas.find(esEtapaEjecucion)?.informe.comentariosDecanato?.activo;
+    if (pideDecanato && validarComentariosCompletos(leerComentarios(fila?.comentariosDecanato), plan.propuesta.tipo).length > 0) {
+      return { success: false, error: "Complete y guarde los comentarios del asesor para el decanato antes de aprobar el informe." };
+    }
+  }
   await db
     .update(informesPlan)
     .set({ estado: decision === "aprobar" ? "aprobado" : "observado", comentarioAsesor: texto || null, revisadoPor: plan.miId, revisadoEn: new Date() })

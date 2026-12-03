@@ -2,7 +2,7 @@
 
 // Protocolo de investigación (entrega I3): sus partes salen de la etapa "Protocolo" de la ficha. Redacta el líder;
 // en equipo, todos ratifican la versión final (protocolo + plan) y el líder lo envía con el plan de trabajo.
-// El asesor lo ve en lectura y emite su dictamen en la pestaña del plan.
+// El asesor lo ve en lectura, comenta cada capítulo (R6) y emite su dictamen en la pestaña del plan.
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -20,6 +20,8 @@ import { fuentesCitadas, referenciasOrdenadas } from "@/lib/fichas/fuentes";
 import { fuentesCitadasPlan } from "@/lib/fichas/metodologiaPlan";
 import { ProveedorFuentes } from "./FuentesCitas";
 import RecursosPresupuestoForm from "./RecursosPresupuestoForm";
+import ComentarioPlan from "@/components/revision/ComentarioPlan";
+import { capitulosCambiados, seccionCapitulo, textosCapitulos } from "@/lib/revision/revisionPlan";
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString("es-SV", { day: "numeric", month: "long", year: "numeric" });
 
@@ -39,6 +41,12 @@ export default function ProtocoloEquipo({ datos, plan, paso, base }: { datos: Da
   const e = etapa.espacios[actual - 1];
   const pendientesDe = (id: string) => problemas.filter((p) => p.espacioId === id).length + (precargas[id] ? 1 : 0);
   const miFirma = ratificacion.firmas.find((f) => f.usuarioId === plan.miId);
+  // R6: comentarios del asesor por capítulo y capítulos que cambiaron desde su revisión.
+  const revisando = plan.rol === "asesor" && estado === "enviado";
+  const anteriores = plan.plan.revision?.secciones ?? {};
+  const borrador = plan.plan.borrador ?? {};
+  const cambiados = estado === "enviado" ? capitulosCambiados(plan.plan.versionRevisada, textosCapitulos(etapa.espacios.map((x) => x.id), respuestas)) : new Set<string>();
+  const comentado = (id: string) => !!(borrador[seccionCapitulo(id)] || anteriores[seccionCapitulo(id)]);
   const nav = { pasoSiguiente: Math.min(actual + 1, total), pasoAnterior: actual > 1 ? actual - 1 : null, hrefPaso };
   // Referencias y objetivos del mismo protocolo, para cruzar las citas y revisar las conclusiones.
   // Con el registro de fuentes (ajustes al protocolo, 19-nov-2026): sus referencias cuentan y se cruzan con las citas.
@@ -104,6 +112,8 @@ export default function ProtocoloEquipo({ datos, plan, paso, base }: { datos: Da
                     </span>
                     <span className="min-w-0">
                       {x.titulo}
+                      {comentado(x.id) && <span className="ml-1 text-[11px]" title="Tiene comentario del asesor" aria-label="Tiene comentario del asesor">💬</span>}
+                      {cambiados.has(x.id) && <span className="block text-[10px] font-bold text-blue-800">Cambió desde la revisión</span>}
                       {!x.obligatorio && <span className="block text-[10px] font-normal text-muted">opcional</span>}
                     </span>
                   </Link>
@@ -114,6 +124,13 @@ export default function ProtocoloEquipo({ datos, plan, paso, base }: { datos: Da
         </nav>
 
         <div className="min-w-0 space-y-3">
+          {(revisando || anteriores[seccionCapitulo(e.id)]) && (
+            <div className={revisando ? "bg-white border border-amber-200 rounded-xl px-4 py-3 shadow-xs" : ""}>
+              {revisando && <p className="text-xs font-bold text-card-dark">Tu comentario sobre «{e.titulo}»</p>}
+              <ComentarioPlan key={e.id} propuestaId={plan.propuesta.id} seccion={seccionCapitulo(e.id)} etiqueta={`el capítulo ${e.titulo}`} editable={revisando}
+                inicial={borrador[seccionCapitulo(e.id)]} anterior={anteriores[seccionCapitulo(e.id)]} cambio={cambiados.has(e.id)} abierto />
+            </div>
+          )}
           {e.ayuda?.trim() && <div className="p-4 bg-blue-50 border border-blue-100 text-blue-900 rounded-xl text-sm whitespace-pre-wrap">{e.ayuda}</div>}
           {e.elemento === "texto" && (
             <TextoEspacioForm key={e.id} {...nav} propuestaId={plan.propuesta.id} espacioId={e.id} titulo={e.titulo} descripcion={e.descripcion}

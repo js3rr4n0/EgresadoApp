@@ -137,3 +137,130 @@ como observaciones para el estudiante. Con una casilla marcada el informe final 
 **Confirmado por el usuario (2-dic):** el balance se mide en líneas con ±10 puntos; la fase 1 medía las páginas pero no
 el balance (solo exigía el contenido de cada actividad), así que el balance es nuevo. Faltan las rúbricas de proyecto e
 investigación (R4 con fichas).
+
+## 6. Rúbricas de proyecto e investigación (entregadas por el usuario el 2-dic-2026)
+
+Las dos modalidades usan la misma rúbrica, con algunos puntos que cambian para investigación. Muchos puntos son los de
+pasantía, y se reutilizan sus piezas (`lib/revision/rubricaPasantia.ts`: a tiempo, ortografía, casillas de las
+actividades, casillas del informe final, agradecimientos e introducción mixtos, bloqueo de la aprobación). Origen:
+**A** automático, **C-act** casilla de las actividades (R2), **C-inf** casilla nueva del informe (que la ficha define),
+**M** mixto (parte automática y casilla).
+
+**Informe de período (14 puntos)**
+
+| # | Punto | Origen | Cómo |
+|---|-------|--------|------|
+| 1 | Entregado a tiempo | A | Envío del informe general contra el fin del período. |
+| 2 | Forma del informe de ejemplo | A | El sistema lo arma con la plantilla del informe de la ficha. |
+| 3 | Secuenciación lógica; avance en recursos y actividades | M | Automático: las actividades del período tienen registro y avance, y el informe trae el presupuesto ejecutado del período. Casilla: la secuencia de lo reportado no es lógica. |
+| 4 | Avances verificables; en investigación, metodología e instrumentos | M | Automático: cada actividad tiene evidencia (ya obligatoria). Casilla: en investigación, la metodología no es la adecuada o no hay evidencia de los instrumentos. |
+| 5 | Resultados con sus anexos (proyecto); resultados o conclusiones parciales y métodos (investigación) | A | Proyecto: cada actividad tiene su resultado con su anexo. Investigación: las conclusiones preliminares y los métodos de recolección del período están registrados. |
+| 6 | Uso efectivo del apartado de modificaciones | M | Automático: muestra las entradas de la bitácora del período. Casilla: hubo cambios que no se reportaron en la bitácora. |
+| 7 | Redacción acorde al grado | C-act | «Redacción». |
+| 8 | Ortografía | A | Diccionario sobre lo que se hizo, el resultado y los textos de investigación. |
+| 9 | Actividades conforme al cronograma y plan | A | Son las del plan; indica las que vienen de otro período y los cambios. |
+| 10 | Fotografías, gráficos, tablas e ilustraciones | M | Automático: tamaño que aplica el sistema. Casilla: los gráficos o tablas no son claros o no aportan. |
+| 11 | Márgenes y edición | A | Los aplica el sistema. |
+| 12 | Producción propia o citada correctamente | M | Automático: declaración de autoría al enviar el registro (nueva, como en pasantía) y fuentes citadas. Casilla: hay contenido sin citar. |
+| 13 | Involucramiento del alumno | C-act | «Involucramiento». |
+| 14 | Valor para el alumno | C-act | «No reportable». |
+
+**Informe final (16 puntos)**
+
+| # | Punto | Origen | Cómo |
+|---|-------|--------|------|
+| 1 | A tiempo | A | Entrega de la versión final contra la fecha del cronograma. |
+| 2 | Estructura | A | Capítulos y anexos de la ficha completos y aprobados. |
+| 3 | Agradecimientos | M | Igual que pasantía. |
+| 4 | Introducción | M | Igual que pasantía (4 párrafos). |
+| 5 | Redacción clara, objetiva y veraz | C-inf | Casilla nueva del informe final. |
+| 6 | Aprovechamiento del tiempo | A | Cronograma original contra el ejecutado: todo al 100 % y aprobado. |
+| 7 | Actividades de valor | C-act | «No reportable» en cualquier período. |
+| 8 | Gramática general | C-inf | Igual que pasantía. |
+| 9 | Ortografía general | A | Todos los capítulos de texto. |
+| 10 | Dicción y vocabulario | C-inf | Igual que pasantía. |
+| 11 | Resultados y su planteamiento | M | Automático: los productos y la conclusión de cada objetivo aprobados (R3) y el capítulo de resultados por objetivo. Casilla: los resultados no están bien planteados. |
+| 12 | Balance del documento | A (por definir) | Investigación: peso de cada fase (desarrollo o argumentación, pruebas o experimentación, resultados o comprobación, conclusiones), medido en los capítulos de cada fase. Proyecto: por definir. |
+| 13 | Cronograma firmado | C-inf | Igual que pasantía. |
+| 14 | Coincidencia cronograma–informe | A | El desarrollo se arma con el plan, todo aprobado. |
+| 15 | Carta de finalización | A | Capítulo de archivo «Carta» adjunto y verificado por el asesor. |
+| 16 | Fecha de la presentación de resultados | Por definir | Carta del decanato con fecha, hora y lugar de la presentación pública. |
+
+**Respuestas del usuario (2-dic-2026):** P1, balance de investigación 40/20/30/10 con ±10, medido en palabras de los
+capítulos de cada fase (planteamiento: generalidades, problemática, justificación, objetivos, marco teórico, metodología;
+pruebas: desarrollo o ejecución y análisis; resultados: resultados, comprobación de hipótesis y hallazgos; conclusiones).
+P2, la rúbrica oficial solo define el balance de investigación: en proyecto es una casilla del asesor. P3, el decanato
+le comparte la carta al equipo y el equipo la sube; aplica a las dos modalidades. P4, sí a la declaración de autoría.
+
+**Hecho (2-dic-2026, sin commit):**
+- **Declaración de autoría** al enviar cada registro de proyecto e investigación (`registros_plan.declaracion_autoria_en`,
+  el mismo componente de pasantía). Los registros enviados antes no la tienen y salen en el punto 12.
+- **Carta de programación de la presentación pública:** capítulo de archivo (PDF) `if_carta_presentacion` antes de la
+  evidencia de la presentación, en las plantillas de proyecto e investigación. Las fichas ya habilitadas no lo tienen
+  hasta una versión nueva; sin el capítulo, el punto 16 no aparece.
+- **Casillas en la ficha:** «Casillas del informe de período» (nueva, `observacionesInforme`; la de metodología solo en
+  investigación) y las del informe final de fichas (redacción clara, resultados y, en proyecto, balance).
+- **R4f:** `lib/revision/rubricaFichas.ts` (`rubricaPeriodoFicha`), `actions/revisionInformeFicha.ts`. La pantalla del
+  informe del asesor (`asesor/ejecucion/[id]/informe`) muestra la rúbrica, las casillas, las preguntas para el decanato
+  (si la ficha las pide) y la decisión; la ejecución lleva a ella. No se aprueba con casillas marcadas ni con las
+  preguntas incompletas (`informes_plan.casillas_asesor`, `comentarios_decanato`).
+- **R5:** `rubricaFinalFicha`, `getRubricaInformeFinalFicha` y `guardarCasillasInformeFinalFicha` en
+  `actions/informeFinalFicha.ts`; la rúbrica sale en la revisión de la versión entregada (`informes_finales_ficha.casillas_asesor`)
+  y bloquea la aprobación con casillas marcadas. Componente común `components/revision/RubricaInforme.tsx`.
+- Columnas nuevas en `crear_revision_ficha` (corrido en dev). Pruebas: sección 54.
+
+**Preguntas para el decanato (2-dic-2026, a pedido del usuario):** en proyecto e investigación se adaptan
+(`categoriasComentario(modalidad)` en `lib/comentariosAsesor.ts`): las de empresa y supervisor pasan a la institución
+beneficiaria o el acceso al campo y al patrocinador o los involucrados, y las demás hablan del equipo y del trabajo. Mismos
+identificadores, así que se guardan y validan igual; pasantía no cambia. Ejemplo propio (`EJEMPLO_COMENTARIOS_FICHAS`).
+
+## 7. R6: plan de trabajo y protocolo (2-dic-2026)
+
+En lugar de una sola caja de dictamen, el asesor comenta donde está lo que observa:
+
+- **Plan de trabajo:** cada fila de la tabla (objetivo general o específico, macroactividad, actividad, subactividad o
+  elemento del proceso de investigación) tiene «Comentar», que abre una caja debajo de la fila.
+- **Protocolo:** cada capítulo tiene su caja de comentario arriba del texto; el índice de capítulos marca los que llevan
+  comentario.
+- **Comentario general** (el dictamen) en la caja de decisión de la pestaña del plan. En investigación sigue siendo
+  obligatorio al aprobar (20 caracteres); para pedir ajustes basta un comentario en cualquier parte.
+- **Borrador automático:** cada caja se guarda sola (ámbito `plan` de `borradores_revision_ficha`), así el asesor puede
+  pasar de un capítulo a otro y del protocolo al plan sin perder nada. La caja de decisión cuenta lo comentado.
+- **Al decidir** se guarda en `planes_trabajo.comentarios_revision` (modelo común de R1: secciones por id de nodo o
+  `cap:<id>` y `general`) con la huella de cada nodo y cada capítulo revisado; `comentario_asesor` queda con el resumen en
+  texto (notificación, bitácora y pantallas de un solo texto). El borrador se borra.
+- **El equipo** ve cada comentario en su fila o su capítulo, además del resumen arriba.
+- **Al reenviar**, el asesor ve «Cambió» en las filas y los capítulos modificados desde su revisión.
+
+Lógica pura en `lib/revision/revisionPlan.ts`.
+
+**Hecho (2-dic-2026, sin commit):** `lib/revision/revisionPlan.ts`, `components/revision/ComentarioPlan.tsx`,
+`guardarComentarioPlan` y `revisarPlanTrabajo` (lee el borrador) en `actions/planTrabajo.ts`; la tabla del plan y el
+protocolo muestran las cajas; columna `planes_trabajo.comentarios_revision` en `crear_revision_ficha` (corrido en dev).
+Probado en el navegador con el plan 71 (restaurado). Pruebas: sección 55.
+
+## 8. R7: propuesta con fichas (2-dic-2026)
+
+**Cómo estaba:** en «Revisión de la propuesta» el asesor veía los objetivos y pedía ajustes con un solo texto (el modal de
+pasantía, pensado para marcar actividades). Al volver, el egresado solo podía abrir el paso de objetivos, aunque la
+observación fuera de otro paso. Además, pedir ajustes y aprobar no comprobaban que el asesor fuera el asignado.
+
+**Cambio:**
+- **Revisión por paso:** la pestaña muestra cada paso de la propuesta según su ficha, con lo escrito (los textos y los
+  objetivos a la vista; los demás pasos, en el PDF) y una caja de comentario por paso, más el comentario general.
+  Borrador automático (ámbito `propuesta`).
+- **Solicitar ajustes** toma los comentarios del borrador: `propuestas.observaciones` queda con el resumen y
+  `propuestas.comentarios_revision` con los comentarios por paso y la huella de cada paso (para marcar «Cambió» cuando
+  el equipo reenvíe). Al aprobar o pedir ajustes, el borrador se borra.
+- **El egresado** puede abrir los pasos comentados (además del de objetivos, como antes); cada uno muestra el comentario
+  del asesor arriba del formulario y el menú de pasos los marca con 💬.
+- Pedir ajustes y aprobar exigen que el asesor sea el asignado a la propuesta.
+- Pasantía no cambia (sigue la revisión por actividad).
+
+**Hecho (2-dic-2026, sin commit):** `lib/revision/revisionPropuesta.ts`, `actions/revisionPropuestaFicha.ts`,
+`components/revision/RevisionPropuestaPasos.tsx` (en la pestaña «Revisión de la propuesta» del asesor; la caja de
+comentario es la de R6 con `destino="propuesta"`), `egresado/redactar` (pasos comentados abiertos, 💬 y comentario
+arriba del paso), comprobación del asesor asignado en `actions/asesor.ts`. Columna `propuestas.comentarios_revision` en
+`crear_revision_ficha` (corrido en dev; **correrlo en la base principal antes de publicar**, porque toda lectura de
+`propuestas` la usa). Al pedir ajustes o decidir, la pantalla manda lo que muestra (también en R6), así no se pierde el
+último comentario escrito. Probado con la propuesta 70 como asesor y como líder (restaurada). Pruebas: sección 56.

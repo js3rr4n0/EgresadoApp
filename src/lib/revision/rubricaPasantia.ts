@@ -36,7 +36,7 @@ export function conCasillas(p: PuntoRubrica, opciones: ObservacionRubrica[], mar
 export const NOMBRE_ORIGEN: Record<OrigenPunto, string> = {
   automatico: "Automático",
   actividades: "Revisión de actividades",
-  informe: "Revisión del informe final",
+  informe: "Revisión del informe",
   mixto: "Automático y revisión del asesor",
 };
 

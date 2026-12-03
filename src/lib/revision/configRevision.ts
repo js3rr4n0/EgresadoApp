@@ -26,6 +26,8 @@ export interface ConfigRevision {
   observaciones: ObservacionRubrica[];
   /** R3: casillas propias de la revisión de los productos de cada objetivo. */
   observacionesProductos: ObservacionRubrica[];
+  /** R4f: casillas que el asesor marca al revisar el informe de período (proyecto e investigación). */
+  observacionesInforme: ObservacionRubrica[];
   /** R4: casillas que el asesor marca al revisar el informe final (lo que el sistema no puede comprobar). */
   observacionesFinal: ObservacionRubrica[];
   limite: LimiteRevision;
@@ -40,6 +42,34 @@ export const OBSERVACIONES_INFORME_FINAL: ObservacionRubrica[] = [
   { id: "conclusiones", label: "Las conclusiones son generalistas", detalle: "Las conclusiones deben desarrollarse de los elementos de valor generados por las actividades en las que participó.", criterio: "Conclusiones desarrolladas de las actividades" },
   { id: "cronograma_firmado", label: "El cronograma no está firmado", detalle: "El cronograma real debe llevar las firmas del pasante, el supervisor empresarial y el asesor designado.", criterio: "Cronograma firmado" },
 ];
+
+/**
+ * Casillas por defecto del informe de período de proyecto e investigación (rúbrica del 2-dic-2026). Cada una completa un
+ * punto mixto de la rúbrica; la de metodología es solo de investigación.
+ */
+export const OBSERVACIONES_INFORME_PERIODO: ObservacionRubrica[] = [
+  { id: "secuencia", label: "La secuencia de lo reportado no es lógica", detalle: "Ordene lo reportado de modo que se vea el avance del período: qué se hizo primero, qué se logró y qué sigue.", criterio: "Secuenciación lógica y avance" },
+  { id: "metodologia", label: "La metodología no es la adecuada o no hay evidencia de los instrumentos", detalle: "Muestre cómo se aplicó la metodología y adjunte la evidencia de los instrumentos utilizados (formatos, guías, bases de datos).", criterio: "Metodología e instrumentos verificables" },
+  { id: "bitacora", label: "Hubo cambios que no se reportaron en el apartado de modificaciones", detalle: "Reporte en la bitácora los cambios de recursos, tiempo o alcance, los inconvenientes y el trabajo adicional del período.", criterio: "Uso efectivo del apartado de modificaciones" },
+  { id: "graficos", label: "Los gráficos, tablas o ilustraciones no son claros", detalle: "Los gráficos, tablas e ilustraciones deben leerse con claridad y contribuir al tema expuesto.", criterio: "Gráficos, tablas e ilustraciones claros" },
+  { id: "sin_citar", label: "Hay contenido que no es propio y no está citado", detalle: "Todo lo que no sea de su producción debe citarse en APA 7 con su fuente.", criterio: "Producción propia o citada" },
+];
+
+/** Casillas por defecto del informe final de proyecto e investigación (rúbrica del 2-dic-2026). */
+export function observacionesInformeFinalFicha(modalidad: string): ObservacionRubrica[] {
+  const de = (id: string) => OBSERVACIONES_INFORME_FINAL.find((o) => o.id === id)!;
+  return [
+    de("agradecimientos"),
+    de("introduccion"),
+    { id: "redaccion_informe", label: "La redacción no es clara, objetiva o veraz", detalle: "Redacte el informe con claridad, objetividad y apego a lo que realmente se hizo y se obtuvo.", criterio: "Redacción clara, objetiva y veraz" },
+    de("gramatica"),
+    de("diccion"),
+    { id: "resultados", label: "Los resultados no están bien planteados", detalle: "Los resultados deben presentarse por objetivo, sustentados en los productos y las evidencias, y responder a lo planteado.", criterio: "Resultados y su planteamiento" },
+    // La rúbrica solo define el balance de investigación (por fases); en proyecto lo juzga el asesor.
+    ...(modalidad === "proyecto" ? [{ id: "balance", label: "El documento no está balanceado", detalle: "Dé a cada parte del documento la extensión que le corresponde según su importancia.", criterio: "Balance del documento" }] : []),
+    { ...de("cronograma_firmado"), detalle: "El cronograma real debe llevar las firmas del equipo y del asesor designado." },
+  ];
+}
 
 /** Casillas por defecto para los productos de un objetivo (R3). */
 export const OBSERVACIONES_PRODUCTOS: ObservacionRubrica[] = [
@@ -79,7 +109,8 @@ export function configRevisionPorDefecto(modalidad: string): ConfigRevision {
   return {
     observaciones: OBSERVACIONES_FASE1.map((o) => ({ ...o })),
     observacionesProductos: OBSERVACIONES_PRODUCTOS.map((o) => ({ ...o })),
-    observacionesFinal: OBSERVACIONES_INFORME_FINAL.map((o) => ({ ...o })),
+    observacionesInforme: modalidad === "pasantia" ? [] : OBSERVACIONES_INFORME_PERIODO.filter((o) => o.id !== "metodologia" || modalidad === "investigacion").map((o) => ({ ...o })),
+    observacionesFinal: (modalidad === "pasantia" ? OBSERVACIONES_INFORME_FINAL : observacionesInformeFinalFicha(modalidad)).map((o) => ({ ...o })),
     limite: modalidad === "pasantia" ? "semana" : "periodo",
   };
 }
@@ -101,6 +132,7 @@ export function leerConfigRevision(v: unknown, modalidad: string): ConfigRevisio
   return {
     observaciones: lista(c.observaciones, base.observaciones),
     observacionesProductos: lista(c.observacionesProductos, base.observacionesProductos),
+    observacionesInforme: lista(c.observacionesInforme, base.observacionesInforme),
     observacionesFinal: lista(c.observacionesFinal, base.observacionesFinal),
     limite,
   };
@@ -115,7 +147,7 @@ export function configRevisionDe(def: { modalidad: string; etapas?: unknown[] } 
 export function problemasConfigRevision(c: ConfigRevision): string[] {
   const p: string[] = [];
   const ids = new Set<string>();
-  for (const o of [...c.observaciones, ...c.observacionesProductos, ...c.observacionesFinal]) {
+  for (const o of [...c.observaciones, ...c.observacionesProductos, ...c.observacionesInforme, ...c.observacionesFinal]) {
     if (!o.label.trim()) p.push("hay una casilla de la rúbrica sin texto.");
     if (ids.has(o.id)) p.push("hay dos casillas de la rúbrica con el mismo identificador.");
     ids.add(o.id);

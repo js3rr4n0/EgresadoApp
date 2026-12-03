@@ -9,6 +9,8 @@ import { ESTADOS_CAMBIO_PERMITIDO } from "@/lib/cambioAsesor";
 import { getSession } from "@/lib/session";
 import ConstanciaSinSupervisor from "@/components/revisarPropuesta/ConstanciaSinSupervisor";
 import { estadoPlanDePropuesta } from "@/app/actions/planTrabajo";
+import { getRevisionPropuestaFicha } from "@/app/actions/revisionPropuestaFicha";
+import RevisionPropuestaPasos from "@/components/revision/RevisionPropuestaPasos";
 
 export default async function AsesorPropuestaProgresoPage({
   params,
@@ -77,6 +79,9 @@ export default async function AsesorPropuestaProgresoPage({
     aprobado: `Aprobaste ${queEs}.`,
   };
 
+  // R7: revisión por paso de la propuesta con fichas (proyecto e investigación; solo el asesor asignado).
+  const revFicha = (res.data as { propuesta: { tipo: string } }).propuesta.tipo !== "pasantia" ? await getRevisionPropuestaFicha(pId) : null;
+
   return (
     <>
       {/* El plan se elabora después de aprobada la propuesta (H17): antes no se muestra su estado. */}
@@ -116,6 +121,7 @@ export default async function AsesorPropuestaProgresoPage({
         estadoPlan={estadoPlan}
         data={res.data as any}
         informeData={informeData}
+        revisionFicha={revFicha?.success ? <RevisionPropuestaPasos key="revision-por-paso" propuestaId={pId} revision={revFicha.revision} /> : null}
       />
     </>
   );

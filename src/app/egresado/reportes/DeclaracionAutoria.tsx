@@ -7,9 +7,12 @@
 export default function DeclaracionAutoria({
   valor,
   onChange,
+  que = "el subperíodo",
 }: {
   valor: "si" | "no" | null;
   onChange: (v: "si" | "no") => void;
+  /** Lo que se envía («el subperíodo», «la actividad»). */
+  que?: string;
 }) {
   return (
     <fieldset className="p-3 rounded-lg border border-slate-200 bg-slate-50 space-y-2">
@@ -38,7 +41,7 @@ export default function DeclaracionAutoria({
       </div>
       {valor === "no" && (
         <p className="text-[11px] text-red-700 font-semibold">
-          No es posible enviar el subperíodo si el contenido no es de su autoría. Revise y redacte con sus propias palabras lo que
+          No es posible enviar {que} si el contenido no es de su autoría. Revise y redacte con sus propias palabras lo que
           realizó; las imágenes ajenas deben indicar su fuente.
         </p>
       )}

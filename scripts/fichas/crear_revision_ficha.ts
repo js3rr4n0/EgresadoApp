@@ -12,6 +12,16 @@ async function run() {
   await db.execute(sql`ALTER TABLE "entregas_objetivo" ADD COLUMN IF NOT EXISTS "comentarios_revision" jsonb;`);
   // R4: casillas del informe final que marca el asesor.
   await db.execute(sql`ALTER TABLE "informes_mensuales" ADD COLUMN IF NOT EXISTS "casillas_asesor" jsonb;`);
+  // Rúbricas de proyecto e investigación: declaración de autoría del registro, casillas y preguntas del informe de
+  // período, casillas del informe final.
+  await db.execute(sql`ALTER TABLE "registros_plan" ADD COLUMN IF NOT EXISTS "declaracion_autoria_en" timestamp with time zone;`);
+  await db.execute(sql`ALTER TABLE "informes_plan" ADD COLUMN IF NOT EXISTS "casillas_asesor" jsonb;`);
+  await db.execute(sql`ALTER TABLE "informes_plan" ADD COLUMN IF NOT EXISTS "comentarios_decanato" jsonb;`);
+  await db.execute(sql`ALTER TABLE "informes_finales_ficha" ADD COLUMN IF NOT EXISTS "casillas_asesor" jsonb;`);
+  // R6: comentarios del asesor por elemento del plan y por capítulo del protocolo.
+  await db.execute(sql`ALTER TABLE "planes_trabajo" ADD COLUMN IF NOT EXISTS "comentarios_revision" jsonb;`);
+  // R7: comentarios del asesor por paso de la propuesta.
+  await db.execute(sql`ALTER TABLE "propuestas" ADD COLUMN IF NOT EXISTS "comentarios_revision" jsonb;`);
   await db.execute(sql`
     CREATE TABLE IF NOT EXISTS "borradores_revision_ficha" (
       "id" serial PRIMARY KEY NOT NULL,

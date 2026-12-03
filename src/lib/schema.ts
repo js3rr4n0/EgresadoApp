@@ -379,6 +379,8 @@ export const propuestas = pgTable(
     asesorId: integer("asesor_id").references(() => usuarios.id),
     coordinadorId: integer("coordinador_id").references(() => usuarios.id),
     observaciones: text("observaciones"),
+    // R7 (specs/fichas/REVISION_ASESOR.md): comentarios del asesor por paso de la propuesta y huella de lo revisado.
+    comentariosRevision: jsonb("comentarios_revision"),
     titulo: text("titulo"),
     enviadaEn: timestamp("enviada_en", { withTimezone: true }),
     fechaAprobacion: timestamp("fecha_aprobacion", { withTimezone: true }),
@@ -1396,6 +1398,8 @@ export const planesTrabajo = pgTable(
     version: integer("version").notNull().default(1),
     estado: varchar("estado", { length: 20 }).notNull().default("redactando"), // redactando | enviado | observado | aprobado
     comentarioAsesor: text("comentario_asesor"),
+    // R6: comentarios del asesor por nodo y por capítulo del protocolo, con la huella de lo revisado.
+    comentariosRevision: jsonb("comentarios_revision"),
     enviadoEn: timestamp("enviado_en", { withTimezone: true }),
     revisadoPor: integer("revisado_por").references(() => usuarios.id),
     revisadoEn: timestamp("revisado_en", { withTimezone: true }),
@@ -1434,6 +1438,8 @@ export const registrosPlan = pgTable(
     // Revisión del asesor (R1): comentarios por apartado, sobre frases y casillas de la rúbrica (lib/revision/comentarios.ts).
     // Script: scripts/fichas/crear_revision_ficha.ts
     comentariosRevision: jsonb("comentarios_revision"),
+    // Rúbrica (R4f, punto 12): declaración de autoría al enviar el registro, como en pasantía.
+    declaracionAutoriaEn: timestamp("declaracion_autoria_en", { withTimezone: true }),
     enviadoEn: timestamp("enviado_en", { withTimezone: true }),
     revisadoPor: integer("revisado_por").references(() => usuarios.id),
     revisadoEn: timestamp("revisado_en", { withTimezone: true }),
@@ -1458,6 +1464,9 @@ export const informesPlan = pgTable(
     egresadoId: integer("egresado_id").references(() => usuarios.id),
     estado: varchar("estado", { length: 20 }).notNull().default("enviado"), // enviado | observado | aprobado
     comentarioAsesor: text("comentario_asesor"),
+    // R4f: casillas del informe que marca el asesor y sus preguntas para el decanato. Script: crear_revision_ficha
+    casillasAsesor: jsonb("casillas_asesor"),
+    comentariosDecanato: jsonb("comentarios_decanato"),
     enviadoEn: timestamp("enviado_en", { withTimezone: true }).notNull().defaultNow(),
     revisadoPor: integer("revisado_por").references(() => usuarios.id),
     revisadoEn: timestamp("revisado_en", { withTimezone: true }),
@@ -1623,6 +1632,8 @@ export const informesFinalesFicha = pgTable(
     entregadoEn: timestamp("entregado_en", { withTimezone: true }),
     aprobadoEn: timestamp("aprobado_en", { withTimezone: true }),
     comentarioFinal: text("comentario_final"),
+    // R5: casillas del informe final que marca el asesor. Script: crear_revision_ficha
+    casillasAsesor: jsonb("casillas_asesor"),
     revisadoPor: integer("revisado_por").references(() => usuarios.id),
     actualizadoEn: timestamp("actualizado_en", { withTimezone: true }).notNull().defaultNow(),
   },

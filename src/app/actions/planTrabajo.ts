@@ -4,7 +4,9 @@
 // de la etapa "Plan de trabajo" de su ficha. El líder estructura y asigna responsables; cada integrante completa
 // lo que está a su cargo; el líder lo envía y el asesor lo aprueba u observa.
 import { db } from "@/lib/db";
-import { detallesProyecto, integrantesProyecto, notificaciones, planesTrabajo, propuestas, usuarios } from "@/lib/schema";
+import { borradoresRevisionFicha, detallesProyecto, integrantesProyecto, notificaciones, planesTrabajo, propuestas, usuarios } from "@/lib/schema";
+import { comentariosVacios, leerComentariosRevision, problemasComentarios, resumenComentariosRevision, SECCION_GENERAL, type ComentariosRevision } from "@/lib/revision/comentarios";
+import { AMBITO_PLAN, CLAVE_PLAN, etiquetasPlan, leerRevisionPlan, leerVersionPlan, nodosCambiados, seccionesPlan, textosCapitulos, versionPlan, type VersionPlan } from "@/lib/revision/revisionPlan";
 import { getSession } from "@/lib/session";
 import { registrarEvento } from "@/lib/bitacora";
 import { and, eq, inArray } from "drizzle-orm";
@@ -45,7 +47,17 @@ export interface DatosPlan {
   equipo: IntegrantePlan[];
   rol: RolPlan;
   miId: number;
-  plan: { arbol: NodoPlan; version: number; estado: string; comentarioAsesor: string | null; enviadoEn: string | null; revisadoEn: string | null };
+  plan: {
+    arbol: NodoPlan; version: number; estado: string; comentarioAsesor: string | null; enviadoEn: string | null; revisadoEn: string | null;
+    /** R6: comentarios de la última revisión, por nodo (id), por capítulo ("cap:<id>") y general. */
+    revision: ComentariosRevision | null;
+    /** Huella de lo revisado la última vez (para marcar los capítulos que cambiaron). */
+    versionRevisada: VersionPlan | null;
+    /** Nodos nuevos o modificados desde la última revisión (solo si el plan volvió a enviarse). */
+    cambiados: string[];
+    /** Asesor con el plan enviado: lo que lleva comentado (sección → texto). */
+    borrador: Record<string, string> | null;
+  };
   /** Investigación (I3): el plan es el cronograma del protocolo y se envía y dictamina junto con él. */
   protocolo: { nombre: string; diasRevision: number; diasHabiles: boolean; fechaLimite: string | null } | null;
   /** La ficha tiene informe final por capítulos (investigación, I5). */
@@ -181,6 +193,8 @@ export async function getPlanTrabajo(propuestaId: number): Promise<Resultado<{ d
   // Proyecto individual: no hay responsables que asignar; todo el plan es del único integrante (así lo lee la ejecución).
   const guardado = normalizarArbol(fila.arbol as NodoPlan, etapa);
   const arbol = equipo.length === 1 && guardado.responsable == null ? { ...guardado, responsable: equipo[0].id } : guardado;
+  const versionRevisada = leerVersionPlan(fila.comentariosRevision);
+  const borrador = rol === "asesor" && fila.estado === "enviado" ? (await leerBorradorPlan(propuestaId)).secciones : null;
 
   return {
     success: true,
@@ -198,6 +212,10 @@ export async function getPlanTrabajo(propuestaId: number): Promise<Resultado<{ d
         comentarioAsesor: fila.comentarioAsesor,
         enviadoEn: fila.enviadoEn?.toISOString() ?? null,
         revisadoEn: fila.revisadoEn?.toISOString() ?? null,
+        revision: leerRevisionPlan(fila.comentariosRevision),
+        versionRevisada,
+        cambiados: fila.estado === "enviado" ? [...nodosCambiados(versionRevisada, arbol)] : [],
+        borrador,
       },
       protocolo: protocolo
         ? {
@@ -302,21 +320,84 @@ export async function enviarPlanTrabajo(propuestaId: number): Promise<Resultado>
   return { success: true };
 }
 
-export async function revisarPlanTrabajo(propuestaId: number, decision: "aprobar" | "observar", comentario: string): Promise<Resultado> {
+async function leerBorradorPlan(propuestaId: number): Promise<ComentariosRevision> {
+  const [fila] = await db.select({ datos: borradoresRevisionFicha.datos }).from(borradoresRevisionFicha)
+    .where(and(eq(borradoresRevisionFicha.propuestaId, propuestaId), eq(borradoresRevisionFicha.ambito, AMBITO_PLAN)));
+  const c = (fila?.datos as { comentarios?: Record<string, unknown> } | undefined)?.comentarios?.[CLAVE_PLAN];
+  return c ? leerComentariosRevision(c) : comentariosVacios();
+}
+
+const SECCION_VALIDA = /^(general|cap:[A-Za-z0-9_-]{1,80}|[A-Za-z0-9_-]{1,64})$/;
+
+/**
+ * R6: el asesor comenta un elemento del plan (id del nodo), un capítulo del protocolo ("cap:<id>") o el general. Se
+ * guarda en el borrador al momento; la revisión se registra con revisarPlanTrabajo.
+ */
+export async function guardarComentarioPlan(propuestaId: number, seccion: string, texto: string): Promise<Resultado<{ guardadoEn: string }>> {
+  const session = await getSession();
+  if (!session || session.rol !== "asesor") return { success: false, error: "No autorizado" };
+  if (!SECCION_VALIDA.test(seccion)) return { success: false, error: "Sección no válida." };
+  const [fila] = await db.select({ estado: planesTrabajo.estado, asesorId: propuestas.asesorId }).from(planesTrabajo)
+    .innerJoin(propuestas, eq(propuestas.id, planesTrabajo.propuestaId)).where(eq(planesTrabajo.propuestaId, propuestaId));
+  if (!fila || fila.asesorId !== session.userId) return { success: false, error: "Esta propuesta no está asignada a ti." };
+  if (fila.estado !== "enviado") return { success: false, error: "El plan no está pendiente de revisión." };
+  const c = await leerBorradorPlan(propuestaId);
+  const limpio = texto.trim().slice(0, 4000);
+  if (limpio) c.secciones[seccion] = limpio;
+  else delete c.secciones[seccion];
+  const ahora = new Date();
+  const datos = { comentarios: { [CLAVE_PLAN]: c }, vistas: [] };
+  await db.insert(borradoresRevisionFicha)
+    .values({ propuestaId, ambito: AMBITO_PLAN, asesorId: session.userId, datos, actualizadoEn: ahora })
+    .onConflictDoUpdate({ target: [borradoresRevisionFicha.propuestaId, borradoresRevisionFicha.ambito], set: { datos, asesorId: session.userId, actualizadoEn: ahora } });
+  return { success: true, guardadoEn: ahora.toISOString() };
+}
+
+/**
+ * Decisión del asesor sobre el plan (y el protocolo). comentario es el general (el dictamen); los comentarios por
+ * elemento y por capítulo salen del borrador (R6).
+ */
+export async function revisarPlanTrabajo(propuestaId: number, decision: "aprobar" | "observar", comentario: string, porElementoCliente: Record<string, string> = {}): Promise<Resultado> {
   const res = await getPlanTrabajo(propuestaId);
   if (!res.success) return res;
   const { datos } = res;
   if (datos.rol !== "asesor") return { success: false, error: "Solo el asesor asignado revisa el plan." };
   if (datos.plan.estado !== "enviado") return { success: false, error: "El plan no está pendiente de revisión." };
-  const texto = comentario.trim();
-  if (decision === "observar" && texto.length < 10) return { success: false, error: "Escribe las observaciones para el equipo (al menos 10 caracteres)." };
+  const general = comentario.trim();
+
+  // Comentarios por elemento y por capítulo (solo los de elementos que siguen existiendo) más el general.
+  let capitulos: { id: string; titulo: string }[] = [];
+  let respuestas: Record<string, string> = {};
+  if (datos.protocolo) {
+    const { getProtocolo } = await import("./protocolo");
+    const prot = await getProtocolo(propuestaId);
+    if (prot.success) {
+      capitulos = prot.datos.etapa.espacios.map((e) => ({ id: e.id, titulo: e.titulo }));
+      respuestas = prot.datos.respuestas;
+    }
+  }
+  // Lo que muestra la pantalla gana sobre el borrador (puede faltar el último guardado automático).
+  const borrador = await leerBorradorPlan(propuestaId);
+  const cliente = Object.fromEntries(Object.entries(porElementoCliente ?? {}).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, v.slice(0, 4000)]));
+  const c = leerComentariosRevision({ ...borrador, secciones: { ...borrador.secciones, ...cliente, [SECCION_GENERAL]: general } }, { secciones: seccionesPlan(datos.plan.arbol, capitulos.map((x) => x.id)) });
+  const porElemento = Object.keys(c.secciones).filter((k) => k !== SECCION_GENERAL).length;
+  const problemas = problemasComentarios(c);
+  if (problemas.length) return { success: false, error: problemas[0] };
+  if (decision === "observar" && !porElemento && general.length < 10) return { success: false, error: "Escribe las observaciones para el equipo: en los elementos o capítulos que deben ajustar, o un comentario general (al menos 10 caracteres)." };
   // Investigación: el asesor emite su dictamen del protocolo por escrito, también al aprobar.
-  if (datos.protocolo && decision === "aprobar" && texto.length < 20) return { success: false, error: "Escribe el dictamen del protocolo y el plan (al menos 20 caracteres)." };
+  if (datos.protocolo && decision === "aprobar" && general.length < 20) return { success: false, error: "Escribe el dictamen del protocolo y el plan (al menos 20 caracteres)." };
+  const etiquetas = etiquetasPlan(datos.plan.arbol, capitulos);
+  // El general va primero; luego cada elemento en el orden del plan y del protocolo.
+  const orden = [SECCION_GENERAL, ...seccionesPlan(datos.plan.arbol, capitulos.map((x) => x.id))];
+  const ordenado = { ...c, secciones: Object.fromEntries(orden.filter((k) => c.secciones[k]).map((k) => [k, c.secciones[k]])) };
+  const texto = porElemento ? resumenComentariosRevision(ordenado, etiquetas, []) : general;
+  const guardar = { ...ordenado, version: versionPlan(datos.plan.arbol, textosCapitulos(capitulos.map((x) => x.id), respuestas)) };
 
   await db
     .update(planesTrabajo)
-    .set({ estado: decision === "aprobar" ? "aprobado" : "observado", comentarioAsesor: texto || null, revisadoPor: datos.miId, revisadoEn: new Date() })
+    .set({ estado: decision === "aprobar" ? "aprobado" : "observado", comentarioAsesor: texto || null, comentariosRevision: guardar, revisadoPor: datos.miId, revisadoEn: new Date() })
     .where(eq(planesTrabajo.propuestaId, propuestaId));
+  await db.delete(borradoresRevisionFicha).where(and(eq(borradoresRevisionFicha.propuestaId, propuestaId), eq(borradoresRevisionFicha.ambito, AMBITO_PLAN)));
   await registrarEvento({
     propuestaId,
     actorId: datos.miId,

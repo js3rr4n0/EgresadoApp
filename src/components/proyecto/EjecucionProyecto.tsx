@@ -7,7 +7,7 @@
 import Link from "next/link";
 import { Fragment, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { enviarInformeGeneral, enviarInformeIndividual, revisarInformeGeneral, type DatosEjecucion } from "@/app/actions/ejecucionProyecto";
+import { enviarInformeGeneral, enviarInformeIndividual, type DatosEjecucion } from "@/app/actions/ejecucionProyecto";
 import { actividadesDelPeriodo, adelantable, arrastradasAlPeriodo, avancePorNodo, ganttPlan, planIndividual, productosDe, responsables, type NodoPlan } from "@/lib/fichas/planTrabajo";
 import GanttProyecto from "./GanttProyecto";
 import { avanceObjetivo, ESTADO_ENTREGA, quienesEntregan } from "@/lib/fichas/entregasObjetivo";
@@ -633,7 +633,6 @@ export function InformesDelPeriodo({ datos }: { datos: DatosEjecucion }) {
   const { plan, informes, informe: modo, periodos, periodoActual } = datos;
   const solo = plan.equipo.length === 1;
   const [periodo, setPeriodo] = useState(periodoActual);
-  const [comentario, setComentario] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
   const [pendiente, iniciar] = useTransition();
   const esAsesor = plan.rol === "asesor";
@@ -743,21 +742,12 @@ export function InformesDelPeriodo({ datos }: { datos: DatosEjecucion }) {
             </button>
           )}
         </div>
+        {/* R4f: el asesor revisa el informe con la rúbrica en la pantalla del documento. */}
         {esAsesor && general?.estado === "enviado" && (
-          <div className="space-y-2 border-t border-slate-100 pt-3">
-            <textarea rows={2} value={comentario} onChange={(e) => setComentario(e.target.value)} aria-label="Observación del informe general"
-              placeholder="Observaciones para el equipo (obligatorias si solicita correcciones)"
-              className="w-full bg-white border border-border rounded-lg px-3 py-2 text-xs font-medium focus:ring-1 focus:ring-unicaes outline-none resize-none" />
-            <div className="flex justify-end gap-2">
-              <button type="button" disabled={pendiente} onClick={() => ejecutar(() => revisarInformeGeneral(plan.propuesta.id, periodo, "observar", comentario), "Observaciones enviadas al equipo.")}
-                className="px-5 py-2.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 font-extrabold text-xs disabled:opacity-50">
-                Solicitar correcciones
-              </button>
-              <button type="button" disabled={pendiente} onClick={() => ejecutar(() => revisarInformeGeneral(plan.propuesta.id, periodo, "aprobar", comentario), "Informe general aprobado.")}
-                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs disabled:opacity-50">
-                Aprobar informe general
-              </button>
-            </div>
+          <div className="flex justify-end border-t border-slate-100 pt-3">
+            <a href={enlace("general", periodo)} className="px-5 py-2.5 rounded-xl bg-unicaes hover:bg-unicaes-hover text-white font-extrabold text-xs shadow-md">
+              Revisar el informe con la rúbrica
+            </a>
           </div>
         )}
       </div>

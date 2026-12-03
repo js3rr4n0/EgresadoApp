@@ -3,11 +3,14 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { guardarComentariosInforme } from "@/app/actions/comentariosAsesor";
+import { guardarComentariosDecanatoPeriodo } from "@/app/actions/revisionInformeFicha";
 import { contarPalabras } from "@/lib/reglasRegistroActividad";
 import {
   CATEGORIAS_COMENTARIO,
+  categoriasComentario,
   COMENTARIO_MIN_PALABRAS,
   EJEMPLO_COMENTARIOS,
+  EJEMPLO_COMENTARIOS_FICHAS,
   PROPOSITO_COMENTARIOS,
   validarComentariosCompletos,
   tieneComentarios,
@@ -26,7 +29,10 @@ export default function ComentariosAsesorForm({
   inicial,
   editable,
   notasSemanales,
+  periodoFicha,
 }: {
+  /** R4f: informe de período de proyecto o investigación (se guarda en ese informe en lugar del mensual). */
+  periodoFicha?: { propuestaId: number; periodo: number; modalidad: string };
   informeId: number;
   inicial: ComentariosDecanato;
   editable: boolean;
@@ -51,13 +57,17 @@ export default function ComentariosAsesorForm({
   const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
 
-  const pendientes = validarComentariosCompletos({ respuestas, general });
+  const pendientes = validarComentariosCompletos({ respuestas, general }, periodoFicha?.modalidad);
+  // Proyecto e investigación: preguntas sin empresa ni supervisor.
+  const categorias = periodoFicha ? categoriasComentario(periodoFicha.modalidad) : CATEGORIAS_COMENTARIO;
   const completos = pendientes.length === 0;
 
   const guardar = async () => {
     setMensaje(null);
     setGuardando(true);
-    const res = await guardarComentariosInforme(informeId, { respuestas, general });
+    const res = periodoFicha
+      ? await guardarComentariosDecanatoPeriodo(periodoFicha.propuestaId, periodoFicha.periodo, { respuestas, general })
+      : await guardarComentariosInforme(informeId, { respuestas, general });
     setGuardando(false);
     if (res.success) {
       setMensaje({ tipo: "ok", texto: completos ? "Comentarios guardados y completos." : "Borrador de comentarios guardado." });
@@ -83,7 +93,7 @@ export default function ComentariosAsesorForm({
         </span>
       </div>
 
-      <AyudaEjemplo ejemplo={EJEMPLO_COMENTARIOS} />
+      <AyudaEjemplo ejemplo={periodoFicha ? EJEMPLO_COMENTARIOS_FICHAS : EJEMPLO_COMENTARIOS} />
 
       {precargado && (
         <div className="p-3 rounded-lg border border-blue-200 bg-blue-50 text-[11px] text-blue-900 font-semibold">
@@ -93,7 +103,7 @@ export default function ComentariosAsesorForm({
       )}
 
       <div className="space-y-4">
-        {CATEGORIAS_COMENTARIO.map((c, i) => {
+        {categorias.map((c, i) => {
           const n = contarPalabras(respuestas[c.id] || "");
           const ok = n >= COMENTARIO_MIN_PALABRAS;
           return (

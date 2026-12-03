@@ -336,7 +336,7 @@ export function validarDefinicion(def: DefinicionFicha): ProblemaFicha[] {
   for (const e of ejecuciones) {
     if (e.revisionAsesor) {
       for (const m of problemasConfigRevision(leerConfigRevision(e.revisionAsesor, def.modalidad))) problemas.push({ ubicacion: e.id, mensaje: `Revisión del asesor: ${m}` });
-      if ([...(Array.isArray(e.revisionAsesor.observaciones) ? e.revisionAsesor.observaciones : []), ...(Array.isArray(e.revisionAsesor.observacionesProductos) ? e.revisionAsesor.observacionesProductos : []), ...(Array.isArray(e.revisionAsesor.observacionesFinal) ? e.revisionAsesor.observacionesFinal : [])].some((o) => !o?.label?.trim())) problemas.push({ ubicacion: e.id, mensaje: "Revisión del asesor: hay una casilla de la rúbrica sin texto." });
+      if ([...(Array.isArray(e.revisionAsesor.observaciones) ? e.revisionAsesor.observaciones : []), ...(Array.isArray(e.revisionAsesor.observacionesProductos) ? e.revisionAsesor.observacionesProductos : []), ...(Array.isArray(e.revisionAsesor.observacionesInforme) ? e.revisionAsesor.observacionesInforme : []), ...(Array.isArray(e.revisionAsesor.observacionesFinal) ? e.revisionAsesor.observacionesFinal : [])].some((o) => !o?.label?.trim())) problemas.push({ ubicacion: e.id, mensaje: "Revisión del asesor: hay una casilla de la rúbrica sin texto." });
     }
   }
   // Pasantía (W3): el contenido del documento final que se configuró en la ejecución.

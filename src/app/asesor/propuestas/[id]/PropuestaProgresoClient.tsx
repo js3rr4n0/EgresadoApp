@@ -26,9 +26,11 @@ interface PropuestaProgresoClientProps {
   informeData?: any;
   /** Proyecto e investigación (H28): estado del plan de trabajo, para el estado de la propuesta. */
   estadoPlan?: string | null;
+  /** R7: revisión por paso de la propuesta con fichas (proyecto e investigación). */
+  revisionFicha?: React.ReactNode;
 }
 
-export default function PropuestaProgresoClient({ data, informeData, estadoPlan = null }: PropuestaProgresoClientProps) {
+export default function PropuestaProgresoClient({ data, informeData, estadoPlan = null, revisionFicha = null }: PropuestaProgresoClientProps) {
   const { propuesta, estudiante, empresa, supervisor, carta, actividades, detallesProyecto } = data;
 
   const [activeTab, setActiveTab] = useState<"datos" | "plan" | "primer_contacto" | "documentos">("datos");
@@ -532,7 +534,7 @@ export default function PropuestaProgresoClient({ data, informeData, estadoPlan 
             <div className="p-4 rounded-2xl border-2 border-amber-300 bg-amber-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-extrabold text-amber-950">Esta propuesta espera su revisión</p>
-                <p className="text-xs text-amber-900">Revise los objetivos y apruebe la propuesta o solicite ajustes. Al aprobarla, el equipo elabora {queSigue}.</p>
+                <p className="text-xs text-amber-900">Revise cada paso de la propuesta y apruébela o solicite ajustes. Al aprobarla, el equipo elabora {queSigue}.</p>
               </div>
               <button type="button" onClick={() => setActiveTab("plan")} className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shrink-0">
                 Ir a la revisión de la propuesta
@@ -673,10 +675,11 @@ export default function PropuestaProgresoClient({ data, informeData, estadoPlan 
               </h2>
               <p className="text-xs text-muted mt-2 leading-relaxed">
                 {conFicha
-                  ? `Revise el objetivo general y los objetivos específicos, y apruebe la propuesta o solicite ajustes (al final de esta página). Después de aprobada, el equipo elabora ${queSigue} en el sistema, y usted los revisa en su propia pantalla.`
+                  ? `Revise cada paso de la propuesta y coméntelo si hace falta: solicite los ajustes desde la revisión por paso o apruebe la propuesta al final de esta página. Después de aprobada, el equipo elabora ${queSigue} en el sistema, y usted los revisa en su propia pantalla.`
                   : "Revisa la programación de actividades mes por mes según las semanas de trabajo. Puedes realizar modificaciones a la descripción de cualquier actividad si es necesario (los cambios se sincronizarán con el estudiante). Además, al final de cada mes podrás revisar el informe mensual subido."}
               </p>
             </div>
+            {conFicha && revisionFicha}
             {/* Section Dictámenes Oficiales UNICAES */}
             <div className="bg-emerald-50/90 border border-emerald-200 p-5 rounded-2xl space-y-4 shadow-xs">
               <div className="flex items-center gap-3">
@@ -1242,7 +1245,7 @@ export default function PropuestaProgresoClient({ data, informeData, estadoPlan 
                 </h3>
                 <p className="text-xs text-slate-600 mt-0.5">
                   {conFicha
-                    ? `Una vez revisados los objetivos, apruebe la propuesta o solicite ajustes. Al aprobarla, el equipo elabora ${queSigue}.`
+                    ? `Una vez revisados los pasos, apruebe la propuesta (los ajustes se solicitan en la revisión por paso). Al aprobarla, el equipo elabora ${queSigue}.`
                     : "Una vez verificado el plan de trabajo u objetivos y sus correcciones, puedes aprobar la propuesta y generar el dictamen oficial."}
                 </p>
               </div>
@@ -1274,7 +1277,7 @@ export default function PropuestaProgresoClient({ data, informeData, estadoPlan 
                   <span>Generar Dictamen de Plan de Trabajo ↗</span>
                 </a>
 
-                <button
+                {!(conFicha && revisionFicha) && <button
                   type="button"
                   onClick={() => setShowAjustesModal(true)}
                   className="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs px-4 py-3 rounded-xl transition-all shadow-xs cursor-pointer active:scale-95"
@@ -1283,7 +1286,7 @@ export default function PropuestaProgresoClient({ data, informeData, estadoPlan 
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                   </svg>
                   <span>Solicitar Ajustes</span>
-                </button>
+                </button>}
               </div>
             </div>
           </div>

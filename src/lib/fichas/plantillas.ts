@@ -212,6 +212,7 @@ export function informeFinalProyectoNuevo(id: string): EtapaInformeFinal {
       apartado("if_bibliografia", "referencias", "Bibliografía", "Referencias en APA 7 y en orden alfabético, si se usaron", { obligatorio: false }),
       espacioProtocolo("if_modificaciones", "reporte_modificaciones", "Reporte de cambios, inconvenientes y modificaciones", "Se genera con los cambios, inconvenientes y modificaciones reportados en la bitácora"),
       // Q7 (20-nov-2026): proyecto también lleva la presentación pública y la carta de finalización.
+      cartaPresentacion(),
       apartado("if_presentacion", "presentacion_publica", "Evidencia de presentación pública", "Fecha, lugar, público y fotografías de la presentación"),
       espacioProtocolo("if_carta", "archivo", "Carta de finalización satisfactoria", "PDF de la carta; la revisa el asesor", {
         ayuda: "Suba la carta de finalización satisfactoria en PDF. El sistema no la verifica: la revisa el asesor.",
@@ -259,6 +260,7 @@ export function informeFinalNuevo(id: string): EtapaInformeFinal {
       espacioProtocolo("if_referencias", "referencias_citadas", "Citas y referencias", "Se genera con las fuentes citadas dentro del informe"),
       apartado("if_bibliografia", "referencias", "Bibliografía", "Fuentes consultadas o analizadas que no se citaron (las citadas pasan a «Citas y referencias»)", { precargarDe: "bibliografia", obligatorio: false }),
       // Entrega F4: presentación pública, derechos de autoría y anexos obligatorios.
+      cartaPresentacion(),
       apartado("if_presentacion", "presentacion_publica", "Evidencia de presentación pública", "Fecha, lugar, público y fotografías de la presentación"),
       espacioProtocolo("if_derechos", "derechos_autoria", "Derechos de autoría de la investigación", "Hoja fija; se edita en la ficha"),
       espacioProtocolo("if_carta", "archivo", "Carta de finalización satisfactoria", "PDF de la carta; la revisa el asesor", {
@@ -275,4 +277,16 @@ export function informeFinalNuevo(id: string): EtapaInformeFinal {
       }),
     ],
   };
+}
+
+/**
+ * Rúbrica del informe final (punto 16, 2-dic-2026): la carta del decanato con la fecha, la hora y el lugar de la
+ * presentación pública. El decanato se la comparte al equipo y el equipo la sube. Proyecto e investigación.
+ */
+export const ID_CARTA_PRESENTACION = "if_carta_presentacion";
+function cartaPresentacion() {
+  return espacioProtocolo(ID_CARTA_PRESENTACION, "archivo", "Carta de programación de la presentación pública", "PDF de la carta del decanato con la fecha, la hora y el lugar", {
+    ayuda: "Suba en PDF la carta que le compartió el decanato con la fecha, la hora y el lugar de la presentación pública de los resultados.",
+    parametros: parametrosPorDefecto("archivo", { tipos: ["pdf"], minimo: 1, maximo: 1 }),
+  });
 }

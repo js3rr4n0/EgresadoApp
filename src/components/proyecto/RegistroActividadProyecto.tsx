@@ -12,6 +12,7 @@ import TextoRedaccion from "@/app/egresado/reportes/actividad/[actividadId]/Text
 import { rutaEnPlan, enlaceActividad, ESTADO_ACTIVIDAD } from "./EjecucionProyecto";
 import EvidenciasActividad from "./EvidenciasActividad";
 import ModificacionCampo from "./ModificacionCampo";
+import DeclaracionAutoria from "@/app/egresado/reportes/DeclaracionAutoria";
 import type { EvidenciaCompleta } from "@/app/actions/evidenciasPlan";
 import { textosModalidad } from "@/lib/fichas/textosModalidad";
 import { elementoDe, TEXTOS_ELEMENTO } from "@/lib/fichas/elementosEjecucion";
@@ -80,6 +81,7 @@ export default function RegistroActividadProyecto({
   const [error, setError] = useState<string | null>(null);
   const [problemas, setProblemas] = useState<string[]>([]);
   const [okMsg, setOkMsg] = useState<string | null>(null);
+  const [declaracion, setDeclaracion] = useState<"si" | "no" | null>(null);
 
   const limiteEvidencias = datos.evidencias;
   // El avance se indica al final (notas del 13-nov-2026): primero las fechas, lo que se hizo, el resultado y las evidencias.
@@ -108,7 +110,7 @@ export default function RegistroActividadProyecto({
     setOkMsg(null);
     setProblemas([]);
     setSaving(modo);
-    const res = await guardarRegistroPlan(plan.propuesta.id, nodoId, periodo, valores, modo === "enviar");
+    const res = await guardarRegistroPlan(plan.propuesta.id, nodoId, periodo, valores, modo === "enviar", declaracion === "si");
     setSaving(null);
     if (!res.success) {
       setError(res.error);
@@ -366,6 +368,7 @@ export default function RegistroActividadProyecto({
 
       {editable && (
         <>
+          {pendientes.length === 0 && <DeclaracionAutoria valor={declaracion} onChange={setDeclaracion} que="la actividad" />}
           <div className="flex flex-col sm:flex-row gap-3 justify-end">
             <button type="button" onClick={() => guardar("borrador")} disabled={saving !== null}
               className="px-5 py-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-extrabold text-xs transition-colors disabled:opacity-50">
@@ -377,7 +380,7 @@ export default function RegistroActividadProyecto({
                 {saving === "siguiente" ? "Guardando..." : `Guardar y siguiente actividad (${siguiente.codigo})`}
               </button>
             )}
-            <button type="button" disabled={saving !== null || pendientes.length > 0}
+            <button type="button" disabled={saving !== null || pendientes.length > 0 || declaracion !== "si"}
               onClick={() => { if (window.confirm("¿Enviar esta actividad a su asesor designado? Mientras la revisa no podrá modificarla.")) guardar("enviar"); }}
               className="px-6 py-3 rounded-xl bg-unicaes hover:bg-unicaes-hover text-white font-extrabold text-xs shadow-md transition-all active:scale-95 disabled:opacity-50">
               {saving === "enviar" ? "Enviando..." : "Enviar actividad al asesor"}
