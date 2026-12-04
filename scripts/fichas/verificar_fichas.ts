@@ -77,6 +77,7 @@ import { seOfreceEn, sedesPorCarrera } from "../../src/lib/carrerasSedes";
 import { semaforoAntes, semaforoEjecucion, vencimientosCronograma } from "../../src/lib/seguimientoCoordinacion";
 import { contenidoPaso, leerRevisionPropuesta, leerVersionPropuesta, pasosCambiados, pasosComentados, versionPropuesta } from "../../src/lib/revision/revisionPropuesta";
 import type { Espacio as EspacioR7 } from "../../src/lib/fichas/tipos";
+import { actividadesCambiadas, codigoActividad, comentariosPorActividad, etiquetasCronograma, leerRevisionCronograma, leerVersionCronograma, seccionActividad, seccionesCronograma, versionCronograma } from "../../src/lib/revision/revisionCronograma";
 import { diasPorColumna, diasRango, problemaTopeAvance, referenciaAvance, referenciaRegistro } from "../../src/lib/fichas/avanceReferencia";
 import { capitulosCambiados, etiquetasPlan, leerRevisionPlan, leerVersionPlan, nodosCambiados, seccionCapitulo, seccionesPlan, textosCapitulos, versionPlan } from "../../src/lib/revision/revisionPlan";
 import { adelantable, periodosPlanificados, ganttPlan, responsables, actividadesDelPeriodo, arrastradasAlPeriodo, avancePorNodo, validarRegistroProyecto, faltaParaAvance, aplanar, cambioNoPermitido, cargaPorIntegrante, numerar, planEjemplo, planIndividual, productosDe, totalesNodo, validarPlanEquipo, type NodoPlan } from "../../src/lib/fichas/planTrabajo";
@@ -2338,6 +2339,23 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   const r2 = referenciaRegistro({ nodo, periodo: 2, registros: regs, diasColumna: dc, granularidad: "subperiodo", fechaInicio: "2026-01-08", fechaFin: "2026-01-14" })!;
   comprobar("Registro: cuentan los períodos anteriores enviados, no el borrador del período", r2.avanceAnterior === 50 && r2.diasAnteriores === 7 && r2.sugerida === 100);
   comprobar("Registro: subactividad y actividad sin planificar no tienen referencia", referenciaRegistro({ nodo: { ...nodo, nivel: 5 }, periodo: 1, registros: [], diasColumna: dc, granularidad: "subperiodo", fechaInicio: null, fechaFin: null }) === null && referenciaAvance({ ...base, montos: [0, 0, 0, 0], fechaInicio: null, fechaFin: null }) === null);
+}
+
+// 59. Cronograma de pasantía: corrección por actividad (notas del 3-dic-2026, llevadas a pasantía el 4-dic)
+{
+  const acts = [
+    { periodo: 1, semana: 1, numero: 1, titulo: "Inducción", descripcion: "Inducción a la empresa" },
+    { periodo: 1, semana: 2, numero: 1, titulo: "Diagnóstico", descripcion: "Diagnóstico del proceso" },
+  ];
+  comprobar("Cronograma: código y sección por actividad", codigoActividad(acts[1]) === "1.2.1" && seccionActividad("1.2.1") === "act:1.2.1" && seccionesCronograma(acts).join() === "general,act:1.1.1,act:1.2.1");
+  const guardado = JSON.parse(JSON.stringify({ secciones: { general: "Revise los tiempos", "act:1.2.1": "Detalle el diagnóstico" }, marcas: [], estandar: [], version: versionCronograma(acts) }));
+  const rev = leerRevisionCronograma(guardado);
+  comprobar("Cronograma: se leen los comentarios por actividad y el general", comentariosPorActividad(rev)["1.2.1"] === "Detalle el diagnóstico" && Object.keys(comentariosPorActividad(rev)).length === 1 && rev?.secciones.general === "Revise los tiempos");
+  comprobar("Cronograma: sin versión no es una revisión del cronograma (p. ej., la de una propuesta con ficha)", leerRevisionCronograma({ secciones: { general: "x" } }) === null && comentariosPorActividad(null) && Object.keys(comentariosPorActividad(null)).length === 0);
+  const v = leerVersionCronograma(guardado);
+  const editadas = [acts[0], { ...acts[1], descripcion: "Diagnóstico con entrevistas al personal" }, { periodo: 1, semana: 3, numero: 1, titulo: "Nueva", descripcion: "Actividad nueva" }];
+  comprobar("Cronograma: se marcan las actividades modificadas y las nuevas", [...actividadesCambiadas(v, editadas)].sort().join() === "1.2.1,1.3.1" && actividadesCambiadas(v, acts).size === 0 && actividadesCambiadas(null, editadas).size === 0);
+  comprobar("Cronograma: etiqueta con código y título para el resumen", etiquetasCronograma(acts)["act:1.1.1"] === "Actividad 1.1.1 (Inducción)");
 }
 
 console.log(fallas === 0 ? "\nTodo en orden." : `\n${fallas} comprobación(es) fallaron.`);

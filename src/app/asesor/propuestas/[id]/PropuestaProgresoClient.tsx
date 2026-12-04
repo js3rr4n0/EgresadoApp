@@ -7,6 +7,8 @@ import Link from "next/link";
 import { solicitarBajaProyectoAsesor } from "@/app/actions/coordinador";
 import InformePrimerContactoClient from "@/app/asesor/informes/primer-contacto/[id]/InformePrimerContactoClient";
 import DocumentosPropuestaSection from "@/components/coordinador/DocumentosPropuestaSection";
+import RevisionCronogramaPasantia from "@/components/revision/RevisionCronogramaPasantia";
+import type { RevisionCronograma } from "@/app/actions/revisionCronograma";
 
 interface PropuestaProgresoClientProps {
   data: {
@@ -28,9 +30,11 @@ interface PropuestaProgresoClientProps {
   estadoPlan?: string | null;
   /** R7: revisión por paso de la propuesta con fichas (proyecto e investigación). */
   revisionFicha?: React.ReactNode;
+  /** Pasantía: correcciones por actividad del cronograma (notas del 3-dic-2026, llevadas a pasantía el 4-dic). */
+  revisionCronograma?: RevisionCronograma | null;
 }
 
-export default function PropuestaProgresoClient({ data, informeData, estadoPlan = null, revisionFicha = null }: PropuestaProgresoClientProps) {
+export default function PropuestaProgresoClient({ data, informeData, estadoPlan = null, revisionFicha = null, revisionCronograma = null }: PropuestaProgresoClientProps) {
   const { propuesta, estudiante, empresa, supervisor, carta, actividades, detallesProyecto } = data;
 
   const [activeTab, setActiveTab] = useState<"datos" | "plan" | "primer_contacto" | "documentos">("datos");
@@ -676,7 +680,7 @@ export default function PropuestaProgresoClient({ data, informeData, estadoPlan 
               <p className="text-xs text-muted mt-2 leading-relaxed">
                 {conFicha
                   ? `Revise cada paso de la propuesta y coméntelo si hace falta: solicite los ajustes desde la revisión por paso o apruebe la propuesta al final de esta página. Después de aprobada, el equipo elabora ${queSigue} en el sistema, y usted los revisa en su propia pantalla.`
-                  : "Revisa la programación de actividades mes por mes según las semanas de trabajo. Puedes realizar modificaciones a la descripción de cualquier actividad si es necesario (los cambios se sincronizarán con el estudiante). Además, al final de cada mes podrás revisar el informe mensual subido."}
+                  : "Revisa la programación de actividades mes por mes según las semanas de trabajo. Para pedir una corrección, haz clic en el código de la actividad y escribe la observación: el egresado la verá marcada en su cronograma."}
               </p>
             </div>
             {conFicha && revisionFicha}
@@ -943,189 +947,8 @@ export default function PropuestaProgresoClient({ data, informeData, estadoPlan 
               </div>
             ) : (
               <div className="space-y-8">
-                {periodosUnicos.map((periodoNum) => {
-                  const actsMonth = actividadesList.filter((a) => (a.periodo || 1) === periodoNum);
-                  return (
-                    <div
-                      key={periodoNum}
-                      className="border border-border rounded-xl p-5 bg-slate-50/50 space-y-4 shadow-sm"
-                    >
-                      {/* Header del Mes / Período */}
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border pb-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-lg bg-brand-red text-white flex items-center justify-center font-extrabold text-sm">
-                            M{periodoNum}
-                          </div>
-                          <div>
-                            <h3 className="font-extrabold text-card-dark text-base">
-                              Mes {periodoNum} de Pasantía / Proyecto
-                            </h3>
-                            {(() => {
-                              const startDate = carta?.fechaInicio || propuesta?.fechaAprobacion || propuesta?.enviadaEn;
-                              let baseDate = new Date();
-                              if (startDate) {
-                                const d = new Date(startDate);
-                                if (!isNaN(d.getTime())) baseDate = d;
-                              }
-                              const target = new Date(baseDate.getFullYear(), baseDate.getMonth() + (periodoNum - 1), 1);
-                              const mName = target.toLocaleDateString("es-SV", { month: "long" });
-                              const mCap = mName.charAt(0).toUpperCase() + mName.slice(1);
-                              return (
-                                <p className="text-xs font-extrabold text-brand-red uppercase tracking-wide">
-                                  ({mCap} {target.getFullYear()})
-                                </p>
-                              );
-                            })()}
-                            <p className="text-xs text-slate-500">
-                              {actsMonth.length} actividades programadas en este mes
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* Informe Mensual al final del mes */}
-                        <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-lg border border-border shadow-xs">
-                          <span className="text-xs font-bold text-slate-700">Informe Mensual M{periodoNum}:</span>
-                          <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded">
-                            Pendiente / Al final del mes
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Vista Diagrama de Gantt / Tabla de semanas del mes */}
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs border-collapse bg-white rounded-lg border border-border overflow-hidden">
-                          <thead>
-                            <tr className="bg-slate-100 text-slate-700 font-bold uppercase tracking-wider">
-                              <th className="py-3 px-2 w-10 text-center">
-                                <input
-                                  type="checkbox"
-                                  checked={actsMonth.every((a) => selectedActIds.includes(a.id))}
-                                  onChange={() => {
-                                    const allMonthIds = actsMonth.map((a) => a.id);
-                                    const allSelected = allMonthIds.every((id) => selectedActIds.includes(id));
-                                    if (allSelected) {
-                                      setSelectedActIds((prev) => prev.filter((id) => !allMonthIds.includes(id)));
-                                    } else {
-                                      setSelectedActIds((prev) => Array.from(new Set([...prev, ...allMonthIds])));
-                                    }
-                                  }}
-                                  className="w-4 h-4 text-amber-600 rounded focus:ring-amber-500 cursor-pointer"
-                                  title="Seleccionar todas las actividades del mes"
-                                />
-                              </th>
-                              <th className="py-3 px-3 w-16 text-center">Semana</th>
-                              <th className="py-3 px-3 w-12 text-center">#</th>
-                              <th className="py-3 px-4">Descripción de Actividad</th>
-                              <th className="py-3 px-3 w-32 text-center">Acciones</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-border">
-                            {actsMonth.map((act) => {
-                              const isSelected = selectedActIds.includes(act.id);
-                              const isNewAct = act.esNueva;
-                              const isModAct = (act.descripcionAnterior && act.descripcionAnterior !== act.descripcion) || act.esModificada;
-
-                              return (
-                                <tr
-                                  key={act.id}
-                                  className={`transition-colors ${
-                                    isNewAct
-                                      ? "bg-emerald-50/80 border-l-4 border-emerald-500 hover:bg-emerald-100/50"
-                                      : isSelected
-                                      ? "bg-amber-50/80 border-l-4 border-amber-500"
-                                      : isModAct
-                                      ? "bg-indigo-50/40"
-                                      : "hover:bg-slate-50"
-                                  }`}
-                                >
-                                  <td className="py-3 px-2 text-center">
-                                    <input
-                                      type="checkbox"
-                                      checked={isSelected}
-                                      onChange={() => toggleSelectAct(act.id)}
-                                      className="w-4 h-4 text-amber-600 rounded focus:ring-amber-500 cursor-pointer"
-                                    />
-                                  </td>
-                                  <td className="py-3 px-3 text-center font-bold text-purple-900 bg-purple-50/50">
-                                    Sem {act.semana}
-                                  </td>
-                                  <td className="py-3 px-3 text-center font-mono font-bold text-slate-600">
-                                    {act.numero}
-                                  </td>
-                                  <td className="py-3 px-4">
-                                    <div className="space-y-1.5">
-                                      {/* Título de actividad (Gantt) diff */}
-                                      {act.tituloAnterior && act.tituloAnterior !== act.titulo && (
-                                        <div className="text-[11px] text-red-600 font-semibold flex items-center gap-1.5 flex-wrap">
-                                          <span className="line-through text-red-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
-                                            Título Original (Gantt): ~{act.tituloAnterior}~
-                                          </span>
-                                        </div>
-                                      )}
-                                      {act.titulo && (
-                                        <div className="text-[11px] font-extrabold text-purple-950 bg-purple-100/70 border border-purple-200 px-2.5 py-0.5 rounded-md inline-flex items-center gap-1">
-                                          <span className="text-purple-600 font-normal">Título (Gantt):</span> {act.titulo}
-                                        </div>
-                                      )}
-
-                                      {/* Descripción diff */}
-                                      {isNewAct ? (
-                                        <div className="flex items-center gap-2 flex-wrap pt-0.5">
-                                          <span className="text-[10px] bg-emerald-600 text-white font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                                            🟢 Nueva Actividad Añadida
-                                          </span>
-                                          <p className="text-emerald-950 font-bold leading-relaxed">
-                                            {act.descripcion}
-                                          </p>
-                                        </div>
-                                      ) : (
-                                        <>
-                                          {act.descripcionAnterior && act.descripcionAnterior !== act.descripcion && (
-                                            <div className="text-xs text-red-600 font-medium flex items-center gap-1.5 flex-wrap">
-                                              <span className="line-through text-red-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
-                                                Original Asesor: ~{act.descripcionAnterior}~
-                                              </span>
-                                            </div>
-                                          )}
-                                          <div className="flex items-center gap-2 flex-wrap">
-                                            <p className="text-slate-900 font-bold leading-relaxed">
-                                              {act.descripcion}
-                                            </p>
-                                            {isModAct && (
-                                              <span className="text-[10px] bg-emerald-100 text-emerald-900 border border-emerald-300 font-extrabold px-2 py-0.5 rounded-full uppercase">
-                                                ✓ (Corregido)
-                                              </span>
-                                            )}
-                                          </div>
-                                        </>
-                                      )}
-                                    </div>
-                                  </td>
-                                  <td className="py-3 px-3 text-center">
-                                    <div className="flex items-center justify-center gap-1.5 flex-wrap">
-                                      <button
-                                        onClick={() => {
-                                          if (!selectedActIds.includes(act.id)) {
-                                            setSelectedActIds((prev) => [...prev, act.id]);
-                                          }
-                                          setShowAjustesModal(true);
-                                        }}
-                                        className="text-xs bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold px-2 py-1 rounded transition-colors border border-amber-300 flex items-center gap-1"
-                                        title="Marcar esta actividad y añadir observación con motivo"
-                                      >
-                                        💬 Comentar
-                                      </button>
-                                    </div>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  );
-                })}
+                <RevisionCronogramaPasantia propuestaId={propuesta.id} actividades={actividadesList} revision={revisionCronograma}
+                  fechaBase={carta?.fechaInicio || propuesta?.fechaAprobacion || propuesta?.enviadaEn || null} />
 
                 {/* DIAGRAMA DE GANTT NUEVO Y COMPLETO ABAJO DEL PLAN DE TRABAJO */}
                 <div className="mt-8 border border-border rounded-xl p-5 bg-white space-y-4 shadow-sm">
@@ -1279,7 +1102,7 @@ export default function PropuestaProgresoClient({ data, informeData, estadoPlan 
 
                 {!(conFicha && revisionFicha) && <button
                   type="button"
-                  onClick={() => setShowAjustesModal(true)}
+                  onClick={() => (!conFicha && revisionCronograma?.puedeRevisar ? document.getElementById("decision-cronograma")?.scrollIntoView({ behavior: "smooth" }) : setShowAjustesModal(true))}
                   className="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs px-4 py-3 rounded-xl transition-all shadow-xs cursor-pointer active:scale-95"
                 >
                   <svg className="w-4 h-4 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1289,37 +1112,6 @@ export default function PropuestaProgresoClient({ data, informeData, estadoPlan 
                 </button>}
               </div>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Floating Sticky Selection Bar for Advisor */}
-      {selectedActIds.length > 0 && activeTab === "plan" && (
-        <div className="fixed bottom-6 right-6 z-40 bg-amber-950 text-white p-4 rounded-2xl shadow-2xl flex items-center gap-5 border-2 border-amber-500 animate-in fade-in zoom-in-95 max-w-xl">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-xl shrink-0">
-            📌
-          </div>
-          <div className="flex-1">
-            <h4 className="font-extrabold text-amber-100 text-sm">
-              {selectedActIds.length} actividad(es) seleccionada(s)
-            </h4>
-            <p className="text-xs text-amber-300">
-              Agrega el motivo por qué corregir cada una y envíalas al estudiante.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={() => setSelectedActIds([])}
-              className="px-3 py-2 text-xs font-bold text-amber-200 hover:text-white bg-amber-900/60 rounded-xl transition-colors"
-            >
-              Limpiar
-            </button>
-            <button
-              onClick={() => setShowAjustesModal(true)}
-              className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-amber-950 font-extrabold text-xs rounded-xl shadow-lg transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
-            >
-              ✏️ Solicitar Ajustes ({selectedActIds.length})
-            </button>
           </div>
         </div>
       )}

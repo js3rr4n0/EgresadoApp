@@ -10,10 +10,12 @@
 //   Propuesta 72 (inv.solo@prueba.test, asesor Marco Solis): el plan vuelve a «enviado» (primera revisión) y la
 //     propuesta a «aprobada», para recorrer las correcciones al plan: selección por ID, edición del objetivo observado
 //     y el aviso de «Ajustes recibidos».
+//   Propuesta 85 (prueba.empresa@uni.test, pasantía con ficha y 20 actividades): queda en revisión del asesor Marco
+//     Solis, para recorrer la corrección por actividad del cronograma (4-dic-2026).
 //
 // Uso: npx tsx --env-file=.env.local scripts/fichas/demo_ajustes_3dic.ts [--restaurar]
 // Se puede ejecutar más de una vez. --restaurar deja las dos propuestas como estaban (en ejecución, plan aprobado,
-// 1.4.1.1 solo en P2·S1, sin el registro de 1.3.1.1 ni la entrega del objetivo 1.3).
+// 1.4.1.1 solo en P2·S1, sin el registro de 1.3.1.1 ni la entrega del objetivo 1.3) y la 85 en redacción sin asesor.
 import { and, eq } from "drizzle-orm";
 import { db } from "../../src/lib/db";
 import { borradoresRevisionFicha, entregasObjetivo, evidenciasPlan, planesTrabajo, propuestas, registrosPlan } from "../../src/lib/schema";
@@ -22,6 +24,7 @@ import { exigirBaseDesarrollo } from "./guardia";
 
 const PROP_EJEC = 73;
 const PROP_PLAN = 72;
+const PROP_PASANTIA = 85;
 const ASESOR = 39;
 const ACT_REFERENCIA = "e8e2fb5f-a03a-499d-8389-bc24b4ced142"; // 1.4.1.1
 const ACT_OBJETIVO_13 = "21ceee12-b373-4f13-a40e-6a8e4b2dbd4c"; // 1.3.1.1
@@ -94,6 +97,11 @@ async function preparar() {
     .where(eq(planesTrabajo.propuestaId, PROP_PLAN));
   await db.delete(borradoresRevisionFicha).where(and(eq(borradoresRevisionFicha.propuestaId, PROP_PLAN), eq(borradoresRevisionFicha.ambito, "plan")));
   console.log(`Plan de la propuesta ${PROP_PLAN} enviado al asesor (propuesta en estado «aprobada»).`);
+
+  // 4. Pasantía en revisión del asesor (cronograma por actividad).
+  await db.update(propuestas).set({ estado: "coordinador_asignado", asesorId: ASESOR, enviadaEn: ahora, observaciones: null, comentariosRevision: null }).where(eq(propuestas.id, PROP_PASANTIA));
+  await db.delete(borradoresRevisionFicha).where(and(eq(borradoresRevisionFicha.propuestaId, PROP_PASANTIA), eq(borradoresRevisionFicha.ambito, "cronograma")));
+  console.log(`Pasantía ${PROP_PASANTIA} en revisión del asesor ${ASESOR}.`);
 }
 
 async function restaurar() {
@@ -107,7 +115,9 @@ async function restaurar() {
     .set({ estado: "aprobado", revisadoEn: REVISADO_72, revisadoPor: ASESOR, comentarioAsesor: null, comentariosRevision: null })
     .where(eq(planesTrabajo.propuestaId, PROP_PLAN));
   await db.delete(borradoresRevisionFicha).where(and(eq(borradoresRevisionFicha.propuestaId, PROP_PLAN), eq(borradoresRevisionFicha.ambito, "plan")));
-  console.log("Propuestas 72 y 73 restauradas.");
+  await db.update(propuestas).set({ estado: "redactando", asesorId: null, enviadaEn: null, observaciones: null, comentariosRevision: null }).where(eq(propuestas.id, PROP_PASANTIA));
+  await db.delete(borradoresRevisionFicha).where(and(eq(borradoresRevisionFicha.propuestaId, PROP_PASANTIA), eq(borradoresRevisionFicha.ambito, "cronograma")));
+  console.log("Propuestas 72, 73 y 85 restauradas.");
 }
 
 (async () => {

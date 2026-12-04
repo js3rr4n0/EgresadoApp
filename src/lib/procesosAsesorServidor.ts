@@ -4,7 +4,7 @@ import "server-only";
 
 import { and, eq, inArray, isNotNull, notInArray, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { carreras, empresas, integrantesProyecto, periodos, propuestas, usuarios } from "@/lib/schema";
+import { carreras, empresas, historialEstados, integrantesProyecto, periodos, propuestas, usuarios } from "@/lib/schema";
 import { calcularPreEjecucion, isoDia, DIAS_PREEJECUCION } from "@/lib/seguimientoCohortes";
 import { datosPreEjecucion } from "@/lib/preEjecucionServidor";
 import { compararUrgencia, etapaDe, pendientesAsesor, pestanaDe, requisitosProceso, type EtapaProceso, type RequisitoProceso } from "@/lib/procesosAsesor";
@@ -30,6 +30,8 @@ export interface ProcesoAsesor {
   requisitos: RequisitoProceso[];
   pendientesAsesor: number;
   asesorId: number | null;
+  /** La propuesta volvió con los ajustes que pidió el asesor (para destacarla en la revisión). */
+  reenviada: boolean;
 }
 
 const COLUMNAS_PROCESO = {
@@ -69,7 +71,7 @@ async function armarProcesos(props: FilaProceso[]): Promise<ProcesoAsesor[]> {
   const hoy = isoDia(new Date());
   const ids = props.map((p) => p.id);
 
-  const [lideres, miembros, emps, cohortes, datos] = await Promise.all([
+  const [lideres, miembros, emps, cohortes, datos, reenvios] = await Promise.all([
     db
       .select({ id: usuarios.id, nombre: usuarios.nombreCompleto, carnet: usuarios.carnet, carrera: carreras.nombre })
       .from(usuarios)
@@ -83,7 +85,10 @@ async function armarProcesos(props: FilaProceso[]): Promise<ProcesoAsesor[]> {
     db.select({ id: empresas.id, nombre: empresas.nombre }).from(empresas).where(inArray(empresas.id, [...new Set(props.map((p) => p.empresaId).filter((x): x is number => x != null))].concat(-1))),
     db.select().from(periodos).where(inArray(periodos.id, [...new Set(props.map((p) => p.periodoId))])),
     datosPreEjecucion(props, hoy),
+    db.selectDistinct({ propuestaId: historialEstados.propuestaId }).from(historialEstados)
+      .where(and(inArray(historialEstados.propuestaId, ids), eq(historialEstados.a, "ajustes_completados"))),
   ]);
+  const reenviadas = new Set(reenvios.map((r) => r.propuestaId));
 
   const lista: ProcesoAsesor[] = [];
   for (const p of props) {
@@ -118,6 +123,7 @@ async function armarProcesos(props: FilaProceso[]): Promise<ProcesoAsesor[]> {
       requisitos,
       pendientesAsesor: pendientesAsesor(etapa, requisitos),
       asesorId: p.asesorId,
+      reenviada: reenviadas.has(p.id),
     });
   }
   return lista.sort((a, b) => compararUrgencia({ ...a, diasRestantes: a.dias?.restantes ?? null }, { ...b, diasRestantes: b.dias?.restantes ?? null }));

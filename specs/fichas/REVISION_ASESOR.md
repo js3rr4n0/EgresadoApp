@@ -283,3 +283,26 @@ específicos en azul; selección por ID, fila «Corrección solicitada», barra 
 requieren ajustes» con enlace a cada fila; «Editar objetivo»), `ajustarObjetivoPlan` en `actions/planTrabajo.ts` (evento
 `objetivo_ajustado`), `requisitosProceso(..., { propuestaId, reenviado })` y la fila destacada en `asesor/ProcesosAsesor.tsx`.
 Probado con la propuesta 71 como asesor y como líder (restaurada). Pruebas: sección 57.
+
+## 10. Cronograma de pasantía por actividad (4-dic-2026)
+
+Las mejoras del §9 llevadas al cronograma de la propuesta de pasantía (antes el asesor solo escribía un texto general):
+
+- **Asesor** (`components/revision/RevisionCronogramaPasantia.tsx`, pestaña del plan en `asesor/propuestas/[id]`): un
+  bloque por mes con su tabla (código, semana, actividad) en letra de 14 px. Clic en el código (1.2.2) marca la fila y
+  abre «Corrección solicitada» con guardado automático (borrador de ámbito `cronograma`). Barra fija con el conteo y la
+  decisión al final con la lista, el comentario general y «Solicitar ajustes». En una segunda revisión, las actividades
+  editadas llevan «Cambió desde tu revisión» y debajo «Tu corrección anterior».
+- **Egresado** (`components/ActividadesForm.tsx`): arriba «N actividad(es) requieren ajustes» con un botón por código
+  que abre el período y lleva a la fila; la fila va en ámbar con la corrección debajo y cada período dice «N por
+  ajustar».
+- **Datos:** `propuestas.comentarios_revision` con las correcciones por código (`act:P.S.N`) y la huella de cada
+  actividad (`lib/revision/revisionCronograma.ts`, acciones en `actions/revisionCronograma.ts`). La solicitud usa la de
+  siempre (`solicitarAjustesPropuestaAsesor`: estado, historial y aviso) con el resumen en `observaciones`. Al aprobar se
+  borran los borradores de `propuesta` y `cronograma`.
+- **Panel del asesor:** la propuesta en revisión se resalta como el plan del §9 (punto que late, «Lista para revisar» o
+  «Ajustes recibidos» y el botón «Revisar propuesta»), en todas las modalidades.
+- El punto 3 del §9 (editar el objetivo observado) no aplica: en pasantía el egresado ya edita sus actividades.
+
+**Hecho (4-dic-2026, sin commit).** Probado con la propuesta 85 (prueba.empresa@uni.test, Marco Solis): solicitud con
+2 correcciones, vista del egresado, reenvío con la 2.2.2 editada y segunda revisión. Pruebas: sección 59.

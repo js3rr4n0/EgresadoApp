@@ -9,6 +9,8 @@ import { REGLAS_FASE1, type ReglasPasantia } from "@/lib/reglasPasantia";
 
 interface Actividad {
   id: string; // internal id for UI
+  /** Código con el que llegó del servidor (el que comentó el asesor); las nuevas no tienen. */
+  codigoInicial?: string;
   periodo: number;
   semana: number;
   titulo: string;
@@ -32,6 +34,8 @@ interface ActividadesFormProps {
   initialFechas: { fechaInicio: string; fechaFin: string };
   initialActividades: any[];
   observaciones?: string | null;
+  /** Correcciones del asesor por actividad (código → texto) y su comentario general (notas del 3-dic-2026). */
+  revision?: { general: string | null; porActividad: Record<string, string> } | null;
 }
 
 export default function ActividadesForm({
@@ -39,6 +43,7 @@ export default function ActividadesForm({
   initialFechas,
   initialActividades,
   observaciones,
+  revision = null,
   pasoSiguiente = 6,
   pasoAnterior = 4,
   reglas = REGLAS_FASE1,
@@ -69,6 +74,7 @@ export default function ActividadesForm({
       setActividades(
         sorted.map((a) => ({
           id: crypto.randomUUID(),
+          codigoInicial: `${a.periodo}.${a.semana}.${a.numero}`,
           periodo: a.periodo,
           semana: a.semana,
           titulo: a.titulo || "",
@@ -239,6 +245,14 @@ export default function ActividadesForm({
     }
   };
 
+  // Correcciones del asesor: cada una sigue a su actividad aunque cambie de semana o de número.
+  const correccion = (a: Actividad) => (a.codigoInicial ? revision?.porActividad[a.codigoInicial] ?? null : null);
+  const observadas = actividades.filter((a) => correccion(a));
+  const irAActividad = (a: Actividad) => {
+    setSelectedPeriodo(a.periodo);
+    setTimeout(() => document.getElementById(`actividad-${a.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+  };
+
   const currentPeriodActs = actividades
     .filter((a) => a.periodo === selectedPeriodo)
     .sort((a, b) => a.semana - b.semana);
@@ -254,6 +268,28 @@ export default function ActividadesForm({
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
           </svg>
           <div className="flex-1">{error}</div>
+        </div>
+      )}
+
+      {(observadas.length > 0 || !!revision?.general) && (
+        <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-5 space-y-3">
+          <div>
+            <h3 className="text-base font-extrabold text-amber-950">
+              {observadas.length > 0 ? `${observadas.length} actividad(es) requieren ajustes` : "Observaciones del docente asesor"}
+            </h3>
+            {observadas.length > 0 && <p className="text-xs text-amber-900">Tu docente asesor marcó estas actividades. Haz clic en el código para ir a cada una, corrígela y, al terminar, reenvía la propuesta.</p>}
+          </div>
+          {revision?.general && <p className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm text-amber-950 whitespace-pre-wrap"><strong>Comentario general:</strong> {revision.general}</p>}
+          <ul className="space-y-1.5">
+            {observadas.map((a) => (
+              <li key={a.id} className="flex items-start gap-2 text-sm">
+                <button type="button" onClick={() => irAActividad(a)} className="shrink-0 rounded-md bg-amber-500 px-2 py-0.5 font-mono text-xs font-extrabold text-white hover:bg-amber-600">
+                  {a.codigoInicial}
+                </button>
+                <span className="text-amber-950"><strong>{a.titulo || "Sin título"}:</strong> {correccion(a)}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -316,6 +352,7 @@ export default function ActividadesForm({
                 const isActive = selectedPeriodo === p.num;
                 const pActs = actividades.filter((a) => a.periodo === p.num);
                 const isComplete = pActs.length >= reglas.semanasPorPeriodo;
+                const conAjustes = pActs.filter((a) => correccion(a)).length;
 
                 return (
                   <button
@@ -338,6 +375,9 @@ export default function ActividadesForm({
                       </div>
 
                       <div className="flex items-center gap-1">
+                        {conAjustes > 0 && (
+                          <span className="text-[10px] font-extrabold text-white bg-amber-500 px-2 py-0.5 rounded-full">{conAjustes} por ajustar</span>
+                        )}
                         {isComplete ? (
                           <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                             ✓ {pActs.length} acts
@@ -415,8 +455,9 @@ export default function ActividadesForm({
                       const minWeek = idx > 0 ? currentPeriodActs[idx - 1].semana : 1;
                       const numero = idx + 1;
                       const codigo = `${act.periodo}.${act.semana}.${numero}`;
-                      return (
-                        <tr key={act.id} className="border-b border-border last:border-0 hover:bg-slate-50/50">
+                      const obs = correccion(act);
+                      return [
+                        <tr key={act.id} id={`actividad-${act.id}`} className={`border-b border-border last:border-0 ${obs ? "bg-amber-50 border-l-4 border-l-amber-500" : "hover:bg-slate-50/50"}`}>
                           <td className="px-3 py-3">
                             <select
                               value={act.semana > maxWeeks ? maxWeeks : act.semana}
@@ -476,8 +517,18 @@ export default function ActividadesForm({
                               </svg>
                             </button>
                           </td>
-                        </tr>
-                      );
+                        </tr>,
+                        obs ? (
+                          <tr key={`${act.id}-obs`} className="bg-amber-50 border-l-4 border-l-amber-500 border-b border-amber-200">
+                            <td colSpan={6} className="px-3 pb-3 pt-0">
+                              <p className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs text-amber-950 whitespace-pre-wrap">
+                                <span className="mr-2 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-extrabold uppercase text-white">Requiere ajustes</span>
+                                <strong>Corrección del asesor ({act.codigoInicial}):</strong> {obs}
+                              </p>
+                            </td>
+                          </tr>
+                        ) : null,
+                      ];
                     })
                   )}
                 </tbody>

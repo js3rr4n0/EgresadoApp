@@ -180,10 +180,28 @@ export function DetalleAntesEjecucion({ p }: { p: ProcesoAsesor }) {
       )}
 
       {/* Lo que toca según la etapa */}
+      {/* Notas del 3-dic-2026, punto 5 (también para la propuesta): lo que toca revisar llama la atención y lleva a ello. */}
       {p.etapa === "revision" && (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-800">
-          Pendiente: revisa la propuesta y apruébala o pide ajustes. Al aprobarla siguen los requisitos de los 21 días.
-        </p>
+        <div className="rounded-lg border-l-4 border-l-red-600 border border-red-200 bg-red-50 px-3 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-600" />
+              </span>
+              <span className="text-xs font-extrabold text-red-900">Propuesta</span>
+              <span className="rounded-full bg-red-700 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">{p.reenviada ? "Ajustes recibidos" : "Lista para revisar"}</span>
+            </span>
+            <Link href={`/asesor/propuestas/${p.id}`} className="shrink-0 rounded-lg bg-brand-red px-3 py-1.5 text-xs font-extrabold text-white shadow-sm hover:bg-brand-red-hover">
+              Revisar propuesta →
+            </Link>
+          </div>
+          <p className="mt-1 text-[11px] font-semibold text-red-900">
+            {p.reenviada
+              ? "El egresado reenvió la propuesta con los ajustes que pediste: revísala de nuevo y apruébala o pide más ajustes."
+              : "Revisa la propuesta y apruébala o pide ajustes. Al aprobarla siguen los requisitos de los 21 días."}
+          </p>
+        </div>
       )}
       {p.etapa === "ajustes" && (
         <p className="rounded-lg border border-border bg-gray-50 px-3 py-2 text-xs text-gray-700">

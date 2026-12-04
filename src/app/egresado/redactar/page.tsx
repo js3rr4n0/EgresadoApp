@@ -43,6 +43,7 @@ import { esRecurso, recursoCompleto } from "@/lib/fichas/elementosRecurso";
 import RecursoEspacioForm from "@/components/proyecto/RecursoEspacioForm";
 import { reglasDeDefinicion } from "@/lib/reglasPasantia";
 import { leerRevisionPropuesta } from "@/lib/revision/revisionPropuesta";
+import { comentariosPorActividad, leerRevisionCronograma } from "@/lib/revision/revisionCronograma";
 
 /** Formulario de la fase 1 que atiende cada espacio de la ficha de proyecto (entrega P2). */
 type TipoPasoProyecto = "equipo" | "revision" | "portada" | "empresa" | "supervisor" | "actores" | "carta" | "cronograma" | "justificacion_pasantia" | "problema" | "justificacion" | "alcance" | "objetivos" | "documentos" | "texto" | "recurso" | "propio" | "no_disponible";
@@ -147,6 +148,9 @@ export default async function EgresadoPage({
   // R7 (specs/fichas/REVISION_ASESOR.md): en proyecto e investigación el asesor comenta cada paso; con ajustes, el equipo
   // puede abrir los pasos comentados además del de objetivos, y cada uno muestra su comentario.
   const revisionAsesor = isMultiUserFlow && hasAdvisorObservations ? leerRevisionPropuesta(propuesta.comentariosRevision) : null;
+  // Pasantía (notas del 3-dic-2026, llevadas a pasantía): correcciones del asesor por actividad del cronograma.
+  const revisionCronograma = isPasantiaFicha && hasAdvisorObservations ? leerRevisionCronograma(propuesta.comentariosRevision) : null;
+  const porActividadCronograma = comentariosPorActividad(revisionCronograma);
   const comentarioDePaso = (num: number) => {
     const id = pasosProyecto.find((p) => p.num === num)?.espacio.id;
     return id && id !== "general" ? revisionAsesor?.secciones[id] ?? null : null;
@@ -422,12 +426,20 @@ export default async function EgresadoPage({
             </div>
           </div>
 
+          {revisionCronograma ? (
+            <p className="p-4 bg-white/90 rounded-xl border border-amber-200 text-sm text-amber-950 font-semibold shadow-xs">
+              {Object.keys(porActividadCronograma).length > 0
+                ? `El asesor marcó ${Object.keys(porActividadCronograma).length} actividad(es) del cronograma: abajo aparecen resaltadas, cada una con su corrección.`
+                : "El asesor dejó un comentario general: lo encuentras arriba del cronograma."}
+            </p>
+          ) : (
           <div className="p-4 bg-white/90 rounded-xl border border-amber-200 text-xs text-amber-950 leading-relaxed font-semibold shadow-xs">
             <strong className="block text-amber-950 uppercase text-[10px] font-extrabold mb-1 tracking-wider">
               📍 Indicaciones y Actividades a Corregir:
             </strong>
             <p className="whitespace-pre-wrap">{propuesta.observaciones}</p>
           </div>
+          )}
         </div>
       )}
 
@@ -662,6 +674,7 @@ export default async function EgresadoPage({
                       <p className="text-sm text-muted mb-8">{e.descripcion || "Registra las actividades del plan por períodos."}</p>
                       <ActividadesForm propuestaId={propuesta.id} initialFechas={{ fechaInicio: cartaData?.fechaInicio || "", fechaFin: cartaData?.fechaFin || "" }}
                         initialActividades={actividadesList} observaciones={propuesta.observaciones} reglas={reglasPasantia}
+                        revision={revisionCronograma ? { general: revisionCronograma.secciones.general ?? null, porActividad: porActividadCronograma } : null}
                         pasoSiguiente={currentStep + 1} pasoAnterior={Math.max(1, currentStep - 1)} />
                     </div>
                   )}

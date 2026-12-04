@@ -11,6 +11,7 @@ import ConstanciaSinSupervisor from "@/components/revisarPropuesta/ConstanciaSin
 import { estadoPlanDePropuesta } from "@/app/actions/planTrabajo";
 import { getRevisionPropuestaFicha } from "@/app/actions/revisionPropuestaFicha";
 import RevisionPropuestaPasos from "@/components/revision/RevisionPropuestaPasos";
+import { getRevisionCronograma } from "@/app/actions/revisionCronograma";
 
 export default async function AsesorPropuestaProgresoPage({
   params,
@@ -81,6 +82,8 @@ export default async function AsesorPropuestaProgresoPage({
 
   // R7: revisión por paso de la propuesta con fichas (proyecto e investigación; solo el asesor asignado).
   const revFicha = (res.data as { propuesta: { tipo: string } }).propuesta.tipo !== "pasantia" ? await getRevisionPropuestaFicha(pId) : null;
+  // Pasantía: correcciones por actividad del cronograma (solo el asesor asignado).
+  const revCronograma = (res.data as { propuesta: { tipo: string } }).propuesta.tipo === "pasantia" ? await getRevisionCronograma(pId) : null;
 
   return (
     <>
@@ -121,6 +124,7 @@ export default async function AsesorPropuestaProgresoPage({
         estadoPlan={estadoPlan}
         data={res.data as any}
         informeData={informeData}
+        revisionCronograma={revCronograma?.success ? revCronograma.revision : null}
         revisionFicha={revFicha?.success ? <RevisionPropuestaPasos key="revision-por-paso" propuestaId={pId} revision={revFicha.revision} /> : null}
       />
     </>

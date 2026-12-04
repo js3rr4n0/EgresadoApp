@@ -13,7 +13,8 @@ Todas las cuentas usan la contraseña `Test123!`.
 |---|---|---|
 | inv.apartados@prueba.test | Egresado | Propuesta 73, investigación individual en ejecución (período 2) |
 | inv.solo@prueba.test | Egresado | Propuesta 72, investigación individual con el plan enviado al asesor |
-| Marco.solis@catolica.edu.sv | Asesor | Asesor de las dos propuestas |
+| prueba.empresa@uni.test | Egresado | Propuesta 85, pasantía con ficha (20 actividades) en revisión del asesor |
+| Marco.solis@catolica.edu.sv | Asesor | Asesor de las tres propuestas |
 
 ## 1. Porcentaje de referencia (egresado, propuesta 73)
 
@@ -82,6 +83,23 @@ Todas las cuentas usan la contraseña `Test123!`.
 
 Al terminar, `--restaurar` deja la propuesta 72 otra vez en ejecución con el plan aprobado. Los objetivos que hayas
 editado se quedan como los dejaste.
+
+## 5. Cronograma de pasantía por actividad (asesor y egresado, propuesta 85)
+
+Estado actual (4-dic-2026): ya se hizo una ronda. Marco pidió corregir la 1.2.2 y la 2.2.2, y el egresado reenvió con
+la 2.2.2 renombrada («Módulo de préstamos: registro de solicitudes»).
+
+1. Entra como Marco: en el panel, la pasantía aparece resaltada con «Ajustes recibidos». Pulsa «Revisar propuesta».
+2. En «Visualizar plan de trabajo», el cronograma va por meses. La 2.2.2 dice «Cambió desde tu revisión» y debajo «Tu
+   corrección anterior».
+3. Haz clic en un código para marcarlo y escribe la corrección (se guarda sola). La barra de abajo lleva a la decisión;
+   ahí pulsa «Solicitar ajustes».
+4. Entra como prueba.empresa@uni.test y abre la propuesta: en «Descripción de actividades» aparece «N actividad(es)
+   requieren ajustes». Cada código lleva a su fila, marcada con la corrección debajo.
+5. Corrige, guarda y pulsa «Reenviar Propuesta Ajustada».
+
+Para empezar desde la primera revisión, correr el script sin `--restaurar` (esto también vuelve a preparar la 72 y la 73).
+`--restaurar` deja la 85 en redacción y sin asesor. Los títulos de actividades que cambies se quedan como los dejaste.
 
 ## No incluido
 

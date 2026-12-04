@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { guardarComentarioPlan } from "@/app/actions/planTrabajo";
 import { guardarComentarioPropuesta } from "@/app/actions/revisionPropuestaFicha";
+import { guardarComentarioCronograma } from "@/app/actions/revisionCronograma";
 
 export interface PropsComentarioPlan {
   propuestaId: number;
@@ -21,11 +22,15 @@ export interface PropsComentarioPlan {
   /** Abre la caja sin pulsar «Comentar» (capítulos del protocolo). */
   abierto?: boolean;
   onCambio?: (seccion: string, texto: string) => void;
-  /** Dónde se guarda el borrador: el plan (R6) o la propuesta (R7). */
-  destino?: "plan" | "propuesta";
+  /** Dónde se guarda el borrador: el plan (R6), la propuesta (R7) o el cronograma de pasantía. */
+  destino?: "plan" | "propuesta" | "cronograma";
+  /** A quién va dirigido el comentario, para el texto de ayuda (por defecto, «el equipo»). */
+  para?: string;
 }
 
-export default function ComentarioPlan({ propuestaId, seccion, etiqueta, editable, inicial = "", anterior, cambio, abierto, onCambio, destino = "plan" }: PropsComentarioPlan) {
+const GUARDAR = { plan: guardarComentarioPlan, propuesta: guardarComentarioPropuesta, cronograma: guardarComentarioCronograma };
+
+export default function ComentarioPlan({ propuestaId, seccion, etiqueta, editable, inicial = "", anterior, cambio, abierto, onCambio, destino = "plan", para = "el equipo" }: PropsComentarioPlan) {
   const [texto, setTexto] = useState(inicial);
   const [abrir, setAbrir] = useState(!!abierto || !!inicial);
   const [estado, setEstado] = useState<"" | "guardando" | "guardado" | "error">("");
@@ -37,7 +42,7 @@ export default function ComentarioPlan({ propuestaId, seccion, etiqueta, editabl
     const t = pendiente.current;
     pendiente.current = null;
     setEstado("guardando");
-    const r = await (destino === "propuesta" ? guardarComentarioPropuesta : guardarComentarioPlan)(propuestaId, seccion, t);
+    const r = await GUARDAR[destino](propuestaId, seccion, t);
     setEstado(r.success ? "guardado" : "error");
   };
   // Al salir de la pantalla (otro capítulo, la otra pestaña) se guarda lo que falte.
@@ -70,7 +75,7 @@ export default function ComentarioPlan({ propuestaId, seccion, etiqueta, editabl
       ) : (
         <div>
           <textarea value={texto} onChange={(e) => cambiar(e.target.value)} rows={2} maxLength={4000} aria-label={`Comentario sobre ${etiqueta}`}
-            placeholder={`Comentario para el equipo sobre ${etiqueta}`}
+            placeholder={`Comentario para ${para} sobre ${etiqueta}`}
             className="w-full rounded-md border border-amber-300 bg-amber-50/60 px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-amber-300 resize-y" />
           <span className="text-[10px] text-gray-400">{estado === "guardando" ? "Guardando…" : estado === "guardado" ? "Guardado en el borrador" : estado === "error" ? "No se pudo guardar" : ""}</span>
         </div>

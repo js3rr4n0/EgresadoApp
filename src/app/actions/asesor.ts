@@ -13,7 +13,7 @@ import {
   detallesProyecto,
   notificaciones,
 } from "@/lib/schema";
-import { eq, and, desc, asc } from "drizzle-orm";
+import { eq, and, desc, asc, inArray } from "drizzle-orm";
 import { getSession } from "@/lib/session";
 import { revalidatePath } from "next/cache";
 import { notificarEquipo } from "@/lib/notificarEquipo";
@@ -557,9 +557,9 @@ export async function aprobarPropuestaAsesor(propuestaId: number) {
       usuarioId: session.userId,
     });
 
-    // R7: al aprobar, el borrador de la revisión por paso ya no sirve.
+    // R7: al aprobar, el borrador de la revisión por paso (o del cronograma de pasantía) ya no sirve.
     const { borradoresRevisionFicha } = await import("@/lib/schema");
-    await db.delete(borradoresRevisionFicha).where(and(eq(borradoresRevisionFicha.propuestaId, propuestaId), eq(borradoresRevisionFicha.ambito, "propuesta")));
+    await db.delete(borradoresRevisionFicha).where(and(eq(borradoresRevisionFicha.propuestaId, propuestaId), inArray(borradoresRevisionFicha.ambito, ["propuesta", "cronograma"])));
 
     await notificarEquipo(prop.id, "propuesta_aprobada", `¡Felicidades! Tu asesor designado ha aprobado tu plan de trabajo y propuesta #${prop.numero}.`);
 
