@@ -126,7 +126,7 @@ export default function TablaSolicitudesCoordinacion({
                     {f.respuesta && <span className="mt-1 block text-gray-500">Respuesta: {f.respuesta}</span>}
                   </td>
                   <td className="px-3 py-3 text-xs">
-                    <span className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-bold ${f.porAtender ? "border-amber-300 bg-amber-50 text-amber-900" : "border-gray-300 bg-white text-gray-700"}`}>
+                    <span className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-bold ${f.porAtender ? "border-estado-accion-borde bg-estado-accion-fondo text-estado-accion" : "border-gray-300 bg-white text-gray-700"}`}>
                       {f.estadoTexto}
                     </span>
                     {f.resueltoPor && <span className="mt-1 block text-[11px] text-gray-500">Atendió: {f.resueltoPor}</span>}

@@ -41,7 +41,7 @@ export default function ResolverBaja({
 
   return (
     <>
-      <button type="button" onClick={() => { setAbierto(true); setConfirmarAnular(false); setError(null); }} className="rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-gray-800">
+      <button type="button" onClick={() => { setAbierto(true); setConfirmarAnular(false); setError(null); }} className="rounded-lg bg-identidad px-3 py-1.5 text-xs font-bold text-white hover:bg-identidad-hover">
         Resolver
       </button>
       {abierto &&
@@ -63,15 +63,15 @@ export default function ResolverBaja({
                   value={respuesta}
                   onChange={(e) => setRespuesta(e.target.value)}
                   rows={3}
-                  className="mt-1 w-full resize-none rounded-lg border border-border px-3 py-2 text-sm focus:border-brand-red focus:outline-none focus:ring-2 focus:ring-brand-red/20"
+                  className="mt-1 w-full resize-none rounded-lg border border-border px-3 py-2 text-sm focus:border-identidad focus:outline-none focus:ring-2 focus:ring-identidad/20"
                 />
               </label>
               {confirmarAnular && (
-                <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                <p className="rounded-lg border border-estado-urgente-borde bg-estado-urgente-fondo p-3 text-sm text-estado-urgente">
                   Aprobar la baja anula la propuesta y no se puede deshacer. Confirma con «Sí, anular la propuesta».
                 </p>
               )}
-              {error && <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+              {error && <p className="rounded-lg border border-estado-urgente-borde bg-estado-urgente-fondo p-3 text-sm text-estado-urgente">{error}</p>}
               <div className="flex flex-wrap justify-end gap-3">
                 <button type="button" onClick={() => setAbierto(false)} className="rounded-lg border border-border px-4 py-2 text-sm font-bold">Cancelar</button>
                 <button type="button" disabled={!!enviando} onClick={() => responder("rechazada")} className="rounded-lg border border-border px-4 py-2 text-sm font-bold text-gray-800 hover:bg-gray-50 disabled:opacity-50">
@@ -81,7 +81,7 @@ export default function ResolverBaja({
                   type="button"
                   disabled={!!enviando}
                   onClick={() => (confirmarAnular ? responder("aprobada") : setConfirmarAnular(true))}
-                  className="rounded-lg bg-red-700 px-4 py-2 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-50"
+                  className={`rounded-lg px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${confirmarAnular ? "bg-estado-urgente-solido hover:bg-estado-urgente" : "bg-identidad hover:bg-identidad-hover"}`}
                 >
                   {enviando === "aprobada" ? "Procesando…" : confirmarAnular ? "Sí, anular la propuesta" : "Aprobar la baja"}
                 </button>

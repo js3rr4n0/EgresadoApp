@@ -8,7 +8,7 @@ export function Tarjeta({ numero, titulo, descripcion, children, accion }: { num
     <section className="bg-white rounded-xl border border-border shadow-sm overflow-hidden">
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 py-4 border-b border-border">
         <div className="flex items-start gap-3">
-          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-red text-xs font-bold text-white">{numero}</span>
+          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-identidad text-xs font-bold text-white">{numero}</span>
           <div>
             <h2 className="font-bold text-card-dark">{titulo}</h2>
             {descripcion && <p className="text-xs text-muted mt-0.5">{descripcion}</p>}

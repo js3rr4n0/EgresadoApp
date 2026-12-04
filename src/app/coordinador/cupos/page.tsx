@@ -6,14 +6,17 @@ import { CUPO_POR_DEFECTO, NOMBRE_ESTADO_CUPO, type EstadoCupo } from "@/lib/con
 import { coincideTexto } from "@/lib/filtrosListado";
 import { nombreEstado } from "@/lib/historialEstados";
 import EncabezadoCoordinacion from "@/components/coordinador/EncabezadoCoordinacion";
+import Etiqueta from "@/components/ui/Etiqueta";
+import type { Tono } from "@/lib/tonos";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Cupos de asesores | Coordinación" };
 
-const CLASE_ESTADO: Record<EstadoCupo, string> = {
-  disponible: "border-green-200 bg-green-50 text-green-800",
-  casi_lleno: "border-amber-300 bg-amber-50 text-amber-900",
-  lleno: "border-red-200 bg-red-50 text-red-800",
+// SC6: el cupo lleno no está vencido, así que no va en rojo: es un hecho que se resuelve en la configuración.
+const TONO_ESTADO: Record<EstadoCupo, Tono> = {
+  disponible: "hecho",
+  casi_lleno: "atencion",
+  lleno: "espera",
 };
 
 const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -41,7 +44,7 @@ export default async function CuposPage({ searchParams }: { searchParams: Promis
     disponibles: [...unicos.values()].reduce((n, a) => n + a.disponibles, 0),
     llenos: [...unicos.values()].filter((a) => a.estado === "lleno").length,
   };
-  const select = "h-9 rounded-lg border border-border bg-white px-2.5 text-xs text-gray-800 focus:border-brand-red focus:outline-none";
+  const select = "h-9 rounded-lg border border-border bg-white px-2.5 text-xs text-gray-800 focus:border-identidad focus:outline-none";
 
   return (
     <div className="space-y-6">
@@ -60,7 +63,7 @@ export default async function CuposPage({ searchParams }: { searchParams: Promis
         )}
         <label className="min-w-[14rem] flex-1">
           <span className="sr-only">Buscar asesor</span>
-          <input type="search" name="q" defaultValue={q} placeholder="Buscar asesor" className="h-9 w-full rounded-lg border border-border px-3 text-sm focus:border-brand-red focus:outline-none" />
+          <input type="search" name="q" defaultValue={q} placeholder="Buscar asesor" className="h-9 w-full rounded-lg border border-border px-3 text-sm focus:border-identidad focus:outline-none" />
         </label>
         <label>
           <span className="sr-only">Estado del cupo</span>
@@ -105,7 +108,7 @@ export default async function CuposPage({ searchParams }: { searchParams: Promis
                   <h2 className="font-bold text-card-dark">{c.nombre}</h2>
                   <p className="text-xs text-muted">{c.facultad} · {c.asesores.length} asesor{c.asesores.length === 1 ? "" : "es"}</p>
                 </div>
-                <p className={`text-sm font-bold ${c.disponibles === 0 ? "text-red-800" : "text-gray-800"}`}>
+                <p className={`text-sm font-bold ${c.disponibles === 0 ? "text-estado-espera" : "text-gray-800"}`}>
                   {c.disponibles} lugar{c.disponibles === 1 ? "" : "es"} disponible{c.disponibles === 1 ? "" : "s"}
                 </p>
               </header>
@@ -134,7 +137,7 @@ export default async function CuposPage({ searchParams }: { searchParams: Promis
                             <span className="block text-[11px] text-muted">{a.correo}{a.todasLasCarreras ? " · todas las carreras de la facultad" : ""}</span>
                             {a.procesos.length > 0 && (
                               <details className="mt-1">
-                                <summary className="cursor-pointer text-[11px] font-bold text-gray-600 hover:text-brand-red">Ver sus {a.procesos.length} procesos</summary>
+                                <summary className="cursor-pointer text-[11px] font-bold text-gray-600 hover:text-identidad">Ver sus {a.procesos.length} procesos</summary>
                                 <ul className="mt-1 space-y-0.5 text-[11px] text-gray-700">
                                   {a.procesos.map((p) => (
                                     <li key={`${p.tipo}-${p.propuestaId}`}>
@@ -150,7 +153,7 @@ export default async function CuposPage({ searchParams }: { searchParams: Promis
                           <td className="px-3 py-2.5 text-right tabular-nums">{a.cupo}</td>
                           <td className="px-3 py-2.5 text-right font-bold tabular-nums">{a.disponibles}</td>
                           <td className="px-4 py-2.5">
-                            <span className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-bold ${CLASE_ESTADO[a.estado]}`}>{NOMBRE_ESTADO_CUPO[a.estado]}</span>
+                            <Etiqueta tono={TONO_ESTADO[a.estado]}>{NOMBRE_ESTADO_CUPO[a.estado]}</Etiqueta>
                           </td>
                         </tr>
                       ))}

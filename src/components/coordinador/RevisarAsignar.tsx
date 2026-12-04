@@ -17,6 +17,7 @@ import ConstanciaSinSupervisor from "@/components/revisarPropuesta/ConstanciaSin
 import FortalezaResumen from "@/components/fortaleza/FortalezaResumen";
 import HistorialProyectoAccordion from "@/components/HistorialProyectoAccordion";
 import PanelAsignacion, { type OpcionAsesorPanel } from "./PanelAsignacion";
+import Etiqueta from "@/components/ui/Etiqueta";
 
 const TIPO: Record<string, string> = { proyecto: "Proyecto", investigacion: "Investigación", pasantia: "Pasantía" };
 
@@ -44,21 +45,21 @@ export default async function RevisarAsignar({ propuestaId }: { propuestaId: num
       {/* Encabezado */}
       <div className="space-y-4 rounded-xl border border-border bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link href="/coordinador" className="text-xs font-bold text-gray-500 hover:text-brand-red">
+          <Link href="/coordinador" className="text-xs font-bold text-gray-500 hover:text-identidad">
             ← Volver a Por revisar y asignar
           </Link>
           <a
             href={`/coordinador/propuestas/${propuestaId}/imprimir`}
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded-lg border border-border px-3 py-2 text-xs font-bold text-gray-700 hover:border-brand-red hover:text-brand-red"
+            className="rounded-lg border border-border px-3 py-2 text-xs font-bold text-gray-700 hover:border-identidad hover:text-identidad"
           >
             Abrir el documento en otra pestaña
           </a>
         </div>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-wide text-brand-red">
+            <p className="text-xs font-bold uppercase tracking-wide text-identidad">
               Revisar y asignar · Propuesta #{propuesta.numero} · {TIPO[propuesta.tipo] ?? propuesta.tipo}
             </p>
             <h1 className="mt-1 text-xl font-bold leading-snug text-card-dark">{propuesta.titulo || "Sin título"}</h1>
@@ -83,9 +84,9 @@ export default async function RevisarAsignar({ propuestaId }: { propuestaId: num
             accion={
               requisitos ? (
                 requisitos.listo ? (
-                  <span className="rounded-full border border-green-200 bg-green-50 px-2.5 py-0.5 text-xs font-bold text-green-800">Todo verificado</span>
+                  <Etiqueta tono="hecho">Todo verificado</Etiqueta>
                 ) : (
-                  <span className="rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-bold text-red-800">Requisitos incompletos</span>
+                  <Etiqueta tono="accion">Requisitos incompletos</Etiqueta>
                 )
               ) : null
             }
@@ -118,7 +119,7 @@ export default async function RevisarAsignar({ propuestaId }: { propuestaId: num
                   <div>
                     <p className="text-sm font-semibold text-card-dark">
                       {i.nombre}
-                      {i.esLider && esEquipo && <span className="ml-2 rounded bg-red-50 px-1.5 py-px text-[10px] font-bold text-brand-red">Líder</span>}
+                      {i.esLider && esEquipo && <span className="ml-2 rounded border border-border bg-gray-50 px-1.5 py-px text-[10px] font-bold text-gray-700">Líder</span>}
                     </p>
                     <p className="text-xs text-muted">{i.correo}{i.carrera ? ` · ${i.carrera}` : ""}</p>
                   </div>
@@ -173,11 +174,11 @@ export default async function RevisarAsignar({ propuestaId }: { propuestaId: num
             titulo="Documentos de soporte"
             accion={
               docsFaltantes > 0 ? (
-                <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800">
+                <Etiqueta tono="espera">
                   {docsFaltantes} sin subir
-                </span>
+                </Etiqueta>
               ) : (
-                <span className="rounded-full border border-green-200 bg-green-50 px-2.5 py-0.5 text-xs font-bold text-green-800">Completos</span>
+                <Etiqueta tono="hecho">Completos</Etiqueta>
               )
             }
           >

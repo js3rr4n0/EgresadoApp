@@ -1,64 +1,81 @@
-// Tarjeta de un proceso en el seguimiento del coordinador (specs/SEGUIMIENTO_COORDINADOR.md, G1 y G2). La usan la lista
-// del seguimiento y, arriba, la página de cada proceso («Ver proceso»).
+// Tarjeta de un proceso en el seguimiento del coordinador (specs/SEGUIMIENTO_COORDINADOR.md, G1 y G2;
+// SEGUIMIENTO_COORDINADOR_AJUSTES.md, SC2 y SC3). La usan la lista del seguimiento y, arriba, la página de cada proceso.
+//
+// Sistema de diseño (specs/SISTEMA_DISENO.md):
+//   - la franja y la etiqueta dicen el estado del trabajo (si termina en su cohorte);
+//   - «Atrasos» dice quién está atrasado, con su rol y su nombre: rojo con latido lo vencido, ámbar lo por vencer;
+//   - «Le toca» es lo pendiente que todavía está a tiempo, más discreto;
+//   - un solo botón principal (granate): «Ver proceso».
 
 import Link from "next/link";
 import { NOMBRE_MODALIDAD } from "@/lib/filtrosListado";
 import { NOMBRE_ETAPA } from "@/lib/procesosAsesor";
-import { NOMBRE_RESPONSABLE, NOMBRE_SEMAFORO, textoRecordatorio, type Responsable, type Semaforo } from "@/lib/seguimientoCoordinacion";
+import { NOMBRE_RESPONSABLE, NOMBRE_SEMAFORO, TONO_SEMAFORO, recordatoriosAutomaticos, textoRecordatorio, type Atraso, type Responsable } from "@/lib/seguimientoCoordinacion";
+import { hoyISOElSalvador } from "@/lib/periodosPasantia";
+import RecordatoriosProceso from "@/components/coordinador/RecordatoriosProceso";
 import type { ProcesoSeguimiento } from "@/lib/seguimientoCoordinacionServidor";
+import { CLASES_TONO, type Tono } from "@/lib/tonos";
 import EnviarRecordatorio from "@/components/coordinador/EnviarRecordatorio";
+import Etiqueta from "@/components/ui/Etiqueta";
+import Boton from "@/components/ui/Boton";
 
-const ESTILO_SEMAFORO: Record<Semaforo, string> = {
-  atrasado: "border-red-300 bg-red-50 text-red-800",
-  riesgo: "border-amber-300 bg-amber-50 text-amber-900",
-  a_tiempo: "border-emerald-200 bg-emerald-50 text-emerald-800",
+/** Estado de cada informe de pasantía con su tono: borrador en espera, enviado te toca (al asesor), etc. */
+const ESTADO_INFORME: Record<string, { label: string; tono: Tono }> = {
+  redactando: { label: "Borrador", tono: "espera" },
+  enviado: { label: "Enviado, en revisión", tono: "accion" },
+  observado: { label: "Con correcciones", tono: "atencion" },
+  aprobado: { label: "Aprobado", tono: "hecho" },
 };
 
-const BORDE_SEMAFORO: Record<Semaforo, string> = {
-  atrasado: "border-l-red-600",
-  riesgo: "border-l-amber-500",
-  a_tiempo: "border-l-emerald-500",
-};
+const ORDEN_QUIEN: Responsable[] = ["asesor", "egresado", "coordinacion"];
 
-const ESTILO_RESPONSABLE: Record<Responsable, string> = {
-  egresado: "border-sky-200 bg-sky-50 text-sky-900",
-  asesor: "border-violet-200 bg-violet-50 text-violet-900",
-  coordinacion: "border-red-200 bg-red-50 text-brand-red",
-};
-
-const ESTADO_INFORME: Record<string, { label: string; clase: string }> = {
-  redactando: { label: "Borrador", clase: "border-gray-300 bg-white text-gray-500" },
-  enviado: { label: "Enviado, en revisión", clase: "border-blue-300 bg-blue-50 text-blue-800" },
-  observado: { label: "Con correcciones", clase: "border-amber-300 bg-amber-50 text-amber-900" },
-  aprobado: { label: "Aprobado", clase: "border-emerald-700 bg-emerald-600 text-white" },
-};
-
+/** Agrupa los atrasos por persona (rol y nombre), en el orden en que llegan (lo vencido primero). */
+function porPersona(atrasos: Atraso[]) {
+  const m = new Map<string, { rol: string; nombre: string; quien: Responsable; items: Atraso[] }>();
+  for (const a of atrasos) {
+    const k = `${a.rol}|${a.nombre}`;
+    const g = m.get(k) ?? { rol: a.rol, nombre: a.nombre, quien: a.quien, items: [] };
+    g.items.push(a);
+    m.set(k, g);
+  }
+  return [...m.values()];
+}
 
 export default function TarjetaSeguimiento({ p, diasPlazo, enDetalle = false }: { p: ProcesoSeguimiento; diasPlazo: number; /** En la página del proceso: sin «Ver proceso». */ enDetalle?: boolean }) {
-  const porQuien = (["egresado", "asesor", "coordinacion"] as Responsable[])
-    .map((q) => ({ q, turnos: p.turnos.filter((t) => t.quien === q) }))
-    .filter((x) => x.turnos.length);
+  const tono = TONO_SEMAFORO[p.semaforo];
+  const personas = porPersona(p.atrasos);
+  const turnos = ORDEN_QUIEN.map((q) => ({ q, turnos: p.turnos.filter((t) => t.quien === q) })).filter((x) => x.turnos.length);
+  const nada = personas.length === 0 && turnos.length === 0;
+  // A quién sugerir el recordatorio: a quien tiene el primer atraso; si no hay, a quien le toca primero.
+  const primero = p.atrasos.find((a) => a.quien !== "coordinacion")?.quien ?? p.turnos.find((t) => t.quien !== "coordinacion")?.quien;
+  // SC1: el último recordatorio adicional, en una línea bajo el enlace a la ventana
+  const ultimo = p.recordatorios[0];
+  const ultimoTexto = ultimo
+    ? `Último ${ultimo.dias === 0 ? "hoy" : `hace ${ultimo.dias} día${ultimo.dias === 1 ? "" : "s"}`}, ${ultimo.destinatario === "asesor" ? "al asesor" : p.egresados.length > 1 ? "al equipo" : "al egresado"}`
+    : null;
+  const nombreProceso = `${NOMBRE_MODALIDAD[p.tipo] ?? p.tipo} N.º ${p.numero} · ${p.egresados.join(", ")}`;
+
   return (
-    <article className={`rounded-xl border border-l-4 border-border bg-white p-4 shadow-sm ${BORDE_SEMAFORO[p.semaforo]}`}>
+    <article className={`rounded-xl border border-l-4 border-border bg-white p-4 shadow-sm ${CLASES_TONO[tono].franja}`}>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)_auto]">
-        {/* Quién y qué */}
+        {/* Estado del trabajo y de quién es el proceso */}
         <div className="min-w-0 space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${ESTILO_SEMAFORO[p.semaforo]}`}>{NOMBRE_SEMAFORO[p.semaforo]}</span>
-            <span className="text-[11px] font-semibold text-gray-700">{p.motivo}</span>
+          <div className="space-y-1">
+            <Etiqueta tono={tono}>{NOMBRE_SEMAFORO[p.semaforo]}</Etiqueta>
+            <p className={`text-xs font-semibold ${p.semaforo === "a_tiempo" ? "text-gray-700" : CLASES_TONO[tono].texto}`}>{p.motivo}</p>
           </div>
-          <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">
+          <p className="pt-1 text-[11px] font-bold uppercase tracking-wide text-gray-500">
             {NOMBRE_MODALIDAD[p.tipo] ?? p.tipo} · N.º {p.numero} · Cohorte {p.cohorte}
           </p>
           <h3 className="text-base font-bold leading-snug text-card-dark">{p.egresados.join(", ")}</h3>
           <p className="text-xs text-gray-700">{p.titulo}</p>
-          <p className="text-[11px] text-muted">{[p.carrera, p.empresa].filter(Boolean).join(" · ")}</p>
+          <p className="text-[11px] text-gray-500">{[p.carrera, p.empresa].filter(Boolean).join(" · ")}</p>
           <p className="text-xs text-gray-800">
             <span className="font-semibold text-gray-500">Asesor:</span> {p.asesor}
           </p>
         </div>
 
-        {/* Estado y a quién le toca */}
+        {/* Avance, quién está atrasado y a quién le toca */}
         <div className="min-w-0 space-y-3">
           {p.pestana === "propuesta" ? (
             <div className="space-y-1">
@@ -67,15 +84,21 @@ export default function TarjetaSeguimiento({ p, diasPlazo, enDetalle = false }: 
                 <Barra
                   valor={Math.min(100, Math.round((p.dias.transcurridos / p.dias.total) * 100))}
                   texto={`Día ${p.dias.transcurridos} de ${p.dias.total}`}
-                  color={p.semaforo === "atrasado" ? "bg-red-600" : p.semaforo === "riesgo" ? "bg-amber-500" : "bg-emerald-600"}
-                  etiqueta="Días desde la presentación"
+                  color={p.dias.retraso > 0 ? CLASES_TONO.urgente.solido : "bg-slate-600"}
+                  etiqueta="Días desde la aprobación"
                 />
               )}
             </div>
           ) : (
             <div className="space-y-1.5">
               {p.avance !== null ? (
-                <Barra valor={p.avance} texto={`${p.avance}%`} color="bg-brand-red" etiqueta="Avance del cronograma" antes={p.periodoTexto ?? "Cronograma"} />
+                <Barra
+                  valor={p.avance}
+                  texto={p.avanceEsperado !== null ? `${p.avance}% de ${p.avanceEsperado}% esperado` : `${p.avance}%`}
+                  color={p.avance >= 100 ? CLASES_TONO.hecho.solido : "bg-slate-600"}
+                  etiqueta="Avance del cronograma"
+                  antes={p.periodoTexto ?? "Cronograma"}
+                />
               ) : (
                 <p className="text-[11px] text-gray-500">El cronograma todavía no tiene datos.</p>
               )}
@@ -84,20 +107,22 @@ export default function TarjetaSeguimiento({ p, diasPlazo, enDetalle = false }: 
                   <span className="text-[11px] text-gray-600">Informes:</span>
                   {p.informes.map((im) => {
                     const e = ESTADO_INFORME[im.estado] ?? ESTADO_INFORME.redactando;
+                    const vencido = im.cerrado && im.estado === "redactando";
+                    const c = CLASES_TONO[vencido ? "urgente" : e.tono];
                     return (
                       <Link
                         key={im.numero}
                         href={`/informes/${im.id}/imprimir`}
                         target="_blank"
-                        title={`Informe #${im.numero}: ${e.label}${im.cerrado ? " (fecha límite vencida)" : ""}`}
-                        className={`flex h-6 w-6 items-center justify-center rounded-md border text-[10px] font-bold ${e.clase} ${im.cerrado && im.estado === "redactando" ? "ring-2 ring-red-300" : ""}`}
+                        title={`Informe #${im.numero}: ${e.label}${vencido ? " (fecha límite vencida)" : ""}`}
+                        className={`flex h-6 w-6 items-center justify-center rounded-md border text-[10px] font-bold ${c.texto} ${c.fondo} ${c.borde}`}
                       >
                         {im.numero}
                       </Link>
                     );
                   })}
                   {p.visitaCompletada && (
-                    <Link href={`/informes/visita/${p.id}`} target="_blank" className="text-[11px] font-bold text-gray-700 underline hover:text-brand-red">
+                    <Link href={`/informes/visita/${p.id}`} target="_blank" className="text-[11px] font-bold text-gray-700 underline hover:text-identidad">
                       Informe de visita
                     </Link>
                   )}
@@ -106,76 +131,101 @@ export default function TarjetaSeguimiento({ p, diasPlazo, enDetalle = false }: 
             </div>
           )}
 
-          {porQuien.length === 0 ? (
-            <p className="text-xs font-semibold text-emerald-700">Nada pendiente por ahora.</p>
-          ) : (
-            <div className="space-y-2">
-              {porQuien.map(({ q, turnos }) => (
-                <div key={q} className={`rounded-lg border px-3 py-2 ${ESTILO_RESPONSABLE[q]}`}>
-                  <p className="text-[10px] font-bold uppercase tracking-wide">Le toca: {NOMBRE_RESPONSABLE[q]}</p>
-                  <ul className="mt-0.5 space-y-0.5">
-                    {turnos.map((t, i) => (
-                      <li key={i} className="text-xs">
-                        {t.texto}
-                        {t.dias !== undefined && (
-                          <span className={t.dias > diasPlazo ? "font-bold text-red-700" : ""}>
-                            {" "}· la más antigua, {t.dias === 0 ? "de hoy" : `hace ${t.dias} día${t.dias === 1 ? "" : "s"}`}
-                          </span>
-                        )}
+          {personas.length > 0 && (
+            <section aria-label="Atrasos" className="space-y-1.5">
+              <h4 className="text-[10px] font-bold uppercase tracking-wide text-gray-500">Atrasos</h4>
+              {personas.map((g) => (
+                <div key={`${g.rol}|${g.nombre}`} className="rounded-lg border border-border bg-white px-3 py-2">
+                  <p className="text-xs font-bold text-gray-900">
+                    {g.rol}
+                    {g.nombre && <span className="font-semibold text-gray-700"> · {g.nombre}</span>}
+                  </p>
+                  <ul className="mt-1 space-y-1">
+                    {g.items.map((a) => (
+                      <li key={a.clave} className="flex items-start justify-between gap-2 text-xs text-gray-800">
+                        <span className="min-w-0">{a.texto}</span>
+                        <Etiqueta tono={a.tono}>{a.tono === "urgente" ? "Vencido" : "Por vencer"}</Etiqueta>
                       </li>
                     ))}
                   </ul>
-                  {q === "asesor" && p.pendientes.length > 0 && (
-                    <details className="mt-1">
-                      <summary className="cursor-pointer text-[11px] font-bold underline">Ver entregas</summary>
-                      <ul className="mt-1 space-y-0.5">
-                        {p.pendientes.map((x) => (
-                          <li key={x.clave} className="flex justify-between gap-3 text-[11px]">
-                            <span className="min-w-0 truncate">{x.titulo}</span>
-                            <span className={`shrink-0 ${x.dias > diasPlazo ? "font-bold text-red-700" : ""}`}>
-                              {x.dias === 0 ? "hoy" : `${x.dias} día${x.dias === 1 ? "" : "s"}`}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  )}
+                  {g.quien === "asesor" && p.pendientes.length > 0 && <EntregasAsesor p={p} diasPlazo={diasPlazo} />}
                 </div>
               ))}
-            </div>
+            </section>
           )}
+
+          {turnos.length > 0 && (
+            <section aria-label="Le toca" className="space-y-1">
+              <h4 className="text-[10px] font-bold uppercase tracking-wide text-gray-500">Le toca</h4>
+              <ul className="space-y-0.5">
+                {turnos.flatMap(({ q, turnos: ts }) =>
+                  ts.map((t, i) => (
+                    <li key={`${q}-${i}`} className="text-xs text-gray-700">
+                      <span className="font-semibold text-gray-900">{NOMBRE_RESPONSABLE[q]}:</span> {t.texto}
+                      {t.dias !== undefined && <span className="text-gray-500"> · la más antigua, {t.dias === 0 ? "de hoy" : `hace ${t.dias} día${t.dias === 1 ? "" : "s"}`}</span>}
+                    </li>
+                  )),
+                )}
+              </ul>
+              {/* Sin atrasos del asesor, sus entregas se ven aquí */}
+              {!personas.some((g) => g.quien === "asesor") && p.pendientes.length > 0 && <EntregasAsesor p={p} diasPlazo={diasPlazo} />}
+            </section>
+          )}
+
+          {nada && <p className={`text-xs font-semibold ${CLASES_TONO.hecho.texto}`}>Nada pendiente por ahora.</p>}
         </div>
 
         {/* Acciones */}
-        <div className="flex flex-row flex-wrap gap-2 lg:flex-col">
+        <div className="flex flex-row flex-wrap items-start gap-2 lg:flex-col lg:items-stretch">
           {!enDetalle && (
-            <Link href={`/coordinador/seguimiento/${p.id}`} className="whitespace-nowrap rounded-lg bg-brand-red px-3 py-1.5 text-center text-xs font-bold text-white hover:bg-brand-red-hover">
-              Ver proceso
-            </Link>
+            <Boton variante="principal" href={`/coordinador/seguimiento/${p.id}`}>
+              <span className="w-full text-center">Ver proceso</span>
+            </Boton>
           )}
-          <Link href={`/coordinador/seguimiento/bitacora/${p.id}`} className="whitespace-nowrap rounded-lg border border-border px-3 py-1.5 text-center text-xs font-bold text-gray-800 hover:bg-gray-50">
-            Bitácora
-          </Link>
-          {/* G5: recordatorio en procesos atrasados o en riesgo */}
-          {p.semaforo !== "a_tiempo" && (
-            <EnviarRecordatorio
-              propuestaId={p.id}
-              proceso={`${NOMBRE_MODALIDAD[p.tipo] ?? p.tipo} N.º ${p.numero} · ${p.egresados.join(", ")}`}
-              motivo={p.motivo}
-              textos={{ egresado: textoRecordatorio(p, "egresado", diasPlazo), asesor: textoRecordatorio(p, "asesor", diasPlazo) }}
-              sugerido={(p.turnos.find((t) => t.texto === p.motivo) ?? p.turnos.find((t) => t.quien !== "coordinacion"))?.quien === "asesor" ? "asesor" : "egresado"}
-              equipo={p.egresados.length > 1}
-              asesor={p.asesor}
-            />
-          )}
-          {p.recordatorios.ultimo && (
-            <span className="max-w-[9rem] text-[10px] leading-tight text-gray-500" title={`${p.recordatorios.total} recordatorio(s) enviados`}>
-              Último recordatorio {p.recordatorios.ultimo.dias === 0 ? "hoy" : `hace ${p.recordatorios.ultimo.dias} día${p.recordatorios.ultimo.dias === 1 ? "" : "s"}`}, {p.recordatorios.ultimo.destinatario === "asesor" ? "al asesor" : p.egresados.length > 1 ? "al equipo" : "al egresado"}
-            </span>
-          )}
+          <Boton href={`/coordinador/seguimiento/${p.id}?pestana=historico`}>
+            <span className="w-full text-center">Bitácora</span>
+          </Boton>
+          {/* SC1: el recordatorio adicional se puede enviar en cualquier proceso */}
+          <EnviarRecordatorio
+            propuestaId={p.id}
+            proceso={nombreProceso}
+            motivo={p.motivo}
+            textos={{ egresado: textoRecordatorio(p, "egresado", diasPlazo), asesor: textoRecordatorio(p, "asesor", diasPlazo) }}
+            sugerido={primero === "asesor" ? "asesor" : "egresado"}
+            equipo={p.egresados.length > 1}
+            asesor={p.asesor}
+          />
+          <RecordatoriosProceso
+            propuestaId={p.id}
+            proceso={nombreProceso}
+            enviados={p.recordatorios}
+            automaticos={recordatoriosAutomaticos(p.etapas, hoyISOElSalvador())}
+            asesor={p.asesor}
+            egresados={p.egresados}
+            ultimoTexto={ultimoTexto}
+          />
         </div>
       </div>
     </article>
+  );
+}
+
+/** Las entregas que esperan la revisión del asesor, con sus días. */
+function EntregasAsesor({ p, diasPlazo }: { p: ProcesoSeguimiento; diasPlazo: number }) {
+  return (
+    <details className="mt-1">
+      <summary className="cursor-pointer text-[11px] font-bold text-gray-700 underline">Ver entregas por revisar ({p.pendientes.length})</summary>
+      <ul className="mt-1 space-y-0.5">
+        {p.pendientes.map((x) => (
+          <li key={x.clave} className="flex justify-between gap-3 text-[11px] text-gray-700">
+            <span className="min-w-0 truncate">{x.titulo}</span>
+            <span className={`shrink-0 ${x.dias > diasPlazo ? `font-bold ${CLASES_TONO.urgente.texto}` : ""}`}>
+              {x.dias === 0 ? "hoy" : `${x.dias} día${x.dias === 1 ? "" : "s"}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

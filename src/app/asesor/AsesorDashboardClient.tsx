@@ -2,11 +2,11 @@
 
 import { useState, useEffect } from "react";
 import { responderSolicitudAsesor, getDetallePropuestaAsesor } from "@/app/actions/asesor";
-import Link from "next/link";
 import type { EntradaBandejaAsesor } from "@/app/actions/registrosActividad";
 import type { EntradaBandejaFicha } from "@/app/actions/bandejaFichas";
 import type { ProcesoAsesor } from "@/lib/procesosAsesorServidor";
-import EncabezadoCoordinacion from "@/components/coordinador/EncabezadoCoordinacion";
+import Aviso from "@/components/ui/Aviso";
+import Boton from "@/components/ui/Boton";
 import {
   AvanceCronograma,
   BloquesModalidad,
@@ -16,6 +16,7 @@ import {
   ResumenRevision,
   TarjetaProceso,
   TarjetaRevisionEgresado,
+  tonoProcesoAntes,
   type AvancePasantia,
   type GrupoRevision,
   type PendienteRevision,
@@ -179,17 +180,12 @@ export default function AsesorDashboardClient({
   const masAntigua = (id: number) => Math.max(...(porRevisar.get(id) ?? []).map((x) => x.diasEsperando));
   // En ejecución: primero los que tienen entregas por revisar (el que más espera, arriba); luego los que están al día
   const ejConPendientes = procesos.filter((p) => p.pestana === "ejecucion" && porRevisar.has(p.id)).sort((a, b) => masAntigua(b.id) - masAntigua(a.id));
-  const ejAlDia = procesos.filter((p) => p.pestana === "ejecucion" && !porRevisar.has(p.id));
   const pendientesEjecucion = pendientes.filter((e) => ejConPendientes.some((p) => p.id === e.propuestaId));
   const accionesEjecucion = (p: ProcesoAsesor) =>
     p.tipo === "pasantia" ? (
-      <Link href={`/asesor/seguimiento/${p.id}`} className="rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-gray-800 hover:bg-gray-50">
-        Seguimiento de actividades
-      </Link>
+      <Boton href={`/asesor/seguimiento/${p.id}`}>Seguimiento de actividades</Boton>
     ) : (
-      <Link href={`/asesor/ejecucion/${p.id}`} className="rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-gray-800 hover:bg-gray-50">
-        Ejecución del equipo
-      </Link>
+      <Boton href={`/asesor/ejecucion/${p.id}`}>Ejecución del equipo</Boton>
     );
   const avance = new Map<number, AvancePasantia>(
     seguimiento.map((x: { propuestaId: number; estatus?: { id: string; label: string }[]; mesActual: number | null; semanaActual: number | null; porcentajeAvance: number }) => [
@@ -197,64 +193,38 @@ export default function AsesorDashboardClient({
       { estatus: x.estatus ?? [], periodo: x.mesActual, subperiodo: x.semanaActual, porcentaje: x.porcentajeAvance },
     ]),
   );
+  // Sistema de diseño: «te toca» en azul; «vencido» solo lo que ya pasó su plazo
   const conteo = {
-    propuesta: { total: antes.length, pendientes: antes.filter((p) => p.pendientesAsesor > 0).length },
-    ejecucion: { total: enEjecucion.length, pendientes: ejConPendientes.length },
+    propuesta: {
+      total: antes.length,
+      pendientes: antes.filter((p) => p.pendientesAsesor > 0).length,
+      vencidos: antes.filter((p) => p.pendientesAsesor > 0 && (p.dias?.retraso ?? 0) > 0).length,
+    },
+    ejecucion: {
+      total: enEjecucion.length,
+      pendientes: ejConPendientes.length,
+      vencidos: ejConPendientes.filter((p) => (porRevisar.get(p.id) ?? []).some((e) => e.diasEsperando > diasPlazoRevision)).length,
+    },
   };
 
   return (
     <div className="space-y-6">
-      {/* S2: encabezado rojo, como el del coordinador */}
-      <EncabezadoCoordinacion
-        etiqueta="Panel del asesor"
-        titulo="Mis procesos de graduación"
-        extra={
-          <button
-            type="button"
-            onClick={() => setShowSolicitudesModal(true)}
-            className="flex items-center gap-2 rounded-xl border border-white/40 bg-white px-4 py-2.5 text-sm font-bold text-brand-red shadow-sm hover:bg-rose-50"
-          >
-            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 01-6 0v-1m6 0H9" />
-            </svg>
-            Solicitudes de propuesta
-            {solicitudes.length > 0 && <span className="rounded-full bg-brand-red px-2 py-0.5 text-xs font-bold text-white">{solicitudes.length}</span>}
-          </button>
-        }
-      >
-        Tus procesos por etapa y modalidad: lo que está antes de la ejecución (revisión de la propuesta y los 21 días) y lo que
-        ya está en ejecución.
-      </EncabezadoCoordinacion>
+      {/* Sistema de diseño (specs/SISTEMA_DISENO.md, SD2): sin el banner; el menú ya dice dónde está el asesor */}
+      <h1 className="sr-only">Mis procesos de graduación</h1>
 
       {/* Avisos (valoraciones pendientes), entre el encabezado y las pestañas */}
       {avisos}
 
-      {/* Pending Solicitudes Banner Alert (If any exist) */}
+      {/* Solicitudes de propuesta: una tarea del asesor, tono «te toca» */}
       {solicitudes.length > 0 && (
-        <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-amber-500 text-white flex items-center justify-center">
-                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 01-6 0v-1m6 0H9" />
-                </svg>
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-amber-900">
-                  Tiene {solicitudes.length} solicitud{solicitudes.length > 1 ? "es" : ""} de propuesta asignada{solicitudes.length > 1 ? "s" : ""}
-                </h3>
-                <p className="text-xs text-amber-700">
-                  Por favor revise y responda si está dispuesto a asesorar estas propuestas.
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={() => setShowSolicitudesModal(true)}
-              className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-4 py-2 rounded-lg transition-colors"
-            >
-              Atender Solicitudes
-            </button>
-          </div>
+        <div className="overflow-hidden rounded-xl border border-estado-accion-borde bg-white shadow-sm">
+          <Aviso
+            tono="accion"
+            titulo={`Tienes ${solicitudes.length} solicitud${solicitudes.length > 1 ? "es" : ""} de propuesta`}
+            accion={<Boton variante="principal" onClick={() => setShowSolicitudesModal(true)}>Atender solicitudes</Boton>}
+          >
+            Revisa cada propuesta asignada y responde si estás dispuesto a asesorarla.
+          </Aviso>
         </div>
       )}
 
@@ -266,7 +236,7 @@ export default function AsesorDashboardClient({
           procesos={antes}
           vacio="No tienes procesos antes de la ejecución. Cuando aceptes una solicitud de propuesta, aparecerá aquí."
           tarjeta={(p) => (
-            <TarjetaProceso p={p} resaltar={p.pendientesAsesor > 0 || porRevisar.has(p.id)}>
+            <TarjetaProceso p={p} tono={tonoProcesoAntes(p, porRevisar.has(p.id))}>
               <DetalleAntesEjecucion p={p} />
               {/* Si el equipo envió el plan, aquí mismo se revisa */}
               {porRevisar.has(p.id) && <PendientesProceso pendientes={porRevisar.get(p.id)!} diasPlazo={diasPlazoRevision} />}
@@ -289,39 +259,32 @@ export default function AsesorDashboardClient({
                 <span className="text-xs text-muted">Primero el que más espera</span>
               </header>
               {ejConPendientes.map((p) => (
-                <TarjetaRevisionEgresado
-                  key={p.id}
-                  p={p}
-                  pendientes={porRevisar.get(p.id)!}
-                  diasPlazo={diasPlazoRevision}
-                  avance={avance.get(p.id) ?? null}
-                  acciones={accionesEjecucion(p)}
-                />
+                <TarjetaRevisionEgresado key={p.id} p={p} pendientes={porRevisar.get(p.id)!} diasPlazo={diasPlazoRevision} />
               ))}
             </section>
           )}
 
-          {(ejAlDia.length > 0 || enEjecucion.length === 0) && (
-            <section className="space-y-3">
-              {ejConPendientes.length > 0 && (
-                <header className="border-b border-border pb-2">
-                  <h2 className="text-lg font-bold text-card-dark">
-                    Al día <span className="text-sm font-semibold text-muted">· nada por revisar</span>
-                  </h2>
-                </header>
+          {/* SD3: todos los procesos en ejecución, con su información, avance y accesos (también los de «Por revisar») */}
+          <section className="space-y-3">
+            {ejConPendientes.length > 0 && (
+              <header className="border-b border-border pb-2">
+                <h2 className="text-lg font-bold text-card-dark">
+                  Mis procesos en ejecución <span className="text-sm font-semibold text-muted">· {enEjecucion.length}</span>
+                </h2>
+              </header>
+            )}
+            <BloquesModalidad
+              procesos={enEjecucion}
+              vacio="No tienes procesos en ejecución."
+              conPendiente={(p) => porRevisar.has(p.id)}
+              esVencido={(p) => (porRevisar.get(p.id) ?? []).some((e) => e.diasEsperando > diasPlazoRevision)}
+              tarjeta={(p) => (
+                <TarjetaProceso p={p} acciones={accionesEjecucion(p)}>
+                  {avance.get(p.id) && <AvanceCronograma avance={avance.get(p.id)!} />}
+                </TarjetaProceso>
               )}
-              <BloquesModalidad
-                procesos={ejAlDia}
-                vacio="No tienes procesos en ejecución."
-                conPendiente={() => false}
-                tarjeta={(p) => (
-                  <TarjetaProceso p={p} resaltar={false} acciones={accionesEjecucion(p)}>
-                    {avance.get(p.id) && <AvanceCronograma avance={avance.get(p.id)!} />}
-                  </TarjetaProceso>
-                )}
-              />
-            </section>
-          )}
+            />
+          </section>
         </>
       )}
 
@@ -335,7 +298,7 @@ export default function AsesorDashboardClient({
               <div>
                 <h2 className="text-xl font-extrabold text-card-dark flex items-center gap-2">
                   <span>Solicitudes de Asesoría de Propuesta</span>
-                  <span className="text-xs bg-amber-100 text-amber-800 font-bold px-2.5 py-0.5 rounded-full">
+                  <span className="text-xs bg-estado-accion-fondo text-estado-accion font-bold px-2.5 py-0.5 rounded-full">
                     {solicitudes.length} pendiente{solicitudes.length !== 1 ? "s" : ""}
                   </span>
                 </h2>
@@ -360,12 +323,12 @@ export default function AsesorDashboardClient({
                 {solicitudes.map((sol) => (
                   <div
                     key={sol.id}
-                    className="border border-border rounded-xl p-5 bg-slate-50 space-y-4 shadow-sm hover:border-amber-300 transition-colors"
+                    className="border border-border rounded-xl p-5 bg-slate-50 space-y-4 shadow-sm hover:border-estado-accion-borde transition-colors"
                   >
                     {/* Mensaje obligatorio requerido por el usuario */}
-                    <div className="bg-white border-l-4 border-amber-500 p-4 rounded-r-lg shadow-xs">
+                    <div className="bg-white border-l-4 border-l-estado-accion-solido p-4 shadow-xs">
                       <p className="text-sm text-card-dark font-medium leading-relaxed">
-                        “Se ha asignado una propuesta de <span className="font-bold text-amber-900">{getTipoLabel(sol.tipo)}</span> de parte del estudiante <span className="font-bold text-card-dark">{sol.estudiante.nombreCompleto}</span> con carnet <span className="font-mono font-bold text-slate-800">{sol.estudiante.carnet}</span>, ¿estaría dispuesto a asesorar?”
+                        “Se ha asignado una propuesta de <span className="font-bold text-estado-accion">{getTipoLabel(sol.tipo)}</span> de parte del estudiante <span className="font-bold text-card-dark">{sol.estudiante.nombreCompleto}</span> con carnet <span className="font-mono font-bold text-slate-800">{sol.estudiante.carnet}</span>, ¿estaría dispuesto a asesorar?”
                       </p>
                     </div>
 
@@ -374,7 +337,7 @@ export default function AsesorDashboardClient({
                       <div>
                         <button
                           onClick={() => setViewingPropuesta(sol)}
-                          className="inline-flex items-center gap-2 text-xs bg-brand-red hover:bg-brand-red-dark text-white font-bold px-3.5 py-2 rounded-lg transition-colors shadow-2xs"
+                          className="inline-flex items-center gap-2 text-xs border border-border bg-white hover:bg-gray-50 text-gray-800 font-bold px-3.5 py-2 rounded-lg transition-colors"
                         >
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -388,13 +351,13 @@ export default function AsesorDashboardClient({
                       <div className="flex items-center gap-3">
                         <button
                           onClick={() => handleStartAceptar(sol)}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-5 py-2.5 rounded-lg transition-colors shadow-sm flex items-center gap-1.5"
+                          className="bg-identidad hover:bg-identidad-hover text-white font-bold text-xs px-5 py-2.5 rounded-lg transition-colors shadow-sm flex items-center gap-1.5"
                         >
                           ✓ SI
                         </button>
                         <button
                           onClick={() => handleStartRechazar(sol)}
-                          className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-5 py-2.5 rounded-lg transition-colors shadow-sm flex items-center gap-1.5"
+                          className="border border-estado-urgente-borde bg-white hover:bg-estado-urgente-fondo text-estado-urgente font-bold text-xs px-5 py-2.5 rounded-lg transition-colors flex items-center gap-1.5"
                         >
                           ✕ NO
                         </button>
@@ -423,8 +386,8 @@ export default function AsesorDashboardClient({
       {confirmMode === "aceptar" && activeSolicitud && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl border border-border">
-            <div className="flex items-center gap-3 text-emerald-600">
-              <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center font-bold text-lg">
+            <div className="flex items-center gap-3 text-estado-hecho">
+              <div className="w-10 h-10 rounded-full bg-estado-hecho-fondo flex items-center justify-center font-bold text-lg">
                 ✓
               </div>
               <h3 className="text-lg font-bold text-card-dark">Confirmación de Aceptación</h3>
@@ -435,7 +398,7 @@ export default function AsesorDashboardClient({
             </p>
 
             {errorMessage && (
-              <div className="p-3 rounded-lg bg-red-100 text-red-700 text-xs font-bold">
+              <div className="p-3 rounded-lg border border-estado-urgente-borde bg-estado-urgente-fondo text-estado-urgente text-xs font-bold">
                 {errorMessage}
               </div>
             )}
@@ -454,7 +417,7 @@ export default function AsesorDashboardClient({
               <button
                 disabled={loadingAction}
                 onClick={handleConfirmAceptar}
-                className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors disabled:opacity-50"
+                className="px-5 py-2 rounded-lg bg-identidad hover:bg-identidad-hover text-white text-xs font-bold transition-colors disabled:opacity-50"
               >
                 {loadingAction ? "Guardando..." : "SI (Aceptar Propuesta)"}
               </button>
@@ -472,8 +435,8 @@ export default function AsesorDashboardClient({
             {!showJustificacionStep ? (
               // PASO 1: Confirmar intención de rechazo
               <>
-                <div className="flex items-center gap-3 text-rose-600">
-                  <div className="w-10 h-10 rounded-full bg-rose-100 flex items-center justify-center font-bold text-lg">
+                <div className="flex items-center gap-3 text-estado-urgente">
+                  <div className="w-10 h-10 rounded-full bg-estado-urgente-fondo flex items-center justify-center font-bold text-lg">
                     ⚠️
                   </div>
                   <h3 className="text-lg font-bold text-card-dark">Confirmación de Rechazo</h3>
@@ -495,7 +458,7 @@ export default function AsesorDashboardClient({
                   </button>
                   <button
                     onClick={handleConfirmRechazarStep1}
-                    className="px-5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors"
+                    className="px-5 py-2 rounded-lg bg-estado-urgente-solido hover:bg-estado-urgente text-white text-xs font-bold transition-colors"
                   >
                     SI (Continuar)
                   </button>
@@ -504,8 +467,8 @@ export default function AsesorDashboardClient({
             ) : (
               // PASO 2: Justificación OBLIGATORIA + Botón Enviar
               <>
-                <div className="flex items-center gap-3 text-rose-600">
-                  <div className="w-10 h-10 rounded-full bg-rose-100 flex items-center justify-center font-bold text-lg">
+                <div className="flex items-center gap-3 text-estado-urgente">
+                  <div className="w-10 h-10 rounded-full bg-estado-urgente-fondo flex items-center justify-center font-bold text-lg">
                     📝
                   </div>
                   <div>
@@ -516,19 +479,19 @@ export default function AsesorDashboardClient({
 
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-slate-700 uppercase">
-                    Justificación <span className="text-rose-600">*</span>
+                    Justificación <span className="text-estado-urgente">*</span>
                   </label>
                   <textarea
                     rows={4}
                     value={justificacionText}
                     onChange={(e) => setJustificacionText(e.target.value)}
                     placeholder="Escriba detalladamente por qué no acepta asesorar esta propuesta..."
-                    className="w-full p-3 rounded-lg border border-border text-sm focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 outline-none resize-none"
+                    className="w-full p-3 rounded-lg border border-border text-sm focus:ring-2 focus:ring-identidad/20 focus:border-identidad outline-none resize-none"
                   />
                 </div>
 
                 {errorMessage && (
-                  <div className="p-3 rounded-lg bg-red-100 text-red-700 text-xs font-bold">
+                  <div className="p-3 rounded-lg border border-estado-urgente-borde bg-estado-urgente-fondo text-estado-urgente text-xs font-bold">
                     {errorMessage}
                   </div>
                 )}
@@ -546,7 +509,7 @@ export default function AsesorDashboardClient({
                   <button
                     disabled={loadingAction || !justificacionText.trim()}
                     onClick={handleSendRechazo}
-                    className="px-5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors disabled:opacity-50"
+                    className="px-5 py-2 rounded-lg bg-estado-urgente-solido hover:bg-estado-urgente text-white text-xs font-bold transition-colors disabled:opacity-50"
                   >
                     {loadingAction ? "Enviando..." : "Enviar Justificación"}
                   </button>
@@ -562,7 +525,7 @@ export default function AsesorDashboardClient({
         <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-2 sm:p-4">
           <div className="bg-white rounded-2xl max-w-6xl w-full h-[92vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Top Header */}
-            <div className="p-4 bg-brand-red text-white flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div className="p-4 bg-identidad text-white flex flex-wrap items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center font-bold text-lg">
                   📄
@@ -590,7 +553,7 @@ export default function AsesorDashboardClient({
                     setViewingPropuesta(null);
                     handleStartAceptar(sol);
                   }}
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm transition-all inline-flex items-center gap-1"
+                  className="px-4 py-2 bg-white hover:bg-gray-100 text-identidad text-xs font-bold rounded-lg shadow-sm transition-all inline-flex items-center gap-1"
                 >
                   ✓ Aceptar Asesoría (SI)
                 </button>
@@ -600,7 +563,7 @@ export default function AsesorDashboardClient({
                     setViewingPropuesta(null);
                     handleStartRechazar(sol);
                   }}
-                  className="px-4 py-2 bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold rounded-lg shadow-sm transition-all inline-flex items-center gap-1"
+                  className="px-4 py-2 border border-white/60 hover:bg-white/10 text-white text-xs font-bold rounded-lg transition-all inline-flex items-center gap-1"
                 >
                   ✕ Rechazar (NO)
                 </button>
@@ -631,7 +594,7 @@ export default function AsesorDashboardClient({
                 onClick={() => setModalTab("pdf")}
                 className={`px-4 py-2.5 rounded-t-xl font-bold text-xs sm:text-sm transition-all flex items-center gap-2 ${
                   modalTab === "pdf"
-                    ? "bg-white text-brand-red border-t-2 border-brand-red shadow-sm"
+                    ? "bg-white text-identidad border-t-2 border-identidad shadow-sm"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
@@ -642,7 +605,7 @@ export default function AsesorDashboardClient({
                 onClick={() => setModalTab("info")}
                 className={`px-4 py-2.5 rounded-t-xl font-bold text-xs sm:text-sm transition-all flex items-center gap-2 ${
                   modalTab === "info"
-                    ? "bg-white text-brand-red border-t-2 border-brand-red shadow-sm"
+                    ? "bg-white text-identidad border-t-2 border-identidad shadow-sm"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
@@ -677,7 +640,7 @@ export default function AsesorDashboardClient({
                           <p className="font-extrabold text-slate-900 text-base">{propDetails.estudiante?.nombreCompleto}</p>
                           <p className="text-xs text-slate-600 font-mono">Carnet: {propDetails.estudiante?.carnet}</p>
                           <p className="text-xs text-slate-600">Correo: {propDetails.estudiante?.correo}</p>
-                          <p className="text-xs font-bold text-brand-red mt-1">{propDetails.estudiante?.carrera}</p>
+                          <p className="text-xs font-semibold text-gray-600 mt-1">{propDetails.estudiante?.carrera}</p>
                         </div>
                       </div>
 

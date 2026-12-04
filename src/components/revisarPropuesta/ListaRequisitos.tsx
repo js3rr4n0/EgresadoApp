@@ -10,7 +10,7 @@ export default function ListaRequisitos({ requisitos, compacta = false }: { requ
       {requisitos.map((r) => (
         <li key={r.clave} className="flex items-start gap-2">
           <span
-            className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${r.cumple ? "bg-emerald-600 text-white" : "bg-red-100 text-red-700 border border-red-300"}`}
+            className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${r.cumple ? "bg-estado-hecho-solido text-white" : "border border-estado-espera-borde bg-estado-espera-fondo text-estado-espera"}`}
             aria-hidden="true"
           >
             {r.cumple ? (
@@ -20,7 +20,7 @@ export default function ListaRequisitos({ requisitos, compacta = false }: { requ
             )}
           </span>
           <span className="min-w-0">
-            <span className={`block text-xs font-bold ${r.cumple ? "text-gray-800" : "text-red-800"}`}>
+            <span className={`block text-xs font-bold ${r.cumple ? "text-gray-800" : "text-gray-900"}`}>
               {r.titulo}
               <span className="sr-only">{r.cumple ? " (cumple)" : " (no cumple)"}</span>
             </span>

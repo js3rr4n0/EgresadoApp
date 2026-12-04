@@ -79,13 +79,13 @@ export default function DashboardHeader({
                   href={item.href}
                   className={`py-3 sm:py-4 text-xs sm:text-sm font-semibold transition-colors border-b-2 whitespace-nowrap ${
                     isActive 
-                      ? "border-brand-red text-brand-red" 
+                      ? "border-identidad text-identidad" 
                       : "border-transparent text-muted hover:text-foreground"
                   }`}
                 >
                   {item.label}
                   {!!item.contador && (
-                    <span className="ml-1.5 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-brand-red px-1.5 py-0.5 text-[10px] font-bold leading-none text-white" aria-label={`${item.contador} pendientes`}>
+                    <span className="ml-1.5 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-estado-accion-solido px-1.5 py-0.5 text-[10px] font-bold leading-none text-white" aria-label={`${item.contador} pendientes`}>
                       {item.contador}
                     </span>
                   )}

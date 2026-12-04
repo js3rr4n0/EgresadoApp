@@ -4,8 +4,10 @@ import { getSession } from "@/lib/session";
 import EncabezadoCoordinacion from "@/components/coordinador/EncabezadoCoordinacion";
 import Paginacion, { paginar } from "@/components/Paginacion";
 import { NOMBRE_MODALIDAD, TAMANO_PAGINA, coincideTexto } from "@/lib/filtrosListado";
-import { NOMBRE_RESPONSABLE, NOMBRE_SEMAFORO, type Responsable, type Semaforo } from "@/lib/seguimientoCoordinacion";
+import { AYUDA_SEMAFORO, NOMBRE_RESPONSABLE, NOMBRE_SEMAFORO, TONO_SEMAFORO, type Responsable, type Semaforo } from "@/lib/seguimientoCoordinacion";
+import { CLASES_TONO } from "@/lib/tonos";
 import TarjetaSeguimiento from "@/components/coordinador/TarjetaSeguimiento";
+import Etiqueta from "@/components/ui/Etiqueta";
 import { seguimientoCoordinacion, type ProcesoSeguimiento } from "@/lib/seguimientoCoordinacionServidor";
 
 export const dynamic = "force-dynamic";
@@ -52,11 +54,11 @@ export default async function SeguimientoCoordinadorPage({ searchParams }: { sea
   const antes = procesos.filter((p) => p.pestana === "propuesta");
   const ejecucion = procesos.filter((p) => p.pestana === "ejecucion");
   const pedida = uno(sp.etapa);
-  // Sin pestaña pedida: la que tenga atrasados («Antes de la ejecución» primero, por el plazo de 21 días).
+  // Sin pestaña pedida: la que tenga atrasados o fuera de proceso («Antes de la ejecución» primero, por los 21 días).
   const etapa: Pestana =
     pedida === "propuesta" || pedida === "ejecucion" || pedida === "asesores"
       ? pedida
-      : antes.some((p) => p.semaforo === "atrasado") || !ejecucion.length
+      : antes.some((p) => p.semaforo === "atrasado" || p.semaforo === "fuera") || !ejecucion.length
         ? "propuesta"
         : "ejecucion";
   const f: FiltrosSeguimiento = {
@@ -79,7 +81,8 @@ export default async function SeguimientoCoordinadorPage({ searchParams }: { sea
       (!f.carrera || p.carrera === f.carrera) &&
       (!f.asesor || String(p.asesorId) === f.asesor) &&
       (!f.semaforo || p.semaforo === f.semaforo) &&
-      (!f.toca || p.turnos.some((t) => t.quien === f.toca)),
+      // «Le toca a»: lo que tiene pendiente, vencido o no (SC3)
+      (!f.toca || p.turnos.some((t) => t.quien === f.toca) || p.atrasos.some((x) => x.quien === f.toca)),
   );
   const { items, paginaActual, totalPaginas } = paginar(filtrados, f.pagina, TAMANO_PAGINA);
 
@@ -98,17 +101,16 @@ export default async function SeguimientoCoordinadorPage({ searchParams }: { sea
   const todosAsesores = resumenPorAsesor(procesos, diasPlazo);
   const pagAsesores = paginar(filasAsesor, f.pagina, TAMANO_PAGINA);
 
-  // Indicadores (G1): cada uno lleva a la lista filtrada.
-  const pasan21 = antes.filter((p) => p.semaforo === "atrasado").length;
-  const atrasadosEj = ejecucion.filter((p) => p.semaforo === "atrasado").length;
-  const revisionesFuera = ejecucion.flatMap((p) => p.pendientes).filter((x) => x.dias > diasPlazo).length;
-  const conRevisionFuera = ejecucion.filter((p) => p.pendientes.some((x) => x.dias > diasPlazo)).length;
+  // SC2: los indicadores son los cuatro estados del trabajo de la pestaña; cada uno filtra la lista.
+  const ORDEN_ESTADOS: Semaforo[] = ["a_tiempo", "riesgo", "atrasado", "fuera"];
+  const porEstado = (s: Semaforo) => dePestana.filter((p) => p.semaforo === s).length;
+  const conProblema = (lista: ProcesoSeguimiento[]) => lista.filter((p) => p.semaforo === "atrasado" || p.semaforo === "fuera").length;
 
   const carreras = [...new Set(procesos.map((p) => p.carrera))].sort((a, b) => a.localeCompare(b, "es"));
   const asesores = [...new Map(procesos.filter((p) => p.asesorId != null).map((p) => [p.asesorId!, p.asesor])).entries()].sort((a, b) => a[1].localeCompare(b[1], "es"));
   const sinFiltros: FiltrosSeguimiento = { ...f, q: "", modalidad: "", carrera: "", asesor: "", semaforo: "", toca: "" };
   const hayFiltros = !!(f.q || f.modalidad || f.carrera || f.asesor || (etapa !== "asesores" && (f.semaforo || f.toca)));
-  const select = "h-9 rounded-lg border border-border bg-white px-2.5 text-xs text-gray-800 focus:border-brand-red focus:outline-none focus:ring-2 focus:ring-brand-red/20";
+  const select = "h-9 rounded-lg border border-border bg-white px-2.5 text-xs text-gray-800 focus:border-identidad focus:outline-none focus:ring-2 focus:ring-identidad/20";
 
   return (
     <div className="space-y-6">
@@ -123,42 +125,12 @@ export default async function SeguimientoCoordinadorPage({ searchParams }: { sea
         </p>
       ) : (
         <>
-          <section aria-label="Indicadores" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Indicador
-              href={href(sinFiltros, { etapa: "propuesta", semaforo: "" })}
-              numero={antes.length}
-              titulo="Antes de la ejecución"
-              detalle={pasan21 ? `${pasan21} pasan de los 21 días` : "Ninguno pasa de los 21 días"}
-              alerta={pasan21 > 0}
-            />
-            <Indicador
-              href={href(sinFiltros, { etapa: "ejecucion", semaforo: "", toca: "" })}
-              numero={ejecucion.length}
-              titulo="En ejecución"
-              detalle={`${ejecucion.filter((p) => p.semaforo === "a_tiempo").length} a tiempo`}
-            />
-            <Indicador
-              href={href(sinFiltros, { etapa: "ejecucion", semaforo: "atrasado", toca: "" })}
-              numero={atrasadosEj}
-              titulo="Atrasados en ejecución"
-              detalle="Actividades o informes vencidos"
-              alerta={atrasadosEj > 0}
-            />
-            <Indicador
-              href={href(sinFiltros, { etapa: "ejecucion", semaforo: "", toca: "asesor" })}
-              numero={revisionesFuera}
-              titulo="Revisiones fuera de plazo"
-              detalle={revisionesFuera ? `Entregas esperando al asesor más de ${diasPlazo} días, en ${conRevisionFuera} proceso${conRevisionFuera === 1 ? "" : "s"}` : `Plazo recomendado: ${diasPlazo} días`}
-              alerta={revisionesFuera > 0}
-            />
-          </section>
-
           <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
             <nav className="flex border-b border-border" aria-label="Etapas">
               {(
                 [
-                  { clave: "propuesta", nombre: "Antes de la ejecución", total: antes.length, alerta: antes.filter((p) => p.semaforo === "atrasado").length, ayuda: "Atrasados" },
-                  { clave: "ejecucion", nombre: "En ejecución", total: ejecucion.length, alerta: ejecucion.filter((p) => p.semaforo === "atrasado").length, ayuda: "Atrasados" },
+                  { clave: "propuesta", nombre: "Antes de la ejecución", total: antes.length, alerta: conProblema(antes), ayuda: "Atrasados o fuera de proceso" },
+                  { clave: "ejecucion", nombre: "En ejecución", total: ejecucion.length, alerta: conProblema(ejecucion), ayuda: "Atrasados o fuera de proceso" },
                   { clave: "asesores", nombre: "Asesores", total: todosAsesores.length, alerta: todosAsesores.filter((a) => a.fuera > 0).length, ayuda: "Con revisiones fuera de plazo" },
                 ] as const
               ).map(({ clave, nombre, total, alerta: atrasados, ayuda }) => {
@@ -169,13 +141,13 @@ export default async function SeguimientoCoordinadorPage({ searchParams }: { sea
                     href={href(f, { etapa: clave, semaforo: "", toca: "" })}
                     aria-current={activa ? "page" : undefined}
                     className={`flex flex-1 items-center justify-center gap-2 border-b-2 px-4 py-3 text-sm font-bold ${
-                      activa ? "border-brand-red text-brand-red" : "border-transparent text-gray-600 hover:bg-gray-50"
+                      activa ? "border-identidad text-identidad" : "border-transparent text-gray-600 hover:bg-gray-50"
                     }`}
                   >
                     {nombre}
                     <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-700">{total}</span>
                     {atrasados > 0 && (
-                      <span className="rounded-full bg-brand-red px-2 py-0.5 text-[11px] text-white" title={ayuda}>
+                      <span className="rounded-full bg-estado-urgente-solido px-2 py-0.5 text-[11px] text-white" title={ayuda}>
                         {atrasados}
                       </span>
                     )}
@@ -185,7 +157,21 @@ export default async function SeguimientoCoordinadorPage({ searchParams }: { sea
             </nav>
 
             <div className="space-y-4 p-5">
-              <form action={BASE} method="get" className="flex flex-wrap items-end gap-2" role="search">
+              {etapa !== "asesores" && dePestana.length > 0 && (
+                <div aria-label="Estado del trabajo" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {ORDEN_ESTADOS.map((s) => (
+                    <Indicador
+                      key={s}
+                      href={href(f, { semaforo: f.semaforo === s ? "" : s })}
+                      numero={porEstado(s)}
+                      semaforo={s}
+                      activo={f.semaforo === s}
+                    />
+                  ))}
+                </div>
+              )}
+              {/* key: el formulario se rehace al cambiar los filtros desde los indicadores, para que los desplegables los muestren */}
+              <form key={href(f)} action={BASE} method="get" className="flex flex-wrap items-end gap-2" role="search">
                 <input type="hidden" name="etapa" value={etapa} />
                 <label className="min-w-[14rem] flex-1">
                   <span className="sr-only">Buscar</span>
@@ -194,7 +180,7 @@ export default async function SeguimientoCoordinadorPage({ searchParams }: { sea
                     name="q"
                     defaultValue={f.q}
                     placeholder={etapa === "asesores" ? "Buscar asesor" : "Buscar por egresado, título, asesor o empresa"}
-                    className="h-9 w-full rounded-lg border border-border bg-white px-3 text-sm focus:border-brand-red focus:outline-none focus:ring-2 focus:ring-brand-red/20"
+                    className="h-9 w-full rounded-lg border border-border bg-white px-3 text-sm focus:border-identidad focus:outline-none focus:ring-2 focus:ring-identidad/20"
                   />
                 </label>
                 {cohortes.length > 1 && (
@@ -232,10 +218,10 @@ export default async function SeguimientoCoordinadorPage({ searchParams }: { sea
                 {etapa !== "asesores" && (
                 <>
                 <label>
-                  <span className="sr-only">Semáforo</span>
+                  <span className="sr-only">Estado del trabajo</span>
                   <select name="semaforo" defaultValue={f.semaforo} className={select}>
-                    <option value="">Semáforo: todos</option>
-                    {(Object.keys(NOMBRE_SEMAFORO) as Semaforo[]).map((s) => <option key={s} value={s}>{NOMBRE_SEMAFORO[s]}</option>)}
+                    <option value="">Estado del trabajo: todos</option>
+                    {ORDEN_ESTADOS.map((s) => <option key={s} value={s}>{NOMBRE_SEMAFORO[s]}</option>)}
                   </select>
                 </label>
                 <label>
@@ -308,6 +294,8 @@ interface FilaAsesor {
   ejecucion: number;
   atrasados: number;
   riesgo: number;
+  /** SC2: procesos que ya no terminan en su cohorte. */
+  fueraProceso: number;
   /** Entregas de la ejecución esperando su revisión. */
   porRevisar: number;
   masAntigua: number;
@@ -323,10 +311,10 @@ function resumenPorAsesor(procesos: ProcesoSeguimiento[], diasPlazo: number): Fi
     if (p.asesorId == null) continue;
     const a =
       m.get(p.asesorId) ??
-      { id: p.asesorId, nombre: p.asesor, antes: 0, ejecucion: 0, atrasados: 0, riesgo: 0, porRevisar: 0, masAntigua: 0, fuera: 0, pendientesAntes: 0, modalidades: [] };
+      { id: p.asesorId, nombre: p.asesor, antes: 0, ejecucion: 0, atrasados: 0, riesgo: 0, fueraProceso: 0, porRevisar: 0, masAntigua: 0, fuera: 0, pendientesAntes: 0, modalidades: [] };
     if (p.pestana === "propuesta") {
       a.antes++;
-      a.pendientesAntes += p.turnos.filter((t) => t.quien === "asesor").length;
+      a.pendientesAntes += p.turnos.filter((t) => t.quien === "asesor").length + p.atrasos.filter((x) => x.quien === "asesor").length;
     } else {
       a.ejecucion++;
       a.porRevisar += p.pendientes.length;
@@ -335,6 +323,7 @@ function resumenPorAsesor(procesos: ProcesoSeguimiento[], diasPlazo: number): Fi
     }
     if (p.semaforo === "atrasado") a.atrasados++;
     if (p.semaforo === "riesgo") a.riesgo++;
+    if (p.semaforo === "fuera") a.fueraProceso++;
     if (!a.modalidades.includes(p.tipo)) a.modalidades.push(p.tipo);
     m.set(p.asesorId, a);
   }
@@ -355,7 +344,7 @@ function TablaAsesores({ filas, diasPlazo, hrefProcesos }: { filas: FilaAsesor[]
           <tr>
             <th className="px-3 py-2.5">Asesor</th>
             <th className="px-3 py-2.5">Procesos</th>
-            <th className="px-3 py-2.5">Semáforo</th>
+            <th className="px-3 py-2.5">Estado de sus trabajos</th>
             <th className="px-3 py-2.5">Entregas por revisar</th>
             <th className="px-3 py-2.5">Antes de la ejecución</th>
             <th className="px-3 py-2.5 text-right">Acciones</th>
@@ -363,7 +352,7 @@ function TablaAsesores({ filas, diasPlazo, hrefProcesos }: { filas: FilaAsesor[]
         </thead>
         <tbody className="divide-y divide-border">
           {filas.map((a) => (
-            <tr key={a.id} className={`align-top hover:bg-gray-50/60 ${a.fuera > 0 ? "bg-red-50/40" : ""}`}>
+            <tr key={a.id} className={`align-top hover:bg-gray-50/60 ${a.fuera > 0 ? "bg-estado-urgente-fondo" : ""}`}>
               <td className="px-3 py-3">
                 <span className="block font-bold text-card-dark">{a.nombre}</span>
                 <span className="block text-[11px] text-gray-500">{a.modalidades.map((t) => NOMBRE_MODALIDAD[t] ?? t).join(", ")}</span>
@@ -371,29 +360,30 @@ function TablaAsesores({ filas, diasPlazo, hrefProcesos }: { filas: FilaAsesor[]
               <td className="px-3 py-3 text-xs text-gray-800">
                 <span className="block text-base font-extrabold text-card-dark">{a.antes + a.ejecucion}</span>
                 <span className="block">
-                  <Link href={hrefProcesos(a.id, "propuesta")} className="underline hover:text-brand-red">{a.antes} antes de la ejecución</Link>
+                  <Link href={hrefProcesos(a.id, "propuesta")} className="underline hover:text-identidad">{a.antes} antes de la ejecución</Link>
                 </span>
                 <span className="block">
-                  <Link href={hrefProcesos(a.id, "ejecucion")} className="underline hover:text-brand-red">{a.ejecucion} en ejecución</Link>
+                  <Link href={hrefProcesos(a.id, "ejecucion")} className="underline hover:text-identidad">{a.ejecucion} en ejecución</Link>
                 </span>
               </td>
               <td className="px-3 py-3">
                 <div className="flex flex-wrap gap-1">
-                  {a.atrasados > 0 && <span className="rounded-md border border-red-300 bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-800">{a.atrasados} atrasado{a.atrasados === 1 ? "" : "s"}</span>}
-                  {a.riesgo > 0 && <span className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-900">{a.riesgo} en riesgo</span>}
-                  {a.atrasados + a.riesgo === 0 && <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">Todos a tiempo</span>}
+                  {a.fueraProceso > 0 && <Etiqueta tono="cerrado">{a.fueraProceso} fuera de proceso</Etiqueta>}
+                  {a.atrasados > 0 && <Etiqueta tono="urgente">{a.atrasados} atrasado{a.atrasados === 1 ? "" : "s"}</Etiqueta>}
+                  {a.riesgo > 0 && <Etiqueta tono="atencion">{a.riesgo} en riesgo</Etiqueta>}
+                  {a.atrasados + a.riesgo + a.fueraProceso === 0 && <Etiqueta tono="hecho">Todos a tiempo</Etiqueta>}
                 </div>
               </td>
               <td className="px-3 py-3 text-xs">
                 {a.porRevisar === 0 ? (
-                  <span className="font-semibold text-emerald-700">Nada por revisar</span>
+                  <span className="font-semibold text-estado-hecho">Nada por revisar</span>
                 ) : (
                   <>
                     <span className="block font-bold text-gray-900">{a.porRevisar} por revisar</span>
-                    <span className={`block ${a.masAntigua > diasPlazo ? "font-bold text-red-700" : "text-gray-600"}`}>
+                    <span className={`block ${a.masAntigua > diasPlazo ? "font-bold text-estado-urgente" : "text-gray-600"}`}>
                       La más antigua, {a.masAntigua === 0 ? "de hoy" : `hace ${a.masAntigua} día${a.masAntigua === 1 ? "" : "s"}`}
                     </span>
-                    {a.fuera > 0 && <span className="block font-bold text-red-700">{a.fuera} fuera del plazo de {diasPlazo} días</span>}
+                    {a.fuera > 0 && <span className="block font-bold text-estado-urgente">{a.fuera} fuera del plazo de {diasPlazo} días</span>}
                   </>
                 )}
               </td>
@@ -409,14 +399,14 @@ function TablaAsesores({ filas, diasPlazo, hrefProcesos }: { filas: FilaAsesor[]
                 <div className="flex flex-col items-end gap-1.5">
                   <Link
                     href={hrefProcesos(a.id, a.porRevisar > 0 || a.ejecucion >= a.antes ? "ejecucion" : "propuesta")}
-                    className="whitespace-nowrap rounded-lg bg-brand-red px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-red-hover"
+                    className="whitespace-nowrap rounded-lg bg-identidad px-3 py-1.5 text-xs font-bold text-white hover:bg-identidad-hover"
                   >
                     Ver sus procesos
                   </Link>
                   <Link href={`/coordinador/asesores/${a.id}`} className="whitespace-nowrap rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-gray-800 hover:bg-gray-50">
                     Ficha del asesor
                   </Link>
-                  <Link href={`/coordinador/seguimiento/asesor/${a.id}`} className="whitespace-nowrap text-[11px] font-bold text-gray-700 underline hover:text-brand-red">
+                  <Link href={`/coordinador/seguimiento/asesor/${a.id}`} className="whitespace-nowrap text-[11px] font-bold text-gray-700 underline hover:text-identidad">
                     Bitácora
                   </Link>
                 </div>
@@ -429,15 +419,21 @@ function TablaAsesores({ filas, diasPlazo, hrefProcesos }: { filas: FilaAsesor[]
   );
 }
 
-function Indicador({ href, numero, titulo, detalle, alerta }: { href: string; numero: number; titulo: string; detalle: string; alerta?: boolean }) {
+/** SC2: un estado del trabajo con su número; filtra la lista (otro clic quita el filtro). */
+function Indicador({ href, numero, semaforo, activo }: { href: string; numero: number; semaforo: Semaforo; activo: boolean }) {
+  const c = CLASES_TONO[TONO_SEMAFORO[semaforo]];
+  // Solo lo atrasado late, y solo si hay alguno (specs/SISTEMA_DISENO.md)
+  const late = semaforo === "atrasado" && numero > 0;
   return (
     <Link
       href={href}
-      className={`block rounded-xl border bg-white p-4 shadow-sm transition-colors hover:bg-gray-50 ${alerta ? "border-red-200" : "border-border"}`}
+      aria-current={activo ? "true" : undefined}
+      title={activo ? "Quitar el filtro" : `Ver solo: ${NOMBRE_SEMAFORO[semaforo]}`}
+      className={`block rounded-xl border border-l-4 bg-white p-4 shadow-sm transition-colors hover:bg-gray-50 ${numero > 0 ? c.franja.replace(late ? "" : " latido-franja", "") : "border-l-border"} ${activo ? "border-gray-900 ring-2 ring-gray-900/10" : "border-border"}`}
     >
-      <span className={`block text-3xl font-extrabold ${alerta ? "text-brand-red" : "text-card-dark"}`}>{numero}</span>
-      <span className="mt-1 block text-sm font-bold text-gray-900">{titulo}</span>
-      <span className={`block text-[11px] ${alerta ? "font-semibold text-red-700" : "text-gray-500"}`}>{detalle}</span>
+      <span className={`block text-3xl font-extrabold ${numero > 0 ? c.texto : "text-gray-400"}`}>{numero}</span>
+      <span className="mt-1 block text-sm font-bold text-gray-900">{NOMBRE_SEMAFORO[semaforo]}</span>
+      <span className="block text-[11px] text-gray-600">{AYUDA_SEMAFORO[semaforo]}</span>
     </Link>
   );
 }

@@ -74,7 +74,8 @@ import { ID_CARTA_PRESENTACION, informeFinalNuevo as informeFinalInv, informeFin
 import { leerConfigRevision as leerConfigRevisionR3, OBSERVACIONES_PRODUCTOS } from "../../src/lib/revision/configRevision";
 import { lotesDeRevision, nombreLote, subperiodoPlanificado, subperiodosDelPeriodo } from "../../src/lib/revision/lotesRegistros";
 import { seOfreceEn, sedesPorCarrera } from "../../src/lib/carrerasSedes";
-import { semaforoAntes, semaforoEjecucion, vencimientosCronograma } from "../../src/lib/seguimientoCoordinacion";
+import { EVENTOS_COMENTARIO, PESTANAS_PROCESO, informesPasantia, leerFiltroHistorico, leerPestana, resultadoComentario, textoAjustesPropuesta } from "../../src/lib/procesoCoordinador";
+import { atrasosDelProceso, recordatoriosAutomaticos, avanceEsperadoPasantia, avanceEsperadoPlan, estadoTrabajo, textoRecordatorio, turnosAntes, turnosEjecucion, vencimientosCronograma, type EntradaAtrasos, type EntradaEstadoTrabajo } from "../../src/lib/seguimientoCoordinacion";
 import { contenidoPaso, leerRevisionPropuesta, leerVersionPropuesta, pasosCambiados, pasosComentados, versionPropuesta } from "../../src/lib/revision/revisionPropuesta";
 import type { Espacio as EspacioR7 } from "../../src/lib/fichas/tipos";
 import { actividadesCambiadas, codigoActividad, comentariosPorActividad, etiquetasCronograma, leerRevisionCronograma, leerVersionCronograma, seccionActividad, seccionesCronograma, versionCronograma } from "../../src/lib/revision/revisionCronograma";
@@ -2230,13 +2231,10 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
 {
   const req = requisitosProceso("proyecto", { plan: null, dictamen_propuesta: "2026-12-01", dictamen_plan: null, primer_contacto: "no_aplica" }, "redactando");
   const completos = requisitosProceso("proyecto", { plan: "2026-12-01", dictamen_propuesta: "2026-12-01", dictamen_plan: "2026-12-02", primer_contacto: "no_aplica" }, "aprobado");
-  const a1 = semaforoAntes("pre_ejecucion", { transcurridos: 5, restantes: 16, retraso: 0 }, req);
-  const a2 = semaforoAntes("pre_ejecucion", { transcurridos: 16, restantes: 5, retraso: 0 }, req);
-  const a3 = semaforoAntes("pre_ejecucion", { transcurridos: 25, restantes: 0, retraso: 4 }, req);
-  comprobar("G2: antes de la ejecución, a tiempo, en riesgo desde el día 15 y atrasado después del 21", a1.semaforo === "a_tiempo" && a2.semaforo === "riesgo" && a3.semaforo === "atrasado");
-  comprobar("G2: cada requisito pendiente dice a quién le toca", a1.turnos.filter((t) => t.quien === "egresado").length === 1 && a1.turnos.filter((t) => t.quien === "asesor").length === 1);
-  comprobar("G2: con los requisitos completos le toca a coordinación dar inicio", semaforoAntes("pre_ejecucion", null, completos).turnos.map((t) => t.quien).join() === "coordinacion");
-  comprobar("G2: en revisión le toca al asesor; en ajustes, al equipo", semaforoAntes("revision", null, req).turnos[0].quien === "asesor" && semaforoAntes("ajustes", null, req).turnos[0].quien === "egresado");
+  const a1 = turnosAntes("pre_ejecucion", req);
+  comprobar("G2: cada requisito pendiente dice a quién le toca", a1.filter((t) => t.quien === "egresado").length === 1 && a1.filter((t) => t.quien === "asesor").length === 1);
+  comprobar("G2: con los requisitos completos le toca a coordinación dar inicio", turnosAntes("pre_ejecucion", completos).map((t) => t.quien).join() === "coordinacion");
+  comprobar("G2: en revisión le toca al asesor; en ajustes, al equipo", turnosAntes("revision", req)[0].quien === "asesor" && turnosAntes("ajustes", req)[0].quien === "egresado");
 
   const cols = [{ periodo: 1 }, { periodo: 2 }, { periodo: 3 }];
   const hoja = (id: string, codigo: string, montos: number[]): NodoPlan => ({ id, codigo, nivel: 4, titulo: "Act", responsable: null, montos, hijos: [] });
@@ -2251,10 +2249,70 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   const c2 = vencimientosCronograma({ arbol, columnas: cols, registros: regs, periodoActual: 2, diasParaCierre: 10 });
   comprobar("G2: con más de 7 días para el cierre no hay riesgo", c2.porVencer.length === 0);
 
-  const e1 = semaforoEjecucion({ pendientesAsesor: 2, masAntiguaAsesor: 5, atrasos: [], porVencer: [] }, 3);
-  const e2 = semaforoEjecucion({ pendientesAsesor: 0, masAntiguaAsesor: 0, atrasos: ["1 actividad vencida"], porVencer: [] }, 3);
-  const e3 = semaforoEjecucion({ pendientesAsesor: 1, masAntiguaAsesor: 1, atrasos: [], porVencer: [] }, 3);
-  comprobar("G2: en ejecución, revisiones fuera de plazo = en riesgo; atrasos del equipo = atrasado; dentro del plazo = a tiempo", e1.semaforo === "riesgo" && e1.turnos[0].quien === "asesor" && e2.semaforo === "atrasado" && e2.turnos[0].quien === "egresado" && e3.semaforo === "a_tiempo");
+  const prox = { nombre: "Informe #3", limite: "2027-03-01", cumplida: false, quien: "egresado" as const };
+  const e1 = turnosEjecucion({ revisiones: [1, 2, 5], diasPlazo: 3, proxima: prox, hoy: "2027-02-01" });
+  comprobar("SC3: «Le toca» solo lleva lo que está a tiempo: entregas dentro del plazo y la próxima etapa lejana", e1.length === 2 && e1[0].quien === "asesor" && e1[0].texto.startsWith("2 entregas") && e1[0].dias === 2 && e1[1].texto.includes("Informe #3"));
+  comprobar("SC3: una etapa a 7 días o menos no va en «Le toca» (es un atraso por vencer)", turnosEjecucion({ revisiones: [], diasPlazo: 3, proxima: prox, hoy: "2027-02-25" }).length === 0);
+}
+
+// Atrasos por persona (SC3)
+{
+  const base: EntradaAtrasos = { hoy: "2027-02-10", egresados: ["Ana Pérez"], asesor: "Marco Solís", etapas: [], requisitos: [], preEjecucion: null, actividades: [], revisiones: [], diasPlazo: 3 };
+  const a = (e: Partial<EntradaAtrasos>) => atrasosDelProceso({ ...base, ...e });
+  const r1 = a({ revisiones: [9, 5, 3, 1] });
+  comprobar("SC3: revisiones del asesor fuera de plazo (vencido) y en el límite (por vencer), con su nombre", r1.length === 2 && r1[0].rol === "Asesor" && r1[0].nombre === "Marco Solís" && r1[0].tono === "urgente" && r1[0].texto === "2 entregas sin revisar fuera de plazo, la más antigua hace 9 días" && r1[1].tono === "atencion");
+  const r2 = a({ etapas: [{ nombre: "Informe #1", limite: "2027-02-01", cumplida: false, quien: "egresado" }, { nombre: "Visita del asesor", limite: "2027-02-15", cumplida: false, quien: "asesor" }, { nombre: "Informe #2", limite: "2027-03-01", cumplida: false, quien: "egresado" }] });
+  comprobar("SC3: etapa vencida a nombre del egresado; la visita por vencer, del asesor; la lejana no sale", r2.length === 2 && r2[0].rol === "Egresado" && r2[0].nombre === "Ana Pérez" && r2[0].texto === "Informe #1: venció el 1 feb 2027" && r2[1].quien === "asesor" && r2[1].tono === "atencion");
+  const r3 = a({ egresados: ["Ana Pérez", "Luis Gómez"], actividades: [
+    { codigo: "1.1.1", titulo: "Encuesta", periodo: 1, responsable: "Luis Gómez", vencida: true },
+    { codigo: "1.2.1", titulo: "Entrevistas", periodo: 1, responsable: null, vencida: true },
+    { codigo: "1.2.2", titulo: "Informe", periodo: 2, responsable: null, vencida: false },
+  ] });
+  comprobar("SC3: en equipo, la actividad de un integrante va a su nombre; la sin responsable, al equipo", r3.some((x) => x.rol === "Integrante" && x.nombre === "Luis Gómez" && x.texto === "Actividad 1.1.1 (Encuesta) vencida en el período 1") && r3.some((x) => x.rol === "Equipo" && x.nombre === "Ana Pérez, Luis Gómez" && x.tono === "urgente") && r3.some((x) => x.tono === "atencion" && x.texto.includes("por cerrar")));
+  const req = [{ clave: "plan", nombre: "Plan de trabajo", quien: "egresado" as const }, { clave: "dictamen_propuesta", nombre: "Dictamen de propuesta", quien: "asesor" as const }];
+  const pre = { nombre: "Requisitos", limite: "2027-02-05", cumplida: false, quien: "egresado" as const, clave: "pre" };
+  const r4 = a({ etapas: [pre], requisitos: req, preEjecucion: { limite: "2027-02-05", dia: 26 } });
+  comprobar("SC3: pasados los 21 días, cada requisito que falta es un atraso de quien debe cumplirlo", r4.length === 2 && r4.every((x) => x.tono === "urgente") && r4[0].quien === "asesor" && r4[1].quien === "egresado" && r4[0].clave === "req:dictamen_propuesta");
+  comprobar("SC3: desde el día 15 los requisitos que faltan están por vencer; antes, no salen", a({ requisitos: req, preEjecucion: { limite: "2027-02-16", dia: 15 } }).every((x) => x.tono === "atencion") && a({ requisitos: req, preEjecucion: { limite: "2027-02-27", dia: 4 } }).length === 0);
+  const texto = textoRecordatorio({ tipo: "proyecto", numero: 4, egresados: ["Ana Pérez"], turnos: [], atrasos: r1 }, "asesor", 3);
+  comprobar("SC3: el recordatorio incluye los atrasos del destinatario", texto.includes("2 entregas sin revisar fuera de plazo"));
+}
+
+// Recordatorios automáticos previstos (SC1)
+{
+  const etapas = [
+    { nombre: "Informe #2", limite: "2027-02-20", cumplida: false, quien: "egresado" as const },
+    { nombre: "Visita del asesor", limite: "2027-02-11", cumplida: false, quien: "asesor" as const },
+    { nombre: "Informe #1", limite: "2027-01-20", cumplida: true, quien: "egresado" as const },
+  ];
+  const r = recordatoriosAutomaticos(etapas, "2027-02-10");
+  comprobar("SC1: aviso 3 días antes y el día que vence, solo de hoy en adelante y de etapas sin cumplir, en orden", r.map((x) => x.fecha).join() === "2027-02-11,2027-02-17,2027-02-20" && r[0].quien === "asesor" && r[1].texto === "Informe #2: vence en 3 días (20 feb 2027)");
+}
+
+// Estado del trabajo (SC2, specs/SEGUIMIENTO_COORDINADOR_AJUSTES.md): semáforo de finalización
+{
+  const periodos = { finTecnico: "2027-06-30", finAdministrativo: "2027-07-31" };
+  const base: EntradaEstadoTrabajo = { hoy: "2027-02-10", etapas: [], periodos, informeFinalEnviado: false, terminado: false, finEstimado: null, preEjecucion: null, avance: null };
+  const et = (nombre: string, limite: string, cumplida = false) => ({ nombre, limite, cumplida, quien: "egresado" as const });
+  const r = (e: Partial<EntradaEstadoTrabajo>) => estadoTrabajo({ ...base, ...e });
+  comprobar("SC2: sin etapas vencidas ni por vencer = a tiempo, con la próxima etapa", r({ etapas: [et("Informe #2", "2027-03-01")] }).semaforo === "a_tiempo" && r({ etapas: [et("Informe #2", "2027-03-01")] }).motivo.includes("Informe #2"));
+  comprobar("SC2: etapa que vence en 7 días o menos = en riesgo; en 8, a tiempo", r({ etapas: [et("Informe #2", "2027-02-17")] }).semaforo === "riesgo" && r({ etapas: [et("Informe #2", "2027-02-18")] }).semaforo === "a_tiempo");
+  comprobar("SC2: etapa vencida sin cumplir = atrasado; cumplida no cuenta", r({ etapas: [et("Informe #1", "2027-02-09")] }).semaforo === "atrasado" && r({ etapas: [et("Informe #1", "2027-02-09", true)] }).semaforo === "a_tiempo");
+  comprobar("SC2: el motivo nombra la etapa vencida más antigua y cuántas más", r({ etapas: [et("Informe #2", "2027-02-05"), et("Informe #1", "2027-01-05")] }).motivo === "Informe #1: venció el 5 ene 2027 (y 1 etapa más)");
+  comprobar("SC2: pre-ejecución desde el día 15 con requisitos pendientes = en riesgo", r({ preEjecucion: { dia: 15, faltan: 2 } }).semaforo === "riesgo" && r({ preEjecucion: { dia: 14, faltan: 2 } }).semaforo === "a_tiempo" && r({ preEjecucion: { dia: 18, faltan: 0 } }).semaforo === "a_tiempo");
+  comprobar("SC2: avance 15 puntos o más por debajo de lo esperado = en riesgo", r({ avance: { real: 30, esperado: 45 } }).semaforo === "riesgo" && r({ avance: { real: 31, esperado: 45 } }).semaforo === "a_tiempo");
+  comprobar("SC2: último mes del período técnico sin informe final = atrasado; con informe enviado, no", r({ hoy: "2027-06-05" }).semaforo === "atrasado" && r({ hoy: "2027-06-05", informeFinalEnviado: true }).semaforo === "a_tiempo" && r({ hoy: "2027-05-30" }).semaforo === "a_tiempo");
+  comprobar("SC2: fin estimado después del cierre administrativo = fuera de proceso", r({ finEstimado: "2027-08-02" }).semaforo === "fuera" && r({ finEstimado: "2027-07-31" }).semaforo === "a_tiempo");
+  comprobar("SC2: pasó el cierre administrativo sin informe final aprobado = fuera de proceso", r({ hoy: "2027-08-01", informeFinalEnviado: true }).semaforo === "fuera");
+  comprobar("SC2: informe final aprobado = a tiempo aunque haya etapas vencidas", r({ terminado: true, hoy: "2027-08-01", etapas: [et("Visita", "2027-01-01")] }).semaforo === "a_tiempo");
+  comprobar("SC2: fuera de proceso pesa más que atrasado", r({ finEstimado: "2027-09-01", etapas: [et("Informe #1", "2027-01-01")] }).semaforo === "fuera");
+
+  const hoja = (id: string, montos: number[]): NodoPlan => ({ id, codigo: id, nivel: 4, titulo: "Act", responsable: null, montos, hijos: [] });
+  const arbol: NodoPlan = { id: "og", codigo: "1", nivel: 1, titulo: "G", responsable: null, montos: [], hijos: [hoja("a", [1, 1, 0, 0]), hoja("b", [0, 0, 1, 1])] };
+  comprobar("SC2: avance esperado del plan por columnas que ya pasaron", avanceEsperadoPlan(arbol, [7, 7, 7, 7], 14) === 50 && avanceEsperadoPlan(arbol, [7, 7, 7, 7], 7) === 25 && avanceEsperadoPlan(arbol, [7, 7, 7, 7], 28) === 100 && avanceEsperadoPlan(arbol, [7, 7, 7, 7], 0) === 0);
+  const pers = [{ num: 1, inicio: "2027-01-01", fin: "2027-01-28", semanas: 4 }];
+  const acts = [1, 2, 3, 4].map((semana) => ({ periodo: 1, semana }));
+  comprobar("SC2: avance esperado de pasantía por semanas terminadas", avanceEsperadoPasantia(acts, pers, "2027-01-15") === 50 && avanceEsperadoPasantia(acts, pers, "2027-01-01") === 0 && avanceEsperadoPasantia(acts, [{ num: 1, inicio: null, fin: null, semanas: 4 }], "2027-01-15") === null);
 }
 
 // 55. R6: revisión del plan de trabajo y del protocolo por elemento y por capítulo
@@ -2356,6 +2414,20 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   const editadas = [acts[0], { ...acts[1], descripcion: "Diagnóstico con entrevistas al personal" }, { periodo: 1, semana: 3, numero: 1, titulo: "Nueva", descripcion: "Actividad nueva" }];
   comprobar("Cronograma: se marcan las actividades modificadas y las nuevas", [...actividadesCambiadas(v, editadas)].sort().join() === "1.2.1,1.3.1" && actividadesCambiadas(v, acts).size === 0 && actividadesCambiadas(null, editadas).size === 0);
   comprobar("Cronograma: etiqueta con código y título para el resumen", etiquetasCronograma(acts)["act:1.1.1"] === "Actividad 1.1.1 (Inducción)");
+}
+
+// 60. «Ver proceso» del coordinador (SC4, specs/SEGUIMIENTO_COORDINADOR_AJUSTES.md)
+{
+  comprobar("SC4: siete pestañas en el orden de las notas", PESTANAS_PROCESO.map((p) => p.id).join() === "documentos,detalles,comentarios,cronograma,avance,actores,historico");
+  comprobar("SC4: pestaña desconocida o vacía abre Documentos; filtro desconocido muestra todo", leerPestana("historico") === "historico" && leerPestana("x") === "documentos" && leerPestana() === "documentos" && leerFiltroHistorico("estado") === "estado" && leerFiltroHistorico("otro") === "todo");
+  const en = informesPasantia([{ nombre: "Informe #1" }, { nombre: "Informe #2" }, { nombre: "Informe final" }, { nombre: "Visita del asesor" }], [1]);
+  comprobar("SC4: pasantía en curso lista los informes que faltan y el final es el que sigue al último «Informe #n»", en.numeros.join() === "1,2,3" && en.final === 3);
+  comprobar("SC4: pasantía de un solo informe: ese es el final", informesPasantia([{ nombre: "Informe final" }], []).final === 1);
+  const fin = informesPasantia([], [1, 2, 3, 4, 5]);
+  comprobar("SC5: comentarios por etapa: plan, ejecución (con notas de seguimiento) e informe final; los cambios de actividad no son comentarios", EVENTOS_COMENTARIO.plan_observado === "plan" && EVENTOS_COMENTARIO.nota_seguimiento === "ejecucion" && EVENTOS_COMENTARIO.capitulo_observado === "informe_final" && !("cambio_rechazado" in EVENTOS_COMENTARIO));
+  comprobar("SC5: resultado del comentario según el evento", resultadoComentario("semana_observada") === "observado" && resultadoComentario("informe_final_devuelto") === "observado" && resultadoComentario("registro_aprobado") === "aprobado" && resultadoComentario("nota_seguimiento") === "nota");
+  comprobar("SC5: ajustes a la propuesta solo del aviso de esa propuesta", textoAjustesPropuesta("Tu asesor designado ha solicitado ajustes en tu propuesta #2: Revise el objetivo 1.", 2) === "Revise el objetivo 1." && textoAjustesPropuesta("Tu asesor designado ha solicitado ajustes en tu propuesta #12: x", 1) === null && textoAjustesPropuesta("Otro aviso", 2) === null);
+  comprobar("SC4: pasantía terminada (sin etapas): el final es el de número mayor", fin.final === 5 && fin.numeros.length === 5 && informesPasantia([], []).final === null);
 }
 
 console.log(fallas === 0 ? "\nTodo en orden." : `\n${fallas} comprobación(es) fallaron.`);

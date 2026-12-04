@@ -1,27 +1,34 @@
 import "server-only";
 // Seguimiento del coordinador (specs/SEGUIMIENTO_COORDINADOR.md, G1 y G2): los procesos de las carreras de quien
 // consulta, en todas sus cohortes, con el mismo cálculo del panel del asesor (etapa, 21 días, requisitos), lo que espera
-// al asesor, los atrasos del equipo y el semáforo.
+// al asesor, los atrasos del equipo y el estado del trabajo (SC2, specs/SEGUIMIENTO_COORDINADOR_AJUSTES.md).
 
 import { and, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { carreras, cartasAceptacion, periodos, planesTrabajo, propuestas, registrosPlan, usuarios } from "@/lib/schema";
+import { carreras, cartasAceptacion, informesFinalesFicha, informesPlan, periodos, planesTrabajo, propuestas, registrosPlan, usuarios } from "@/lib/schema";
 import { alcancePorCohorte } from "@/lib/alcanceCoordinacionServidor";
 import { procesosDePropuestas, type ProcesoAsesor } from "@/lib/procesosAsesorServidor";
 import { entradasBandejaFichas, type TipoBandejaFicha } from "@/lib/bandejaFichasServidor";
 import { getSeguimientoCoordinador } from "@/app/actions/registrosActividad";
-import { avisosPorPropuesta } from "@/lib/recordatoriosServidor";
+import { recordatoriosPorPropuesta, type RecordatorioEnviado } from "@/lib/recordatoriosServidor";
 import { fichaDePropuesta } from "@/lib/fichas/fichaDePropuesta";
-import { esEtapaEjecucion, esEtapaPlan } from "@/lib/fichas/tipos";
+import { esEtapaEjecucion, esEtapaInformeFinal, esEtapaPlan } from "@/lib/fichas/tipos";
+import { diasPorColumna } from "@/lib/fichas/avanceReferencia";
 import { aplanar, avancePorNodo, columnasPlan, esHojaPlan, periodosPlanificados, type NodoPlan } from "@/lib/fichas/planTrabajo";
 import { fechaLocalDesdeISO, sumarDiasISO } from "@/lib/periodosPasantia";
-import { isoDia } from "@/lib/seguimientoCohortes";
+import { DIAS_PREEJECUCION, isoDia, limitesInformes, sumarDias } from "@/lib/seguimientoCohortes";
+import { hoyISOElSalvador } from "@/lib/periodosPasantia";
 import {
   PESO_SEMAFORO,
-  semaforoAntes,
-  semaforoEjecucion,
-  textoActividades,
+  avanceEsperadoPlan,
+  estadoTrabajo,
+  fechasPeriodos,
+  atrasosDelProceso,
+  turnosAntes,
+  turnosEjecucion,
   vencimientosCronograma,
+  type Atraso,
+  type EtapaTrabajo,
   type Semaforo,
   type Turno,
 } from "@/lib/seguimientoCoordinacion";
@@ -49,9 +56,14 @@ export interface InformePasantia {
 export interface ProcesoSeguimiento extends ProcesoAsesor {
   carreraId: number | null;
   asesor: string;
+  /** SC2: estado del trabajo (si termina en su cohorte) y su motivo. */
   semaforo: Semaforo;
   motivo: string;
+  /** Avance esperado a la fecha según el plan, si se puede calcular. */
+  avanceEsperado: number | null;
   turnos: Turno[];
+  /** SC3: lo vencido y lo por vencer de cada persona (asesor, egresado, equipo o integrante). */
+  atrasos: Atraso[];
   /** Entregas esperando al asesor (solo en ejecución), la más antigua primero. */
   pendientes: PendienteAsesor[];
   /** En ejecución: avance del cronograma y período actual. */
@@ -60,8 +72,10 @@ export interface ProcesoSeguimiento extends ProcesoAsesor {
   /** Pasantía: informes del período y si se completó la visita. */
   informes: InformePasantia[];
   visitaCompletada: boolean;
-  /** G5: recordatorios enviados desde el seguimiento. */
-  recordatorios: { total: number; ultimo: { destinatario: "egresado" | "asesor"; dias: number } | null };
+  /** G5 y SC1: recordatorios adicionales enviados desde el seguimiento, del más reciente al más antiguo. */
+  recordatorios: RecordatorioEnviado[];
+  /** SC2: etapas obligatorias con fecha límite (también para los recordatorios automáticos previstos, SC1). */
+  etapas: EtapaTrabajo[];
 }
 
 export interface CohorteSeguimiento {
@@ -144,14 +158,23 @@ async function cronogramaDe(propuestaId: number) {
     avanceHoja.set(n.id, u.avance ?? (u.periodo >= (planes[planes.length - 1] ?? 1) ? 100 : 0));
   }
   const avance = Math.round(avancePorNodo(arbol, avanceHoja).get(arbol.id) ?? 0);
+  // SC3: nombre del integrante responsable de cada actividad vencida o por cerrar
+  const idsResp = [...new Set([...vencidas, ...porVencer].map((a) => a.responsable).filter((x): x is number => x != null))];
+  const nombres = idsResp.length ? await db.select({ id: usuarios.id, nombre: usuarios.nombreCompleto }).from(usuarios).where(inArray(usuarios.id, idsResp)) : [];
+  const nombreDe = (id: number | null) => nombres.find((n) => n.id === id)?.nombre ?? null;
+  // SC2: avance que el plan esperaba a la fecha
+  const avanceEsperado = inicio ? avanceEsperadoPlan(arbol, diasPorColumna(columnas, ejec), Math.max(0, transcurridos + 1)) : null;
 
   return {
     avance,
+    avanceEsperado,
+    totalPeriodos,
+    conInformeFinal: !!ficha?.definicion.etapas.some(esEtapaInformeFinal),
     periodoTexto: `Período ${periodoActual} de ${totalPeriodos}`,
-    atrasos: [textoActividades(vencidas, "vencida sin terminar", "vencidas sin terminar")].filter((x): x is string => !!x),
-    porVencer: [
-      textoActividades(porVencer, `por cerrar en ${diasParaCierre} día${diasParaCierre === 1 ? "" : "s"}`, `por cerrar en ${diasParaCierre} día${diasParaCierre === 1 ? "" : "s"}`),
-    ].filter((x): x is string => !!x),
+    actividades: [
+      ...vencidas.map((a) => ({ ...a, responsable: nombreDe(a.responsable), vencida: true })),
+      ...porVencer.map((a) => ({ ...a, responsable: nombreDe(a.responsable), vencida: false })),
+    ],
   };
 }
 
@@ -183,15 +206,35 @@ async function armarProcesos(ids: number[], carreraDe: Map<number, number | null
   if (!base.length) return [];
 
   const enEjecucion = base.filter((p) => p.pestana === "ejecucion");
-  const [asesores, fichas, pasantias, avisos] = await Promise.all([
+  const idsEj = enEjecucion.filter((p) => p.tipo !== "pasantia").map((p) => p.id).concat(-1);
+  const [asesores, fichas, pasantias, avisos, cohortes, delPlan, finales] = await Promise.all([
     db
       .select({ id: usuarios.id, nombre: usuarios.nombreCompleto })
       .from(usuarios)
       .where(inArray(usuarios.id, [...new Set(base.map((p) => p.asesorId).filter((x): x is number => x != null))].concat(-1))),
     entradasBandejaFichas(enEjecucion.filter((p) => p.tipo !== "pasantia").map((p) => p.id)),
     getSeguimientoCoordinador(enEjecucion.filter((p) => p.tipo === "pasantia").map((p) => p.id)),
-    avisosPorPropuesta(base.map((p) => p.id)),
+    recordatoriosPorPropuesta(base.map((p) => p.id)),
+    // SC2: fechas de la cohorte de cada proceso e informes de proyecto e investigación
+    db
+      .select({
+        id: propuestas.id,
+        maxAprobacionPropuesta: periodos.maxAprobacionPropuesta,
+        maxPrimerInforme: periodos.maxPrimerInforme,
+        maxSegundoInforme: periodos.maxSegundoInforme,
+        maxTercerInforme: periodos.maxTercerInforme,
+        maxCuartoInforme: periodos.maxCuartoInforme,
+        visitaAsesorFin: periodos.visitaAsesorFin,
+        maxInformeFinal: periodos.maxInformeFinal,
+        maxAprobacionFinal: periodos.maxAprobacionFinal,
+      })
+      .from(propuestas)
+      .innerJoin(periodos, eq(periodos.id, propuestas.periodoId))
+      .where(inArray(propuestas.id, base.map((p) => p.id))),
+    db.select({ propuestaId: informesPlan.propuestaId, periodo: informesPlan.periodo, estado: informesPlan.estado }).from(informesPlan).where(inArray(informesPlan.propuestaId, idsEj)),
+    db.select({ propuestaId: informesFinalesFicha.propuestaId, estado: informesFinalesFicha.estado }).from(informesFinalesFicha).where(inArray(informesFinalesFicha.propuestaId, idsEj)),
   ]);
+  const hoy = hoyISOElSalvador();
   const resumenPasantia = new Map((pasantias.success ? (pasantias.estudiantes ?? []) : []).map((e) => [e.propuestaId, e]));
   const cronogramas = new Map(
     await Promise.all(enEjecucion.filter((p) => p.tipo !== "pasantia").map(async (p) => [p.id, await cronogramaDe(p.id)] as const)),
@@ -207,19 +250,51 @@ async function armarProcesos(ids: number[], carreraDe: Map<number, number | null
       periodoTexto: null as string | null,
       informes: [] as InformePasantia[],
       visitaCompletada: false,
-      recordatorios: (() => {
-        const a = avisos.get(p.id);
-        if (!a?.ultimo) return { total: 0, ultimo: null };
-        const dias = Math.max(0, Math.floor((Date.now() - new Date(a.ultimo.fecha).getTime()) / 86_400_000));
-        return { total: a.total, ultimo: { destinatario: a.ultimo.destinatario, dias } };
-      })(),
+      avanceEsperado: null as number | null,
+      recordatorios: avisos.get(p.id) ?? [],
+      etapas: [] as EtapaTrabajo[],
     };
+    const c = cohortes.find((x) => x.id === p.id);
+    const periodosCohorte = c ? fechasPeriodos(c) : null;
     if (p.pestana === "propuesta") {
-      return { ...comun, ...semaforoAntes(p.etapa, p.dias, p.requisitos) };
+      // Etapas: aprobación de la propuesta (fecha de la cohorte) y requisitos de la pre-ejecución (21 días).
+      const etapas: EtapaTrabajo[] = [];
+      if (c && !p.aprobacion) etapas.push({ clave: "aprobacion", nombre: "Aprobación de la propuesta", limite: String(c.maxAprobacionPropuesta).slice(0, 10), cumplida: false, quien: p.etapa === "ajustes" ? "egresado" : "asesor" });
+      const faltan = p.requisitos.filter((r) => r.estado === null).length;
+      if (p.aprobacion) etapas.push({ clave: "pre", nombre: "Requisitos de la pre-ejecución (21 días)", limite: sumarDias(p.aprobacion, DIAS_PREEJECUCION), cumplida: faltan === 0, quien: "egresado" });
+      const e = estadoTrabajo({
+        hoy,
+        etapas,
+        periodos: periodosCohorte,
+        informeFinalEnviado: false,
+        terminado: false,
+        // Lo que pasa de los 21 días corre el fin del trabajo (seguimiento de cohortes, notas del 23-nov-2026)
+        finEstimado: periodosCohorte && p.dias ? sumarDias(periodosCohorte.finTecnico, p.dias.retraso) : null,
+        preEjecucion: p.dias ? { dia: p.dias.transcurridos, faltan } : null,
+        avance: null,
+      });
+      const atrasos = atrasosDelProceso({
+        hoy,
+        egresados: p.egresados,
+        asesor: comun.asesor,
+        etapas,
+        requisitos: p.requisitos
+          .filter((r) => r.estado === null)
+          .map((r) => ({ clave: r.clave, nombre: r.nombre, quien: r.responsable === "asesor" ? ("asesor" as const) : ("egresado" as const) })),
+        preEjecucion: p.aprobacion && p.dias ? { limite: sumarDias(p.aprobacion, DIAS_PREEJECUCION), dia: p.dias.transcurridos } : null,
+        actividades: [],
+        revisiones: [],
+        diasPlazo: DIAS_PLAZO_REVISION,
+      });
+      // «Le toca» sin repetir lo que ya sale como atraso
+      const turnos = turnosAntes(p.etapa, p.requisitos).filter((t) => !atrasos.some((a) => a.clave === t.clave));
+      return { ...comun, ...e, atrasos, turnos, etapas };
     }
 
-    let atrasos: string[] = [];
-    let porVencer: string[] = [];
+    let actividades: { codigo: string; titulo: string; periodo: number; responsable: string | null; vencida: boolean }[] = [];
+    const etapas: EtapaTrabajo[] = [];
+    let informeFinalEnviado = false;
+    let terminado = false;
     if (p.tipo === "pasantia") {
       const r = resumenPasantia.get(p.id);
       if (r) {
@@ -228,27 +303,73 @@ async function armarProcesos(ids: number[], carreraDe: Map<number, number | null
         comun.periodoTexto = r.mesActual != null ? `Período ${r.mesActual}, subperíodo ${r.semanaActual}` : null;
         comun.informes = r.informes;
         comun.visitaCompletada = r.visitaCompletada;
-        if (r.informesAtrasados.length) atrasos = [`Informe${r.informesAtrasados.length === 1 ? "" : "s"} #${r.informesAtrasados.join(", #")} sin enviar después de la fecha`];
-        if (r.informePorVencer) porVencer = [`Informe #${r.informePorVencer.numero} vence ${r.informePorVencer.dias === 0 ? "hoy" : `en ${r.informePorVencer.dias} día${r.informePorVencer.dias === 1 ? "" : "s"}`}`];
+        // Los informes vencidos o por vencer salen de sus etapas (SC2 y SC3)
+        // SC2: cada informe con su fecha límite; el último es el informe final. La visita, con la fecha de la cohorte.
+        for (const i of r.entregasInformes) {
+          const final = i.numero === r.totalInformes;
+          const enviado = i.estado === "enviado" || i.estado === "aprobado";
+          etapas.push({ nombre: final ? "Informe final" : `Informe #${i.numero}`, limite: String(i.limite).slice(0, 10), cumplida: enviado, quien: "egresado" });
+          if (final) {
+            informeFinalEnviado = enviado;
+            terminado = i.estado === "aprobado";
+          }
+        }
+        if (c) etapas.push({ nombre: "Visita del asesor", limite: String(c.visitaAsesorFin).slice(0, 10), cumplida: r.visitaCompletada, quien: "asesor" });
+        comun.avanceEsperado = r.avanceEsperado;
       }
     } else {
       comun.pendientes = fichas
         .filter((f) => f.propuestaId === p.id)
         .map((f) => ({ clave: f.clave, grupo: f.tipo, titulo: f.titulo, detalle: f.detalle, dias: f.diasEsperando }));
-      const c = cronogramas.get(p.id);
-      if (c) {
-        comun.avance = c.avance;
-        comun.periodoTexto = c.periodoTexto;
-        atrasos = c.atrasos;
-        porVencer = c.porVencer;
+      const cr = cronogramas.get(p.id);
+      if (cr) {
+        comun.avance = cr.avance;
+        comun.avanceEsperado = cr.avanceEsperado;
+        comun.periodoTexto = cr.periodoTexto;
+        actividades = cr.actividades;
+      }
+      // SC2: un informe por período con las fechas de la cohorte (igual que el seguimiento de cohortes) y, si la ficha
+      // lo pide, el informe final.
+      if (c && cr) {
+        const limites = limitesInformes({
+          maxPrimerInforme: String(c.maxPrimerInforme),
+          maxSegundoInforme: String(c.maxSegundoInforme),
+          maxTercerInforme: String(c.maxTercerInforme),
+          maxCuartoInforme: String(c.maxCuartoInforme),
+          maxInformeFinal: String(c.maxInformeFinal),
+        });
+        for (let i = 1; i <= cr.totalPeriodos; i++) {
+          const envios = delPlan.filter((x) => x.propuestaId === p.id && x.periodo === i);
+          etapas.push({ nombre: `Informe del período ${i}`, limite: limites[Math.min(i - 1, 4)].slice(0, 10), cumplida: envios.length > 0, quien: "egresado" });
+        }
+        const fin = finales.find((x) => x.propuestaId === p.id);
+        if (cr.conInformeFinal) {
+          etapas.push({ nombre: "Informe final", limite: String(c.maxInformeFinal).slice(0, 10), cumplida: !!fin && fin.estado !== "redactando", quien: "egresado" });
+          informeFinalEnviado = !!fin && fin.estado !== "redactando";
+          terminado = fin?.estado === "aprobado";
+        } else {
+          const ultimo = delPlan.filter((x) => x.propuestaId === p.id && x.periodo === cr.totalPeriodos);
+          informeFinalEnviado = ultimo.length > 0;
+          terminado = ultimo.some((x) => x.estado === "aprobado");
+        }
       }
     }
     comun.pendientes.sort((a, b) => b.dias - a.dias);
-    const s = semaforoEjecucion(
-      { pendientesAsesor: comun.pendientes.length, masAntiguaAsesor: comun.pendientes[0]?.dias ?? 0, atrasos, porVencer },
-      DIAS_PLAZO_REVISION,
-    );
-    return { ...comun, ...s };
+    const revisiones = comun.pendientes.map((x) => x.dias);
+    const atrasos = atrasosDelProceso({ hoy, egresados: p.egresados, asesor: comun.asesor, etapas, requisitos: [], preEjecucion: null, actividades, revisiones, diasPlazo: DIAS_PLAZO_REVISION });
+    const proxima = etapas.filter((x) => !x.cumplida && x.limite >= hoy).sort((a, b) => a.limite.localeCompare(b.limite))[0] ?? null;
+    const turnos = terminado ? [] : turnosEjecucion({ revisiones, diasPlazo: DIAS_PLAZO_REVISION, proxima, hoy });
+    const e = estadoTrabajo({
+      hoy,
+      etapas,
+      periodos: periodosCohorte,
+      informeFinalEnviado,
+      terminado,
+      finEstimado: null,
+      preEjecucion: null,
+      avance: comun.avance !== null && comun.avanceEsperado !== null ? { real: comun.avance, esperado: comun.avanceEsperado } : null,
+    });
+    return { ...comun, ...e, atrasos: terminado ? [] : atrasos, turnos, etapas: terminado ? [] : etapas };
   });
 
   procesos.sort(

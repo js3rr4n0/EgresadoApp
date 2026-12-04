@@ -16,10 +16,11 @@ export default async function AvisoValoraciones({ usuarioId, rol }: { usuarioId:
   if (pendientes.length === 0) return null;
 
   return (
-    <div className="rounded-xl border border-brand-red/30 bg-white shadow-sm overflow-hidden">
-      <div className="px-5 py-3 bg-brand-red text-white">
-        <p className="font-bold">Valoraciones pendientes</p>
-        <p className="text-xs text-white/85">
+    // Sistema de diseño (specs/SISTEMA_DISENO.md): una tarea del usuario, sin urgencia: tono «te toca»
+    <div className="rounded-xl border border-estado-accion-borde bg-white shadow-sm overflow-hidden">
+      <div className="border-l-4 border-l-estado-accion-solido bg-estado-accion-fondo px-5 py-3">
+        <p className="font-bold text-estado-accion">Valoraciones pendientes</p>
+        <p className="text-xs text-gray-700">
           {rol === "egresado"
             ? "Tu proceso terminó. Valora a la empresa y a tu asesor: son 4 aspectos de 1 a 10 cada uno."
             : "Estos procesos terminaron. Valora a la empresa y a cada egresado: son 4 aspectos de 1 a 10 cada uno."}
@@ -48,7 +49,7 @@ export default async function AvisoValoraciones({ usuarioId, rol }: { usuarioId:
               </div>
               <Link
                 href={`/${rol}/valoraciones/${p.propuestaId}`}
-                className="shrink-0 px-4 py-2 rounded-xl bg-brand-red hover:bg-brand-red-hover text-white text-sm font-bold transition-colors"
+                className="shrink-0 px-4 py-2 rounded-lg bg-identidad hover:bg-identidad-hover text-white text-sm font-bold transition-colors"
               >
                 Valorar
               </Link>

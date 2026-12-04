@@ -74,7 +74,7 @@ export default function PanelAsignacion({
 
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
-      <div className="bg-brand-red px-5 py-4 text-white">
+      <div className="bg-identidad px-5 py-4 text-white">
         <h2 className="text-lg font-bold">Asignar asesor</h2>
         <p className="text-xs text-white/90">Elige quién asesora la propuesta; se le envía una solicitud que puede aceptar o rechazar.</p>
       </div>
@@ -88,7 +88,7 @@ export default function PanelAsignacion({
         )}
 
         {solicitud && (
-          <div className={`rounded-lg border p-3 text-sm ${rechazada ? "border-red-200 bg-red-50/50" : esperando ? "border-amber-200 bg-amber-50/60" : "border-border bg-gray-50"}`}>
+          <div className={`rounded-lg border p-3 text-sm ${rechazada ? "border-estado-accion-borde bg-estado-accion-fondo" : esperando ? "border-estado-espera-borde bg-estado-espera-fondo" : "border-estado-hecho-borde bg-estado-hecho-fondo"}`}>
             <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Solicitud de asesoría</p>
             <p className="text-gray-900">
               {esperando ? "Esperando respuesta de " : rechazada ? "Rechazada por " : "Aceptada por "}
@@ -103,7 +103,7 @@ export default function PanelAsignacion({
         )}
 
         {!requisitosListo ? (
-          <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+          <p className="rounded-lg border border-estado-accion-borde bg-estado-accion-fondo p-3 text-sm text-estado-accion">
             Faltan requisitos que debía verificar la administración (ver «Verificado antes de asignar»): no se puede asignar asesor.
             Rechaza la propuesta por requisitos o pide a la administración que lo revise.
           </p>
@@ -120,19 +120,19 @@ export default function PanelAsignacion({
                 value={buscar}
                 onChange={(e) => setBuscar(e.target.value)}
                 placeholder="Buscar asesor"
-                className="h-9 w-full rounded-lg border border-border px-3 text-sm focus:border-brand-red focus:outline-none focus:ring-2 focus:ring-brand-red/20"
+                className="h-9 w-full rounded-lg border border-border px-3 text-sm focus:border-identidad focus:outline-none focus:ring-2 focus:ring-identidad/20"
               />
             )}
             {asesores.length === 0 ? (
-              <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">No hay asesores configurados para la carrera de esta propuesta en su cohorte.</p>
+              <p className="rounded-lg border border-estado-accion-borde bg-estado-accion-fondo p-3 text-sm text-estado-accion">No hay asesores configurados para la carrera de esta propuesta en su cohorte.</p>
             ) : (
               <>
                 {asesores.some((a) => a.prioritario) && <p className="text-xs text-gray-600">Los prioritarios ya trabajan o trabajaron con la empresa de esta propuesta.</p>}
                 <ul className="max-h-[22rem] space-y-2 overflow-y-auto pr-1">
                   {lista.map((a) => (
                     <li key={a.id}>
-                      <label className={`flex items-start gap-3 rounded-lg border p-3 ${a.lleno ? "cursor-not-allowed border-border bg-gray-50 opacity-70" : elegido === a.id ? "cursor-pointer border-brand-red bg-red-50/40" : "cursor-pointer border-border hover:border-gray-400"}`}>
-                        <input type="radio" disabled={!!a.lleno} name={`asesor-${propuestaId}`} checked={elegido === a.id} onChange={() => setElegido(a.id)} className="mt-1 accent-brand-red" />
+                      <label className={`flex items-start gap-3 rounded-lg border p-3 ${a.lleno ? "cursor-not-allowed border-border bg-gray-50 opacity-70" : elegido === a.id ? "cursor-pointer border-identidad bg-identidad-suave" : "cursor-pointer border-border hover:border-gray-400"}`}>
+                        <input type="radio" disabled={!!a.lleno} name={`asesor-${propuestaId}`} checked={elegido === a.id} onChange={() => setElegido(a.id)} className="mt-1 accent-identidad" />
                         <span className="min-w-0 flex-1">
                           <span className="flex flex-wrap items-center gap-1.5">
                             <span className="text-sm font-semibold text-gray-900">{a.nombreCompleto}</span>
@@ -140,9 +140,9 @@ export default function PanelAsignacion({
                             {a.deLaCarrera && <span className="rounded border border-border px-1.5 py-0.5 text-[10px] font-bold text-gray-600">De la carrera</span>}
                           </span>
                           <span className="block truncate text-[11px] text-muted">{a.correo}</span>
-                          {a.prioritario && <span className="block text-[11px] text-amber-900">{a.prioritario}</span>}
+                          {a.prioritario && <span className="block text-[11px] text-gray-700">{a.prioritario}</span>}
                           {typeof a.carga === "number" && (
-                            <span className={`block text-[11px] ${a.lleno ? "font-bold text-red-800" : "text-gray-600"}`}>
+                            <span className={`block text-[11px] ${a.lleno ? "font-bold text-estado-espera" : "text-gray-600"}`}>
                               {typeof a.cupo === "number" ? `Carga: ${a.carga} de ${a.cupo}${a.lleno ? " · Cupo lleno" : ` · ${a.cupo - a.carga} disponible${a.cupo - a.carga === 1 ? "" : "s"}`}` : `${a.carga} a su cargo`}
                             </span>
                           )}
@@ -157,7 +157,7 @@ export default function PanelAsignacion({
         )}
 
         {mensaje && (
-          <p className={`rounded-lg border p-3 text-sm ${mensaje.ok ? "border-green-200 bg-green-50 text-green-800" : "border-red-200 bg-red-50 text-red-700"}`}>{mensaje.texto}</p>
+          <p className={`rounded-lg border p-3 text-sm ${mensaje.ok ? "border-estado-hecho-borde bg-estado-hecho-fondo text-estado-hecho" : "border-estado-urgente-borde bg-estado-urgente-fondo text-estado-urgente"}`}>{mensaje.texto}</p>
         )}
 
         {puedeElegir && asesores.length > 0 && (
@@ -165,7 +165,7 @@ export default function PanelAsignacion({
             type="button"
             onClick={enviar}
             disabled={!elegido || enviando}
-            className="w-full rounded-xl bg-brand-red py-3 text-sm font-bold text-white transition-colors hover:bg-brand-red-hover disabled:opacity-50"
+            className="w-full rounded-xl bg-identidad py-3 text-sm font-bold text-white transition-colors hover:bg-identidad-hover disabled:opacity-50"
           >
             {enviando ? "Enviando…" : "Enviar solicitud al asesor"}
           </button>

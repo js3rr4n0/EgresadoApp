@@ -18,6 +18,45 @@
   --border: #e2e8f0;
   --muted: #64748b;
   --muted-bg: #f1f5f9;
+
+  /* Sistema de diseño (specs/SISTEMA_DISENO.md, SD1).
+     Identidad: el granate de la universidad, solo para navegación, selección y un botón principal por tarjeta.
+     Nunca comunica un estado. */
+  --identidad: #800000;
+  --identidad-hover: #5c0000;
+  --identidad-suave: #fbf3f3;
+
+  /* Estados: un color, un significado. Lo urgente sube por tiempo (te toca → por vencer → vencido). */
+  /* Te toca: hay algo para ti, dentro del plazo */
+  --estado-accion: #1e40af;
+  --estado-accion-fondo: #eff6ff;
+  --estado-accion-borde: #bfdbfe;
+  --estado-accion-solido: #2563eb;
+  /* Por vencer: se acerca el límite */
+  --estado-atencion: #92400e;
+  --estado-atencion-fondo: #fffbeb;
+  --estado-atencion-borde: #fcd34d;
+  --estado-atencion-solido: #d97706;
+  /* Vencido: pasó el plazo o algo bloquea. Debe ser escaso */
+  --estado-urgente: #b91c1c;
+  --estado-urgente-fondo: #fef2f2;
+  --estado-urgente-borde: #fca5a5;
+  --estado-urgente-solido: #dc2626;
+  /* En espera: le toca a otro */
+  --estado-espera: #475569;
+  --estado-espera-fondo: #f8fafc;
+  --estado-espera-borde: #e2e8f0;
+  --estado-espera-solido: #94a3b8;
+  /* Hecho: completado */
+  --estado-hecho: #166534;
+  --estado-hecho-fondo: #f0fdf4;
+  --estado-hecho-borde: #bbf7d0;
+  --estado-hecho-solido: #16a34a;
+  /* Fuera de proceso (SC2): ya no se resuelve con prisa, sino con una decisión. Sin latido. */
+  --estado-cerrado: #1e293b;
+  --estado-cerrado-fondo: #e2e8f0;
+  --estado-cerrado-borde: #64748b;
+  --estado-cerrado-solido: #334155;
 }
 
 @theme inline {
@@ -35,6 +74,34 @@
   --color-border: var(--border);
   --color-muted: var(--muted);
   --color-muted-bg: var(--muted-bg);
+
+  --color-identidad: var(--identidad);
+  --color-identidad-hover: var(--identidad-hover);
+  --color-identidad-suave: var(--identidad-suave);
+  --color-estado-accion: var(--estado-accion);
+  --color-estado-accion-fondo: var(--estado-accion-fondo);
+  --color-estado-accion-borde: var(--estado-accion-borde);
+  --color-estado-accion-solido: var(--estado-accion-solido);
+  --color-estado-atencion: var(--estado-atencion);
+  --color-estado-atencion-fondo: var(--estado-atencion-fondo);
+  --color-estado-atencion-borde: var(--estado-atencion-borde);
+  --color-estado-atencion-solido: var(--estado-atencion-solido);
+  --color-estado-urgente: var(--estado-urgente);
+  --color-estado-urgente-fondo: var(--estado-urgente-fondo);
+  --color-estado-urgente-borde: var(--estado-urgente-borde);
+  --color-estado-urgente-solido: var(--estado-urgente-solido);
+  --color-estado-espera: var(--estado-espera);
+  --color-estado-espera-fondo: var(--estado-espera-fondo);
+  --color-estado-espera-borde: var(--estado-espera-borde);
+  --color-estado-espera-solido: var(--estado-espera-solido);
+  --color-estado-hecho: var(--estado-hecho);
+  --color-estado-hecho-fondo: var(--estado-hecho-fondo);
+  --color-estado-hecho-borde: var(--estado-hecho-borde);
+  --color-estado-hecho-solido: var(--estado-hecho-solido);
+  --color-estado-cerrado: var(--estado-cerrado);
+  --color-estado-cerrado-fondo: var(--estado-cerrado-fondo);
+  --color-estado-cerrado-borde: var(--estado-cerrado-borde);
+  --color-estado-cerrado-solido: var(--estado-cerrado-solido);
   
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
@@ -51,6 +118,22 @@ body {
   transition-property: color, background-color, border-color, box-shadow, opacity;
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   transition-duration: 150ms;
+}
+
+/* Sistema de diseño (specs/SISTEMA_DISENO.md): lo vencido late suave para llamar la atención. Solo el tono
+   «urgente»: un halo que se expande alrededor de la etiqueta y la franja izquierda que respira. Es lento (2 s) y no
+   parpadea de golpe, para no cansar ni distraer. Se apaga si el sistema operativo pide menos movimiento. */
+@keyframes latido-urgente {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45); }
+  60% { box-shadow: 0 0 0 5px rgba(220, 38, 38, 0); }
+}
+@keyframes latido-franja {
+  0%, 100% { border-left-color: var(--estado-urgente-solido); }
+  50% { border-left-color: var(--estado-urgente-borde); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .latido-urgente { animation: latido-urgente 2s ease-out infinite; }
+  .latido-franja { animation: latido-franja 2s ease-in-out infinite; }
 }
 
 /* Custom scrollbar */

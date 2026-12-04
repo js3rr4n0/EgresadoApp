@@ -1,11 +1,14 @@
 "use client";
-// G5 (specs/SEGUIMIENTO_COORDINADOR.md): enviar un recordatorio al egresado o equipo, o al asesor, de un proceso
-// atrasado o en riesgo. El texto viene escrito con lo que le toca a cada uno y se puede editar.
+// G5 (specs/SEGUIMIENTO_COORDINADOR.md) y SC1 (SEGUIMIENTO_COORDINADOR_AJUSTES.md): enviar un recordatorio adicional
+// al egresado o equipo, o al asesor, de cualquier proceso. «Adicional» porque se suma a los automáticos del sistema. El
+// texto viene escrito con los atrasos y lo que le toca a cada uno, y se puede editar. Sistema de diseño: botón
+// secundario en la tarjeta, «Enviar» como principal granate.
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { enviarRecordatorio } from "@/app/actions/recordatorios";
+import { clasesBoton } from "@/components/ui/Boton";
 
 type Destinatario = "egresado" | "asesor";
 
@@ -62,25 +65,25 @@ export default function EnviarRecordatorio({
 
   return (
     <>
-      <button type="button" onClick={abrir} className="whitespace-nowrap rounded-lg border border-brand-red px-3 py-1.5 text-center text-xs font-bold text-brand-red hover:bg-red-50">
-        Enviar recordatorio
+      <button type="button" onClick={abrir} className={`${clasesBoton("secundario")} justify-center whitespace-nowrap`}>
+        Enviar recordatorio adicional
       </button>
       {abierto &&
         createPortal(
           <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby={`rec-${propuestaId}`}>
             <div className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-6 shadow-xl">
               <div>
-                <h3 id={`rec-${propuestaId}`} className="text-lg font-bold text-card-dark">Enviar recordatorio</h3>
+                <h3 id={`rec-${propuestaId}`} className="text-lg font-bold text-card-dark">Enviar recordatorio adicional</h3>
                 <p className="mt-1 text-sm font-semibold text-gray-900">{proceso}</p>
-                <p className="text-xs text-muted">{motivo}</p>
+                <p className="text-xs text-gray-600">{motivo}</p>
               </div>
               {enviado ? (
                 <>
-                  <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                  <p className="rounded-lg border border-estado-hecho-borde bg-estado-hecho-fondo p-3 text-sm text-estado-hecho">
                     Recordatorio enviado {para === "asesor" ? `a ${asesor}` : equipo ? "al equipo" : "al egresado"}. Le llega como notificación y queda en la bitácora del proceso.
                   </p>
                   <div className="flex justify-end">
-                    <button type="button" onClick={() => setAbierto(false)} className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-bold text-white hover:bg-gray-800">Cerrar</button>
+                    <button type="button" onClick={() => setAbierto(false)} className="rounded-lg border border-border px-4 py-2 text-sm font-bold text-gray-800 hover:bg-gray-50">Cerrar</button>
                   </div>
                 </>
               ) : (
@@ -89,8 +92,8 @@ export default function EnviarRecordatorio({
                     <legend className="text-xs font-bold text-gray-700">Para</legend>
                     <div className="mt-1 grid grid-cols-2 gap-2">
                       {(["egresado", "asesor"] as Destinatario[]).map((d) => (
-                        <label key={d} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${para === d ? "border-brand-red bg-red-50 font-bold text-brand-red" : "border-border text-gray-800"}`}>
-                          <input type="radio" name={`para-${propuestaId}`} checked={para === d} onChange={() => cambiarPara(d)} className="accent-brand-red" />
+                        <label key={d} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${para === d ? "border-identidad bg-identidad-suave font-bold text-identidad" : "border-border text-gray-800"}`}>
+                          <input type="radio" name={`para-${propuestaId}`} checked={para === d} onChange={() => cambiarPara(d)} className="accent-identidad" />
                           {d === "asesor" ? `Asesor (${asesor})` : equipo ? "Equipo" : "Egresado"}
                         </label>
                       ))}
@@ -103,14 +106,14 @@ export default function EnviarRecordatorio({
                       onChange={(e) => { setMensaje(e.target.value); setEditado(true); }}
                       rows={7}
                       maxLength={2000}
-                      className="mt-1 w-full resize-y rounded-lg border border-border px-3 py-2 text-sm focus:border-brand-red focus:outline-none focus:ring-2 focus:ring-brand-red/20"
+                      className="mt-1 w-full resize-y rounded-lg border border-border px-3 py-2 text-sm focus:border-identidad focus:outline-none focus:ring-2 focus:ring-identidad/20"
                     />
                   </label>
-                  <p className="text-[11px] text-muted">Llega como notificación dentro del sistema y queda en la bitácora del proceso. Se puede enviar uno por día a cada destinatario.</p>
-                  {error && <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+                  <p className="text-[11px] text-gray-600">Se suma a los recordatorios automáticos del sistema. Llega como notificación dentro del sistema y queda en la bitácora y en «Recordatorios» del proceso. Se puede enviar uno por día a cada destinatario.</p>
+                  {error && <p className="rounded-lg border border-estado-urgente-borde bg-estado-urgente-fondo p-3 text-sm text-estado-urgente">{error}</p>}
                   <div className="flex justify-end gap-3">
                     <button type="button" onClick={() => setAbierto(false)} className="rounded-lg border border-border px-4 py-2 text-sm font-bold">Cancelar</button>
-                    <button type="button" disabled={enviando || mensaje.trim().length < 10} onClick={enviar} className="rounded-lg bg-brand-red px-4 py-2 text-sm font-bold text-white hover:bg-brand-red-hover disabled:opacity-50">
+                    <button type="button" disabled={enviando || mensaje.trim().length < 10} onClick={enviar} className="rounded-lg bg-identidad px-4 py-2 text-sm font-bold text-white hover:bg-identidad-hover disabled:opacity-50">
                       {enviando ? "Enviando…" : "Enviar"}
                     </button>
                   </div>

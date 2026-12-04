@@ -42,7 +42,7 @@ export default async function AsesoresPorEmpresaPage({ searchParams }: { searchP
     return qs ? `/coordinador/empresas?${qs}` : "/coordinador/empresas";
   };
   const totalAsesores = new Set(datos.empresas.flatMap((e) => e.asesores.map((a) => a.id))).size;
-  const select = "h-9 rounded-lg border border-border bg-white px-2.5 text-xs text-gray-800 focus:border-brand-red focus:outline-none";
+  const select = "h-9 rounded-lg border border-border bg-white px-2.5 text-xs text-gray-800 focus:border-identidad focus:outline-none";
 
   return (
     <div className="space-y-6">
@@ -60,7 +60,7 @@ export default async function AsesoresPorEmpresaPage({ searchParams }: { searchP
         </label>
         <label className="min-w-[14rem] flex-1">
           <span className="sr-only">Buscar</span>
-          <input type="search" name="q" defaultValue={q} placeholder="Buscar empresa, área, dirección o asesor" className="h-9 w-full rounded-lg border border-border px-3 text-sm focus:border-brand-red focus:outline-none" />
+          <input type="search" name="q" defaultValue={q} placeholder="Buscar empresa, área, dirección o asesor" className="h-9 w-full rounded-lg border border-border px-3 text-sm focus:border-identidad focus:outline-none" />
         </label>
         <label>
           <span className="sr-only">Mostrar</span>
@@ -112,10 +112,10 @@ export default async function AsesoresPorEmpresaPage({ searchParams }: { searchP
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      <span className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${e.habilitada ? "border-gray-300 bg-white text-gray-700" : "border-red-200 bg-red-50 text-red-800"}`}>
+                      <span className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${e.habilitada ? "border-gray-300 bg-white text-gray-700" : "border-estado-cerrado-borde bg-estado-cerrado-fondo text-estado-cerrado"}`}>
                         {e.habilitada ? "Habilitada" : "Deshabilitada"}
                       </span>
-                      {e.verificada && <span className="rounded-md border border-green-200 bg-green-50 px-2 py-0.5 text-[11px] font-bold text-green-800">Verificada</span>}
+                      {e.verificada && <span className="rounded-md border border-estado-hecho-borde bg-estado-hecho-fondo px-2 py-0.5 text-[11px] font-bold text-estado-hecho">Verificada</span>}
                     </div>
                   </div>
 

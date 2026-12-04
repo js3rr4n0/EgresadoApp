@@ -11,7 +11,7 @@ import Nota from "@/components/valoraciones/Nota";
 import DialogoEstadoAsesor from "./DialogoEstadoAsesor";
 
 type Orden = "nombre" | "mejor" | "peor" | "activos" | "cerrados";
-const claseSelect = "w-full px-3 py-2 rounded-lg border border-border bg-white text-sm focus:border-brand-red outline-none";
+const claseSelect = "w-full px-3 py-2 rounded-lg border border-border bg-white text-sm focus:border-identidad outline-none";
 
 export default function TablaAsesores({
   filas,
@@ -75,7 +75,7 @@ export default function TablaAsesores({
             key={clave}
             type="button"
             onClick={() => setDesempeno(desempeno === clave ? "" : clave)}
-            className={`text-left rounded-xl border bg-white px-4 py-3 shadow-sm transition-colors ${desempeno === clave ? "border-brand-red ring-1 ring-brand-red" : "border-border hover:border-gray-400"}`}
+            className={`text-left rounded-xl border bg-white px-4 py-3 shadow-sm transition-colors ${desempeno === clave ? "border-identidad ring-1 ring-identidad" : "border-border hover:border-gray-400"}`}
           >
             <p className="text-[10px] font-bold uppercase tracking-wider text-muted">{nombre}</p>
             <p className="text-2xl font-bold text-gray-800">{conteo[clave]}</p>
@@ -91,7 +91,7 @@ export default function TablaAsesores({
             value={buscar}
             onChange={(e) => setBuscar(e.target.value)}
             placeholder="Buscar por nombre o correo..."
-            className="w-full lg:w-80 px-3 py-2 rounded-lg border border-border text-sm focus:border-brand-red focus:ring-1 focus:ring-brand-red outline-none"
+            className="w-full lg:w-80 px-3 py-2 rounded-lg border border-border text-sm focus:border-identidad focus:ring-1 focus:ring-identidad outline-none"
           />
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 flex-1">
             <select value={carrera} onChange={(e) => setCarrera(e.target.value)} className={claseSelect}>
@@ -149,7 +149,7 @@ export default function TablaAsesores({
               {visibles.map((f) => (
                 <tr key={f.id} className={`hover:bg-gray-50/70 ${f.activo ? "" : "bg-gray-50/60"}`}>
                   <td className="px-4 py-3">
-                    <Link href={`${rutaBase}/${f.id}`} className="font-bold text-gray-800 hover:text-brand-red">{f.nombre}</Link>
+                    <Link href={`${rutaBase}/${f.id}`} className="font-bold text-gray-800 hover:text-identidad">{f.nombre}</Link>
                     <p className="text-xs text-muted">{f.correo}</p>
                   </td>
                   <td className="px-2.5 py-3 text-xs text-gray-700 max-w-[220px]">
@@ -182,14 +182,14 @@ export default function TablaAsesores({
                     ) : <span className="text-muted">—</span>}
                   </td>
                   <td className="px-2.5 py-3 text-center">
-                    <span className={`px-2.5 py-1 text-[11px] font-bold rounded-md whitespace-nowrap ${f.activo ? "bg-green-100 text-green-700" : "bg-gray-200 text-gray-600"}`}>
+                    <span className={`px-2.5 py-1 text-[11px] font-bold rounded-md whitespace-nowrap ${f.activo ? "border border-estado-hecho-borde bg-estado-hecho-fondo text-estado-hecho" : "border border-estado-espera-borde bg-estado-espera-fondo text-estado-espera"}`}>
                       {f.activo ? "Activo" : "Inactivo"}
                     </span>
                     {gestionar && (
                       <button
                         type="button"
                         onClick={() => setDialogo(f)}
-                        className={`block mx-auto mt-1.5 text-[11px] font-bold hover:underline ${f.activo ? "text-gray-500 hover:text-brand-red" : "text-green-700"}`}
+                        className={`block mx-auto mt-1.5 text-[11px] font-bold hover:underline ${f.activo ? "text-gray-500 hover:text-identidad" : "text-identidad"}`}
                       >
                         {f.activo ? "Deshabilitar" : "Habilitar"}
                       </button>
@@ -197,11 +197,11 @@ export default function TablaAsesores({
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
-                      <Link href={`${rutaBase}/${f.id}`} className="px-2.5 py-1.5 text-xs font-bold text-brand-red bg-brand-red/5 hover:bg-brand-red hover:text-white rounded-lg transition-colors whitespace-nowrap">
+                      <Link href={`${rutaBase}/${f.id}`} className="px-2.5 py-1.5 text-xs font-bold text-identidad bg-identidad-suave hover:bg-identidad hover:text-white rounded-lg transition-colors whitespace-nowrap">
                         Ver más
                       </Link>
                       {gestionar && (
-                        <Link href={`/admin/usuarios/${f.id}/editar`} title="Editar datos" className="p-1.5 text-gray-400 hover:text-brand-red transition-colors bg-gray-50 hover:bg-red-50 rounded-lg">
+                        <Link href={`/admin/usuarios/${f.id}/editar`} title="Editar datos" className="p-1.5 text-gray-400 hover:text-identidad transition-colors bg-gray-50 hover:bg-gray-100 rounded-lg">
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
                         </Link>
                       )}

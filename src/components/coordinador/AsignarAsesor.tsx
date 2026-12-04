@@ -63,7 +63,7 @@ export default function AsignarAsesor({
 
   return (
     <>
-      <button type="button" onClick={abrir} className="rounded-lg bg-brand-red px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-red-hover">
+      <button type="button" onClick={abrir} className="rounded-lg bg-identidad px-3 py-1.5 text-xs font-bold text-white hover:bg-identidad-hover">
         {textoBoton}
       </button>
       {abierto &&
@@ -79,7 +79,7 @@ export default function AsignarAsesor({
                 {opciones === null ? (
                   <p className="text-sm text-muted">Cargando asesores…</p>
                 ) : opciones.length === 0 ? (
-                  <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  <p className="rounded-lg border border-estado-accion-borde bg-estado-accion-fondo p-3 text-sm text-estado-accion">
                     No hay asesores configurados para la carrera de esta propuesta en su cohorte.
                   </p>
                 ) : (
@@ -90,9 +90,9 @@ export default function AsignarAsesor({
                     {opciones.map((o) => (
                       <label
                         key={o.id}
-                        className={`flex items-start gap-3 rounded-lg border p-3 ${o.lleno ? "cursor-not-allowed border-border bg-gray-50 opacity-70" : elegido === o.id ? "cursor-pointer border-brand-red bg-red-50/40" : "cursor-pointer border-border hover:border-gray-400"}`}
+                        className={`flex items-start gap-3 rounded-lg border p-3 ${o.lleno ? "cursor-not-allowed border-border bg-gray-50 opacity-70" : elegido === o.id ? "cursor-pointer border-identidad bg-identidad-suave" : "cursor-pointer border-border hover:border-gray-400"}`}
                       >
-                        <input type="radio" disabled={!!o.lleno} name={`asesor-${propuestaId}`} checked={elegido === o.id} onChange={() => setElegido(o.id)} className="mt-1 accent-brand-red" />
+                        <input type="radio" disabled={!!o.lleno} name={`asesor-${propuestaId}`} checked={elegido === o.id} onChange={() => setElegido(o.id)} className="mt-1 accent-identidad" />
                         <span className="min-w-0 flex-1">
                           <span className="flex flex-wrap items-center gap-1.5">
                             <span className="text-sm font-semibold text-gray-900">{o.nombreCompleto}</span>
@@ -100,9 +100,9 @@ export default function AsignarAsesor({
                             {o.deLaCarrera && <span className="rounded border border-border px-1.5 py-0.5 text-[10px] font-bold text-gray-600">De la carrera</span>}
                           </span>
                           <span className="block truncate text-[11px] text-muted">{o.correo}</span>
-                          {o.prioritario && <span className="block text-[11px] text-amber-900">{o.prioritario}</span>}
+                          {o.prioritario && <span className="block text-[11px] text-gray-700">{o.prioritario}</span>}
                           {typeof o.carga === "number" && (
-                            <span className={`block text-[11px] ${o.lleno ? "font-bold text-red-800" : "text-gray-600"}`}>
+                            <span className={`block text-[11px] ${o.lleno ? "font-bold text-estado-espera" : "text-gray-600"}`}>
                               {typeof o.cupo === "number" ? `Carga: ${o.carga} de ${o.cupo}${o.lleno ? " · Cupo lleno" : ` · ${o.cupo - o.carga} disponible${o.cupo - o.carga === 1 ? "" : "s"}`}` : `${o.carga} a su cargo`}
                             </span>
                           )}
@@ -111,7 +111,7 @@ export default function AsignarAsesor({
                     ))}
                   </>
                 )}
-                {error && <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+                {error && <p className="rounded-lg border border-estado-urgente-borde bg-estado-urgente-fondo p-3 text-sm text-estado-urgente">{error}</p>}
               </div>
               <div className="flex justify-end gap-3 border-t border-border px-6 py-4">
                 <button type="button" onClick={() => setAbierto(false)} className="rounded-lg border border-border px-4 py-2 text-sm font-bold">Cancelar</button>
@@ -119,7 +119,7 @@ export default function AsignarAsesor({
                   type="button"
                   onClick={enviar}
                   disabled={!elegido || enviando}
-                  className="rounded-lg bg-brand-red px-4 py-2 text-sm font-bold text-white hover:bg-brand-red-hover disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-lg bg-identidad px-4 py-2 text-sm font-bold text-white hover:bg-identidad-hover disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {enviando ? "Enviando…" : "Enviar solicitud al asesor"}
                 </button>

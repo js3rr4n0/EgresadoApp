@@ -107,7 +107,7 @@ export default async function PorAsignarPage({ searchParams }: { searchParams: P
                         </span>
                         <span className="block font-semibold text-gray-900">{f.titulo}</span>
                         {faltan.length > 0 && (
-                          <span className="mt-1 block text-[11px] text-red-800">
+                          <span className="mt-1 block text-[11px] text-estado-accion">
                             <span className="font-bold">Requisitos incompletos:</span> {faltan.join(", ")}
                           </span>
                         )}
@@ -125,7 +125,7 @@ export default async function PorAsignarPage({ searchParams }: { searchParams: P
                         )}
                         {estado === "rechazada" && (
                           <span className="block">
-                            <span className="font-semibold text-red-800">Rechazada por {f.solicitudActual!.asesorNombre}</span>
+                            <span className="font-semibold text-estado-accion">Rechazada por {f.solicitudActual!.asesorNombre}</span>
                             {f.solicitudActual!.justificacionRechazo && <span className="mt-0.5 block text-gray-600">Motivo: {f.solicitudActual!.justificacionRechazo}</span>}
                           </span>
                         )}
@@ -149,7 +149,7 @@ export default async function PorAsignarPage({ searchParams }: { searchParams: P
                               numero={f.numero}
                               integrantes={f.integrantes ?? []}
                               textoBoton="Rechazar"
-                              claseBoton="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-800 hover:bg-red-50"
+                              claseBoton="rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-bold text-estado-urgente hover:bg-estado-urgente-fondo"
                             />
                           )}
                         </div>

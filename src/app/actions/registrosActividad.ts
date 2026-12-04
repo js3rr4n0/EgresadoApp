@@ -37,6 +37,7 @@ import { nombreSemanas } from "@/lib/revision/lotesSemanas";
 import { hoyISOElSalvador, rangoSemanaISO, nombreInforme } from "@/lib/periodosPasantia";
 import { reglasPasantiaDePropuesta } from "@/lib/reglasPasantiaPropuesta";
 import { registrarEvento } from "@/lib/bitacora";
+import { avanceEsperadoPasantia } from "@/lib/seguimientoCoordinacion";
 import { normalizarTexto, mencionaPasante, MAX_CARACTERES_LEYENDA } from "@/lib/reglasRegistroActividad";
 import { palabrasDudosas } from "@/lib/ortografia";
 import {
@@ -788,6 +789,10 @@ async function resumenPasantia(prop: typeof propuestas.$inferSelect) {
     informesAtrasados: informesAtrasados.map((i) => i.numero),
     informes: informes.map((i) => ({ id: i.id, numero: i.numero, cerrado: i.cerrado, estado: i.estado })),
     informePorVencer: proximoInforme && diasProximo !== null && diasProximo <= 7 ? { numero: proximoInforme.numero, dias: diasProximo } : null,
+    // SC2 (specs/SEGUIMIENTO_COORDINADOR_AJUSTES.md): fecha límite de cada informe y avance esperado a la fecha.
+    entregasInformes: informes.map((i) => ({ numero: i.numero, limite: periodosProp.find((p) => p.num === i.numero)?.fin ?? i.fechaLimite, estado: i.estado })),
+    totalInformes,
+    avanceEsperado: avanceEsperadoPasantia(acts, periodosProp, hoy),
   };
 }
 

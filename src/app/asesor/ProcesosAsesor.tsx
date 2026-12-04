@@ -5,6 +5,10 @@ import Link from "next/link";
 import type { ProcesoAsesor } from "@/lib/procesosAsesorServidor";
 import { NOMBRE_ETAPA } from "@/lib/procesosAsesor";
 import { fechaCortaSV } from "@/lib/fechasTexto";
+import { CLASES_TONO, tonoMasFuerte, tonoPorEspera, tonoPorRestantes, type Tono } from "@/lib/tonos";
+import Etiqueta from "@/components/ui/Etiqueta";
+import Aviso from "@/components/ui/Aviso";
+import Boton, { clasesBoton } from "@/components/ui/Boton";
 
 export type PestanaAsesor = "propuesta" | "ejecucion";
 
@@ -19,7 +23,8 @@ export function PestanasAsesor({
   conteo,
 }: {
   activa: PestanaAsesor;
-  conteo: Record<PestanaAsesor, { total: number; pendientes: number }>;
+  /** pendientes: procesos que esperan algo del asesor; vencidos: de esos, los que ya pasaron el plazo. */
+  conteo: Record<PestanaAsesor, { total: number; pendientes: number; vencidos: number }>;
 }) {
   const pestanas: { clave: PestanaAsesor; nombre: string; ayuda: string }[] = [
     { clave: "propuesta", nombre: "Antes de la ejecución", ayuda: "Revisión de la propuesta y los 21 días" },
@@ -37,20 +42,21 @@ export function PestanasAsesor({
             role="tab"
             aria-selected={sel}
             scroll={false}
-            className={`flex items-center justify-between gap-3 rounded-xl border px-5 py-3.5 transition-colors ${sel ? "border-brand-red bg-white shadow-sm ring-1 ring-brand-red" : "border-border bg-white/70 hover:border-gray-400"}`}
+            className={`flex items-center justify-between gap-3 rounded-xl border px-5 py-3.5 transition-colors ${sel ? "border-identidad bg-white shadow-sm ring-1 ring-identidad" : "border-border bg-white/70 hover:border-gray-400"}`}
           >
             <span className="min-w-0">
-              <span className={`block text-sm font-bold ${sel ? "text-brand-red" : "text-gray-800"}`}>{p.nombre}</span>
+              <span className={`block text-sm font-bold ${sel ? "text-identidad" : "text-gray-800"}`}>{p.nombre}</span>
               <span className="block text-[11px] text-muted">{p.ayuda}</span>
             </span>
             <span className="flex shrink-0 items-center gap-1.5">
               <span className="rounded-full border border-border bg-gray-50 px-2.5 py-0.5 text-xs font-bold text-gray-700" title="Procesos">
                 {c.total} {c.total === 1 ? "proceso" : "procesos"}
               </span>
-              {c.pendientes > 0 && (
-                <span className="rounded-full bg-brand-red px-2.5 py-0.5 text-xs font-bold text-white" title="Pendientes tuyos">
-                  {c.pendientes} pendiente{c.pendientes === 1 ? "" : "s"}
-                </span>
+              {c.vencidos > 0 && <Etiqueta tono="urgente" title="Pasaron su plazo">{c.vencidos} vencido{c.vencidos === 1 ? "" : "s"}</Etiqueta>}
+              {c.pendientes - c.vencidos > 0 && (
+                <Etiqueta tono="accion" title="Esperan algo de ti, dentro del plazo">
+                  {c.pendientes - c.vencidos} te toca{c.pendientes - c.vencidos === 1 ? "" : "n"}
+                </Etiqueta>
               )}
             </span>
           </Link>
@@ -66,12 +72,15 @@ export function BloquesModalidad({
   tarjeta,
   vacio,
   conPendiente = (p) => p.pendientesAsesor > 0,
+  esVencido = (p) => p.pendientesAsesor > 0 && (p.dias?.retraso ?? 0) > 0,
 }: {
   procesos: ProcesoAsesor[];
   tarjeta: (p: ProcesoAsesor) => React.ReactNode;
   vacio: string;
   /** Si el proceso espera algo del asesor (por defecto, sus pendientes de los 21 días o de la revisión). */
   conPendiente?: (p: ProcesoAsesor) => boolean;
+  /** De los que esperan algo del asesor, los que ya pasaron su plazo (se cuentan aparte, en rojo). */
+  esVencido?: (p: ProcesoAsesor) => boolean;
 }) {
   if (!procesos.length) {
     return <p className="rounded-xl border border-dashed border-border bg-white py-10 text-center text-sm text-gray-600">{vacio}</p>;
@@ -82,13 +91,17 @@ export function BloquesModalidad({
         const deM = procesos.filter((p) => p.tipo === m.clave);
         if (!deM.length) return null;
         const pend = deM.filter(conPendiente).length;
+        const venc = deM.filter((p) => conPendiente(p) && esVencido(p)).length;
         return (
           <section key={m.clave} className="space-y-3">
             <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-2">
               <h2 className="text-lg font-bold text-card-dark">
                 {m.nombre} <span className="text-sm font-semibold text-muted">· {deM.length} {deM.length === 1 ? "proceso" : "procesos"}</span>
               </h2>
-              {pend > 0 && <span className="text-xs font-bold text-brand-red">{pend} con pendientes tuyos</span>}
+              <span className="flex gap-3 text-xs font-semibold">
+                {venc > 0 && <span className="text-estado-urgente">{venc} vencido{venc === 1 ? "" : "s"}</span>}
+                {pend - venc > 0 && <span className="text-estado-accion">{pend - venc} te toca{pend - venc === 1 ? "" : "n"}</span>}
+              </span>
             </header>
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">{deM.map((p) => <div key={p.id}>{tarjeta(p)}</div>)}</div>
           </section>
@@ -99,9 +112,19 @@ export function BloquesModalidad({
 }
 
 /** Tarjeta básica de un proceso: quién, qué, en qué etapa y el acceso a «Ver progreso». */
-export function TarjetaProceso({ p, children, acciones, resaltar }: { p: ProcesoAsesor; children?: React.ReactNode; acciones?: React.ReactNode; /** Borde rojo: espera algo del asesor. */ resaltar?: boolean }) {
+/**
+ * Tono de un proceso antes de la ejecución (specs/SISTEMA_DISENO.md): solo si espera algo del asesor, y según el plazo de
+ * los 21 días («te toca», «por vencer» o «vencido»). Si le toca a otro, sin franja: el contador ya dice si hay retraso.
+ */
+export function tonoProcesoAntes(p: ProcesoAsesor, tieneRevision = false): Tono | null {
+  if (p.pendientesAsesor <= 0 && !tieneRevision) return null;
+  if (!p.dias) return "accion";
+  return tonoPorRestantes(p.dias.restantes, p.dias.retraso) ?? "accion";
+}
+
+export function TarjetaProceso({ p, children, acciones, tono = null }: { p: ProcesoAsesor; children?: React.ReactNode; acciones?: React.ReactNode; /** Franja izquierda: el estado más fuerte de lo que espera del asesor. */ tono?: Tono | null }) {
   return (
-    <article className={`h-full space-y-3 rounded-xl border bg-white p-4 shadow-sm ${(resaltar ?? p.pendientesAsesor > 0) ? "border-red-200" : "border-border"}`}>
+    <article className={`h-full space-y-3 rounded-xl border border-border bg-white p-4 shadow-sm ${tono ? `border-l-4 ${CLASES_TONO[tono].franja}` : ""}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">
@@ -118,7 +141,7 @@ export function TarjetaProceso({ p, children, acciones, resaltar }: { p: Proceso
       </div>
       {children}
       <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-        <Link href={`/asesor/propuestas/${p.id}`} className="rounded-lg bg-brand-red px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-red-hover">
+        <Link href={`/asesor/propuestas/${p.id}`} className={clasesBoton("secundario")}>
           Ver progreso
         </Link>
         {acciones}
@@ -136,6 +159,9 @@ const PASOS = ["Aceptada", "Revisión de la propuesta", "21 días", "Inicio de l
 export function DetalleAntesEjecucion({ p }: { p: ProcesoAsesor }) {
   const paso = p.etapa === "pre_ejecucion" ? 2 : 1;
   const d = p.dias;
+  const tonoPlazo = d ? tonoPorRestantes(d.restantes, d.retraso) : null;
+  // Lo que le toca al asesor: «te toca» dentro de los 21 días, «vencido» si ya pasaron
+  const tonoTuyo: Tono = d && d.retraso > 0 ? "urgente" : "accion";
   return (
     <div className="space-y-3">
       {/* Línea de pasos */}
@@ -145,16 +171,16 @@ export function DetalleAntesEjecucion({ p }: { p: ProcesoAsesor }) {
           const actual = i === paso;
           return (
             <li key={nombre} className="relative flex flex-1 flex-col items-center text-center" aria-current={actual ? "step" : undefined}>
-              {i > 0 && <span className={`absolute right-1/2 top-2 h-0.5 w-full ${i <= paso ? "bg-emerald-600" : "bg-gray-200"}`} aria-hidden="true" />}
+              {i > 0 && <span className={`absolute right-1/2 top-2 h-0.5 w-full ${i <= paso ? "bg-estado-hecho-solido" : "bg-gray-200"}`} aria-hidden="true" />}
               <span
-                className={`relative z-10 flex h-4 w-4 items-center justify-center rounded-full border-2 ${hecho ? "border-emerald-600 bg-emerald-600" : actual ? "border-brand-red bg-white" : "border-gray-300 bg-white"}`}
+                className={`relative z-10 flex h-4 w-4 items-center justify-center rounded-full border-2 ${hecho ? "border-estado-hecho-solido bg-estado-hecho-solido" : actual ? "border-identidad bg-white" : "border-gray-300 bg-white"}`}
                 aria-hidden="true"
               >
                 {hecho && (
                   <svg className="h-2.5 w-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={4} d="M5 13l4 4L19 7" /></svg>
                 )}
               </span>
-              <span className={`mt-1 text-[10px] leading-tight ${actual ? "font-bold text-brand-red" : hecho ? "text-gray-700" : "text-gray-400"}`}>{nombre}</span>
+              <span className={`mt-1 text-[10px] leading-tight ${actual ? "font-bold text-identidad" : hecho ? "text-gray-700" : "text-gray-400"}`}>{nombre}</span>
             </li>
           );
         })}
@@ -163,12 +189,12 @@ export function DetalleAntesEjecucion({ p }: { p: ProcesoAsesor }) {
       {/* Contador de los 21 días */}
       {d && (
         <div
-          className={`flex flex-wrap items-baseline justify-between gap-2 rounded-lg border px-3 py-2 ${d.retraso > 0 ? "border-red-300 bg-red-50" : d.restantes <= 5 ? "border-amber-300 bg-amber-50" : "border-border bg-gray-50"}`}
+          className={`flex flex-wrap items-baseline justify-between gap-2 rounded-lg border px-3 py-2 ${tonoPlazo ? `${CLASES_TONO[tonoPlazo].borde} ${CLASES_TONO[tonoPlazo].fondo}` : "border-border bg-gray-50"}`}
         >
-          <span className={`text-sm font-bold ${d.retraso > 0 ? "text-red-800" : "text-gray-900"}`}>
+          <span className={`text-sm font-bold ${tonoPlazo ? CLASES_TONO[tonoPlazo].texto : "text-gray-900"}`}>
             {d.retraso > 0 ? `${d.retraso} día${d.retraso === 1 ? "" : "s"} de retraso` : `Día ${d.transcurridos} de ${d.total}`}
           </span>
-          <span className={`text-xs ${d.retraso > 0 ? "font-bold text-red-800" : "text-gray-600"}`}>
+          <span className={`text-xs ${tonoPlazo ? CLASES_TONO[tonoPlazo].texto : "text-gray-600"}`}>
             {d.retraso > 0
               ? `Pasaron ${d.transcurridos} días desde la presentación`
               : d.restantes === 0
@@ -182,29 +208,19 @@ export function DetalleAntesEjecucion({ p }: { p: ProcesoAsesor }) {
       {/* Lo que toca según la etapa */}
       {/* Notas del 3-dic-2026, punto 5 (también para la propuesta): lo que toca revisar llama la atención y lleva a ello. */}
       {p.etapa === "revision" && (
-        <div className="rounded-lg border-l-4 border-l-red-600 border border-red-200 bg-red-50 px-3 py-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
-                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-600" />
-              </span>
-              <span className="text-xs font-extrabold text-red-900">Propuesta</span>
-              <span className="rounded-full bg-red-700 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">{p.reenviada ? "Ajustes recibidos" : "Lista para revisar"}</span>
-            </span>
-            <Link href={`/asesor/propuestas/${p.id}`} className="shrink-0 rounded-lg bg-brand-red px-3 py-1.5 text-xs font-extrabold text-white shadow-sm hover:bg-brand-red-hover">
-              Revisar propuesta →
-            </Link>
-          </div>
-          <p className="mt-1 text-[11px] font-semibold text-red-900">
-            {p.reenviada
-              ? "El egresado reenvió la propuesta con los ajustes que pediste: revísala de nuevo y apruébala o pide más ajustes."
-              : "Revisa la propuesta y apruébala o pide ajustes. Al aprobarla siguen los requisitos de los 21 días."}
-          </p>
-        </div>
+        <Aviso
+          tono={tonoTuyo}
+          titulo="Propuesta"
+          etiqueta={p.reenviada ? "Ajustes recibidos" : "Lista para revisar"}
+          accion={<Boton variante="principal" href={`/asesor/propuestas/${p.id}`}>Revisar propuesta</Boton>}
+        >
+          {p.reenviada
+            ? "El egresado reenvió la propuesta con los ajustes que pediste: revísala de nuevo y apruébala o pide más ajustes."
+            : "Revisa la propuesta y apruébala o pide ajustes. Al aprobarla siguen los requisitos de los 21 días."}
+        </Aviso>
       )}
       {p.etapa === "ajustes" && (
-        <p className="rounded-lg border border-border bg-gray-50 px-3 py-2 text-xs text-gray-700">
+        <p className="rounded-lg border border-estado-espera-borde bg-estado-espera-fondo px-3 py-2 text-xs text-estado-espera">
           Pediste ajustes: el equipo está corrigiendo la propuesta. Cuando la reenvíe, te tocará revisarla de nuevo.
         </p>
       )}
@@ -217,21 +233,11 @@ export function DetalleAntesEjecucion({ p }: { p: ProcesoAsesor }) {
             // Notas del 3-dic-2026, punto 5: el plan enviado (o reenviado con ajustes) llama la atención y lleva a revisarlo.
             if (tuyo && r.destacar) {
               return (
-                <li key={r.clave} className="border-l-4 border-l-red-600 bg-red-50 px-3 py-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
-                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
-                        <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-600" />
-                      </span>
-                      <span className="text-xs font-extrabold text-red-900">{r.nombre}</span>
-                      <span className="rounded-full bg-red-700 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">{r.destacar.texto}</span>
-                    </span>
-                    <Link href={r.destacar.href} className="shrink-0 rounded-lg bg-brand-red px-3 py-1.5 text-xs font-extrabold text-white shadow-sm hover:bg-brand-red-hover">
-                      Revisar plan →
-                    </Link>
-                  </div>
-                  <p className="mt-1 text-[11px] font-semibold text-red-900">{r.accion}</p>
+                <li key={r.clave}>
+                  <Aviso tono={tonoTuyo} titulo={r.nombre} etiqueta={r.destacar.texto}
+                    accion={<Boton variante="principal" href={r.destacar.href}>Revisar plan</Boton>}>
+                    {r.accion}
+                  </Aviso>
                 </li>
               );
             }
@@ -242,15 +248,13 @@ export function DetalleAntesEjecucion({ p }: { p: ProcesoAsesor }) {
                   {!hecho && !noAplica && <span className="block text-[11px] text-gray-600">{r.accion}</span>}
                 </span>
                 {noAplica ? (
-                  <span className="shrink-0 rounded-md border border-gray-300 bg-white px-2 py-0.5 text-[11px] font-bold text-gray-500">No aplica</span>
+                  <Etiqueta tono="espera">No aplica</Etiqueta>
                 ) : hecho ? (
-                  <span className="shrink-0 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
-                    Hecho · {fechaCortaSV(r.estado as string)}
-                  </span>
+                  <Etiqueta tono="hecho">Hecho · {fechaCortaSV(r.estado as string)}</Etiqueta>
+                ) : tuyo ? (
+                  <Etiqueta tono={tonoTuyo}>Pendiente · te toca</Etiqueta>
                 ) : (
-                  <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold ${tuyo ? "bg-red-700 text-white" : "border border-red-300 bg-red-50 text-red-800"}`}>
-                    Pendiente · {tuyo ? "te toca" : "le toca al equipo"}
-                  </span>
+                  <Etiqueta tono="espera">Le toca al equipo</Etiqueta>
                 )}
               </li>
             );
@@ -290,25 +294,24 @@ export interface PendienteRevision {
 export function ResumenRevision({ pendientes, egresados, diasPlazo }: { pendientes: PendienteRevision[]; egresados: number; diasPlazo: number }) {
   if (!pendientes.length) {
     return (
-      <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-3 text-sm font-bold text-emerald-800">
+      <p className="rounded-xl border border-estado-hecho-borde bg-estado-hecho-fondo px-5 py-3 text-sm font-semibold text-estado-hecho">
         Estás al día: ningún egresado tiene entregas esperando tu revisión.
       </p>
     );
   }
-  const masAntigua = Math.max(...pendientes.map((p) => p.diasEsperando));
   const fuera = pendientes.filter((p) => p.diasEsperando > diasPlazo).length;
   return (
-    <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl border border-red-200 bg-white px-5 py-3 shadow-sm">
-      <p className="text-sm text-gray-900">
-        <span className="font-bold text-brand-red">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-white px-5 py-3 shadow-sm">
+      <p className="flex flex-wrap items-center gap-2 text-sm text-gray-900">
+        <Etiqueta tono="accion">
           {pendientes.length} {pendientes.length === 1 ? "entrega" : "entregas"} por revisar
-        </span>{" "}
-        de {egresados} {egresados === 1 ? "egresado o equipo" : "egresados o equipos"}. Revisa uno por uno, empezando por el que más espera.
+        </Etiqueta>
+        {fuera > 0 && <Etiqueta tono="urgente">{fuera} fuera de plazo</Etiqueta>}
+        <span>
+          de {egresados} {egresados === 1 ? "egresado o equipo" : "egresados o equipos"}.
+        </span>
       </p>
-      <p className="text-xs text-gray-600">
-        La más antigua espera {masAntigua} día{masAntigua === 1 ? "" : "s"}
-        {fuera > 0 ? ` · ${fuera} fuera del plazo recomendado de ${diasPlazo} días` : ` · plazo recomendado: ${diasPlazo} días`}
-      </p>
+      <p className="text-xs text-gray-600">Plazo recomendado: {diasPlazo} días por entrega</p>
     </div>
   );
 }
@@ -325,26 +328,23 @@ export function PendientesProceso({ pendientes, diasPlazo }: { pendientes: Pendi
           <section key={g.clave} className="overflow-hidden rounded-lg border border-border">
             <header className="flex items-baseline justify-between gap-2 border-b border-border bg-gray-50 px-3 py-1.5">
               <h4 className="text-xs font-bold text-gray-900">
-                {g.nombre} <span className="font-semibold text-brand-red">· {deG.length}</span>
+                {g.nombre} <span className="font-semibold text-gray-600">· {deG.length}</span>
               </h4>
               <span className="text-[10px] text-muted">{g.ayuda}</span>
             </header>
             <ul className="divide-y divide-border">
               {deG.map((p) => {
-                const tarde = p.diasEsperando > diasPlazo;
+                const tono = tonoPorEspera(p.diasEsperando, diasPlazo);
+                const dias = p.diasEsperando === 0 ? "hoy" : `${p.diasEsperando} día${p.diasEsperando === 1 ? "" : "s"}`;
                 return (
                   <li key={p.clave} className="flex items-center justify-between gap-3 px-3 py-2">
                     <span className="min-w-0">
                       <span className="block truncate text-xs font-semibold text-gray-900">{p.titulo}</span>
                       {p.detalle && <span className="block truncate text-[11px] text-gray-500">{p.detalle}</span>}
                     </span>
-                    <span className="flex shrink-0 items-center gap-2">
-                      <span className={`text-[11px] ${tarde ? "font-bold text-red-700" : "text-gray-600"}`}>
-                        {p.diasEsperando === 0 ? "hoy" : `${p.diasEsperando} día${p.diasEsperando === 1 ? "" : "s"}`}
-                      </span>
-                      <Link href={p.href} className="rounded-lg bg-brand-red px-3 py-1 text-[11px] font-bold text-white hover:bg-brand-red-hover">
-                        Revisar
-                      </Link>
+                    <span className="flex shrink-0 items-center gap-3">
+                      <Etiqueta tono={tono} title={`Espera tu revisión desde hace ${dias}`}>{tono === "urgente" ? `${dias} · fuera de plazo` : dias}</Etiqueta>
+                      <Boton variante="enlace" href={p.href}>Revisar</Boton>
                     </span>
                   </li>
                 );
@@ -364,12 +364,13 @@ export interface AvancePasantia {
   porcentaje: number;
 }
 
-const ESTILO_ESTATUS_EJ: Record<string, string> = {
-  semana: "border-red-200 bg-red-50 text-red-800",
-  informe: "border-blue-200 bg-blue-50 text-blue-800",
-  correccion: "border-amber-300 bg-amber-50 text-amber-900",
-  atrasado: "border-red-300 bg-red-100 text-red-800",
-  al_dia: "border-emerald-200 bg-emerald-50 text-emerald-800",
+// Sistema de diseño: por revisar → te toca; en corrección → le toca al egresado; atrasado → vencido; al día → hecho
+const TONO_ESTATUS_EJ: Record<string, Tono> = {
+  semana: "accion",
+  informe: "accion",
+  correccion: "espera",
+  atrasado: "urgente",
+  al_dia: "hecho",
 };
 
 /** En pasantía: estatus, período y subperíodo actuales y la barra de avance del cronograma. */
@@ -379,7 +380,7 @@ export function AvanceCronograma({ avance }: { avance: AvancePasantia }) {
       {avance.estatus.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {avance.estatus.map((e) => (
-            <span key={e.id} className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${ESTILO_ESTATUS_EJ[e.id] ?? ESTILO_ESTATUS_EJ.al_dia}`}>{e.label}</span>
+            <Etiqueta key={e.id} tono={TONO_ESTATUS_EJ[e.id] ?? "hecho"}>{e.label}</Etiqueta>
           ))}
         </div>
       )}
@@ -388,7 +389,8 @@ export function AvanceCronograma({ avance }: { avance: AvancePasantia }) {
           {avance.periodo != null ? `Período ${avance.periodo}${avance.subperiodo != null ? `, subperíodo ${avance.subperiodo}` : ""}` : "Cronograma"}
         </span>
         <div className="h-2 flex-1 overflow-hidden rounded-full bg-gray-200" role="progressbar" aria-valuenow={avance.porcentaje} aria-valuemin={0} aria-valuemax={100} aria-label="Avance del cronograma">
-          <div className="h-full rounded-full bg-brand-red" style={{ width: `${avance.porcentaje}%` }} />
+          {/* El progreso no es una alerta: gris oscuro, verde al completar */}
+          <div className={`h-full rounded-full ${avance.porcentaje >= 100 ? "bg-estado-hecho-solido" : "bg-slate-600"}`} style={{ width: `${avance.porcentaje}%` }} />
         </div>
         <span className="shrink-0 text-[11px] font-bold text-gray-700">{avance.porcentaje}%</span>
       </div>
@@ -406,37 +408,23 @@ export function TarjetaRevisionEgresado({
   p,
   pendientes,
   diasPlazo,
-  avance,
-  acciones,
 }: {
   p: ProcesoAsesor;
   pendientes: PendienteRevision[];
   diasPlazo: number;
-  avance: AvancePasantia | null;
-  acciones?: React.ReactNode;
 }) {
-  const masAntigua = Math.max(...pendientes.map((x) => x.diasEsperando));
+  // SD3 (specs/SISTEMA_DISENO.md): solo las tareas. La información del proceso y sus accesos están abajo, en
+  // «Mis procesos en ejecución». La franja toma el tono de la entrega que más espera.
+  const tono = tonoMasFuerte(pendientes.map((x) => tonoPorEspera(x.diasEsperando, diasPlazo))) ?? "accion";
   return (
-    <article id={`proceso-${p.id}`} className="scroll-mt-6 rounded-xl border border-red-200 bg-white p-4 shadow-sm">
+    <article id={`proceso-${p.id}`} className={`scroll-mt-6 rounded-xl border border-l-4 border-border bg-white p-4 shadow-sm ${CLASES_TONO[tono].franja}`}>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <div className="min-w-0 space-y-2">
+        <div className="min-w-0 space-y-1">
           <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">
-            {NOMBRE_MODALIDAD_TARJETA[p.tipo] ?? p.tipo} · N.º {p.numero} · Cohorte {p.cohorte}
+            {NOMBRE_MODALIDAD_TARJETA[p.tipo] ?? p.tipo} · Cohorte {p.cohorte}
           </p>
           <h3 className="text-base font-bold leading-snug text-card-dark">{p.egresados.join(", ")}</h3>
           <p className="text-xs text-gray-700">{p.titulo}</p>
-          <p className="text-[11px] text-muted">{[p.carnet && p.egresados.length === 1 ? p.carnet : null, p.carrera, p.empresa].filter(Boolean).join(" · ")}</p>
-          <p className="text-xs font-bold text-brand-red">
-            {pendientes.length} por revisar · la más antigua, hace {masAntigua} día{masAntigua === 1 ? "" : "s"}
-          </p>
-          {/* Sin las etiquetas «por revisar» o «por aprobar»: ya están en la lista de la derecha */}
-          {avance && <AvanceCronograma avance={{ ...avance, estatus: avance.estatus.filter((e) => e.id !== "semana" && e.id !== "informe") }} />}
-          <div className="flex flex-wrap gap-2 pt-1">
-            <Link href={`/asesor/propuestas/${p.id}`} className="rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-gray-800 hover:bg-gray-50">
-              Ver progreso
-            </Link>
-            {acciones}
-          </div>
         </div>
         <PendientesProceso pendientes={pendientes} diasPlazo={diasPlazo} />
       </div>

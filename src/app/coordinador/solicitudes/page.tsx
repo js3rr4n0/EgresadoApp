@@ -54,7 +54,7 @@ export default async function SolicitudesCoordinadorPage({ searchParams }: { sea
                 aceptación las valida la administración.
               </p>
             </div>
-            <span className={`rounded-lg px-3 py-1 text-xs font-bold ${pendientesEmpresa.length ? "bg-brand-red text-white" : "bg-gray-100 text-gray-600"}`}>
+            <span className={`rounded-lg px-3 py-1 text-xs font-bold ${pendientesEmpresa.length ? "border border-estado-accion-borde bg-estado-accion-fondo text-estado-accion" : "bg-gray-100 text-gray-600"}`}>
               {pendientesEmpresa.length === 1 ? "1 pendiente" : `${pendientesEmpresa.length} pendientes`}
             </span>
           </header>
@@ -65,14 +65,14 @@ export default async function SolicitudesCoordinadorPage({ searchParams }: { sea
           )}
           {resueltasEmpresa.length > 0 && (
             <details className="border-t border-border">
-              <summary className="cursor-pointer px-5 py-3 text-sm font-bold text-gray-600 hover:text-brand-red">Resueltas ({resueltasEmpresa.length})</summary>
+              <summary className="cursor-pointer px-5 py-3 text-sm font-bold text-gray-600 hover:text-identidad">Resueltas ({resueltasEmpresa.length})</summary>
               <SolicitudesTable solicitudes={resueltasEmpresa} allEmpresas={empresa.allEmpresas} allSucursales={empresa.allSucursales} allSupervisores={empresa.allSupervisores} />
             </details>
           )}
         </section>
       ) : (
         <p className="text-xs text-muted">
-          Las solicitudes de empresa se atienden en <Link href="/admin/empresas" className="font-bold text-brand-red hover:underline">Gestión de Empresas</Link>.
+          Las solicitudes de empresa se atienden en <Link href="/admin/empresas" className="font-bold text-identidad hover:underline">Gestión de Empresas</Link>.
         </p>
       )}
     </div>

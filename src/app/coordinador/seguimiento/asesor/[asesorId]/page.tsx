@@ -32,7 +32,7 @@ export default async function BitacoraAsesorCoordinadorPage({
       <EncabezadoCoordinacion
         titulo={`Bitácora del asesor${res.success && res.asesor ? `: ${res.asesor.nombreCompleto}` : ""}`}
         extra={
-          <Link href="/coordinador/seguimiento?etapa=asesores" className="inline-block rounded-lg border border-rose-300/60 bg-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-white/20">
+          <Link href="/coordinador/seguimiento?etapa=asesores" className="inline-block rounded-lg border border-white/30 bg-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-white/20">
             Volver al seguimiento
           </Link>
         }
@@ -41,7 +41,7 @@ export default async function BitacoraAsesorCoordinadorPage({
       </EncabezadoCoordinacion>
 
       {!res.success || !res.eventos ? (
-        <div className="p-5 bg-red-50 text-red-700 border border-red-200 rounded-xl text-sm font-bold">{res.error}</div>
+        <div className="rounded-xl border border-estado-urgente-borde bg-estado-urgente-fondo p-5 text-sm font-bold text-estado-urgente">{res.error}</div>
       ) : (
         <>
           {res.egresados && res.egresados.length > 0 && (
@@ -50,7 +50,7 @@ export default async function BitacoraAsesorCoordinadorPage({
               {res.egresados.map((e) => (
                 <Link
                   key={e.propuestaId}
-                  href={`/coordinador/seguimiento/bitacora/${e.propuestaId}`}
+                  href={`/coordinador/seguimiento/${e.propuestaId}?pestana=historico`}
                   className="px-2.5 py-1 rounded-lg border border-slate-200 font-bold text-slate-700 hover:bg-slate-100"
                 >
                   {e.nombreCompleto} · {NOMBRE_MODALIDAD[e.tipo] ?? e.tipo} N.º {e.numero}

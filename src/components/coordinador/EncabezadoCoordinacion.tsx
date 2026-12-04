@@ -1,5 +1,6 @@
-// Encabezado rojo de las páginas del coordinador (pedido del usuario, 27-nov-2026): retoma el panel con degradado que
-// tenía el panel anterior, con la etiqueta, el título y qué se hace en la página. Sin emojis.
+// Encabezado de las páginas del coordinador (pedido del usuario, 27-nov-2026): la etiqueta, el título y qué se hace en
+// la página. SC6 (specs/SEGUIMIENTO_COORDINADOR_AJUSTES.md): en el granate de identidad, sin el degradado rojo y rosa,
+// porque el encabezado es identidad y no comunica ningún estado (specs/SISTEMA_DISENO.md §2.1). Sin emojis.
 
 export default function EncabezadoCoordinacion({
   titulo,
@@ -11,18 +12,18 @@ export default function EncabezadoCoordinacion({
   /** Qué se hace en la página. */
   children?: React.ReactNode;
   etiqueta?: string;
-  /** Contenido a la derecha (por ejemplo, un número destacado). */
+  /** Contenido a la derecha (por ejemplo, un enlace para volver). */
   extra?: React.ReactNode;
 }) {
   return (
-    <header className="rounded-2xl border border-rose-800 bg-gradient-to-r from-brand-red via-red-800 to-rose-950 p-6 text-white shadow-lg sm:p-8">
+    <header className="rounded-2xl bg-identidad p-6 text-white shadow-sm sm:p-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-4xl">
-          <span className="mb-3 inline-block rounded-full border border-rose-700/50 bg-rose-950/60 px-3 py-1 text-xs font-bold uppercase tracking-wider text-rose-200">
+          <span className="mb-3 inline-block rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-white/85">
             {etiqueta}
           </span>
           <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{titulo}</h1>
-          {children && <p className="mt-2 text-sm leading-relaxed text-rose-100">{children}</p>}
+          {children && <p className="mt-2 text-sm leading-relaxed text-white/85">{children}</p>}
         </div>
         {extra && <div className="shrink-0">{extra}</div>}
       </div>

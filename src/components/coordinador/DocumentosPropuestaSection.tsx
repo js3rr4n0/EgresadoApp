@@ -1,12 +1,15 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import {
   getDocumentosPropuesta,
   uploadDocumentoPropuesta,
   deleteDocumentoPropuesta,
 } from "@/app/actions/documentosPropuesta";
 import { openDocument } from "@/lib/pdfViewer";
+import Etiqueta from "@/components/ui/Etiqueta";
+import Aviso from "@/components/ui/Aviso";
+import { clasesBoton } from "@/components/ui/Boton";
 
 import { getRequiredDocsForTipo } from "@/lib/proposalUtils";
 import { estadoPlanDePropuesta } from "@/app/actions/planTrabajo";
@@ -54,9 +57,12 @@ export default function DocumentosPropuestaSection({
   };
   const planPendiente = conFicha && estadoPlan !== null && estadoPlan !== "aprobado";
 
-  useEffect(() => {
+  // Si cambia el estado que llega de afuera, manda ese (se ajusta durante el render, sin efecto)
+  const [estadoRecibido, setEstadoRecibido] = useState(propuestaEstado);
+  if (propuestaEstado !== estadoRecibido) {
+    setEstadoRecibido(propuestaEstado);
     setCurrentEstado(propuestaEstado);
-  }, [propuestaEstado]);
+  }
 
   const initialDocs = getRequiredDocsForTipo(propuestaTipo);
 
@@ -64,7 +70,7 @@ export default function DocumentosPropuestaSection({
   const [docsData, setDocsData] = useState<{
     tipo?: string;
     requiredDocs?: Array<{ tipo: string; label: string }>;
-    docs: Record<string, any>;
+    docs: Record<string, { archivoUrl?: string | null; nombreArchivo?: string | null } | undefined>;
     missingDocs: string[];
     allRequiredUploaded: boolean;
   }>({
@@ -94,40 +100,52 @@ export default function DocumentosPropuestaSection({
       } else {
         setMessage({ type: "error", text: res?.error || "Error al iniciar el Plan de Trabajo." });
       }
-    } catch (err: any) {
-      setMessage({ type: "error", text: err?.message || "Error al procesar la solicitud." });
+    } catch (err) {
+      setMessage({ type: "error", text: (err instanceof Error && err.message) || "Error al procesar la solicitud." });
     } finally {
       setStartingPlan(false);
     }
   };
 
-  const fetchDocs = useCallback(async () => {
-    if (!propuestaId || isNaN(Number(propuestaId))) {
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const res = await getDocumentosPropuesta(Number(propuestaId));
-      if (res && res.success && res.data) {
-        setDocsData(res.data);
-        if (onStatusChange) {
-          onStatusChange(res.data.allRequiredUploaded);
-        }
-      } else if (res && !res.success) {
-        console.warn("No se pudieron cargar documentos:", res.error);
-      }
-    } catch (err) {
+  const idValido = !!propuestaId && !isNaN(Number(propuestaId));
+  // Lee los documentos y aplica el resultado. El efecto solo cambia estado en el callback de la promesa; el compilador
+  // de React se encarga de memorizar las funciones.
+  const leerDocs = () =>
+    getDocumentosPropuesta(Number(propuestaId)).catch((err) => {
       console.error("Error obteniendo documentos:", err);
-    } finally {
-      setLoading(false);
+      return null;
+    });
+  const aplicarDocs = (res: Awaited<ReturnType<typeof getDocumentosPropuesta>> | null) => {
+    if (res && res.success && res.data) {
+      setDocsData(res.data);
+      if (onStatusChange) onStatusChange(res.data.allRequiredUploaded);
+    } else if (res && !res.success) {
+      console.warn("No se pudieron cargar documentos:", res.error);
     }
-  }, [propuestaId, onStatusChange]);
+    setLoading(false);
+  };
+  const fetchDocs = async () => aplicarDocs(await leerDocs());
 
   useEffect(() => {
-    fetchDocs();
-  }, [fetchDocs]);
+    if (!idValido) return;
+    let vigente = true;
+    getDocumentosPropuesta(Number(propuestaId))
+      .then((res) => {
+        if (!vigente) return;
+        if (res && res.success && res.data) {
+          setDocsData(res.data);
+          if (onStatusChange) onStatusChange(res.data.allRequiredUploaded);
+        }
+        else if (res && !res.success) console.warn("No se pudieron cargar documentos:", res.error);
+      })
+      .catch((err) => console.error("Error obteniendo documentos:", err))
+      .finally(() => {
+        if (vigente) setLoading(false);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [idValido, propuestaId, onStatusChange]);
 
   const handleFileUpload = async (tipo: string, file: File) => {
     setUploadingType(tipo);
@@ -146,8 +164,8 @@ export default function DocumentosPropuestaSection({
       } else {
         setMessage({ type: "error", text: res?.error || "Error al subir documento." });
       }
-    } catch (err: any) {
-      setMessage({ type: "error", text: err?.message || "Error al subir el archivo." });
+    } catch (err) {
+      setMessage({ type: "error", text: (err instanceof Error && err.message) || "Error al subir el archivo." });
     } finally {
       setUploadingType(null);
     }
@@ -166,14 +184,14 @@ export default function DocumentosPropuestaSection({
       } else {
         setMessage({ type: "error", text: res?.error || "Error al eliminar documento." });
       }
-    } catch (err: any) {
-      setMessage({ type: "error", text: err?.message || "Error al procesar la solicitud." });
+    } catch (err) {
+      setMessage({ type: "error", text: (err instanceof Error && err.message) || "Error al procesar la solicitud." });
     } finally {
       setDeletingType(null);
     }
   };
 
-  if (loading) {
+  if (idValido && loading) {
     return (
       <div className="p-8 bg-slate-50 rounded-2xl border border-slate-200 text-center space-y-3">
         <div className="w-8 h-8 border-3 border-brand-red border-t-transparent rounded-full animate-spin mx-auto" />
@@ -184,24 +202,22 @@ export default function DocumentosPropuestaSection({
 
   const currentRequiredDocs = docsData.requiredDocs || Array.from(TIPOS_DOCUMENTOS_REQUERIDOS);
   const totalRequiredCount = currentRequiredDocs.length;
+  const subidos = totalRequiredCount - docsData.missingDocs.length;
+  // SC7 (specs/SEGUIMIENTO_COORDINADOR_AJUSTES.md): tonos del sistema de diseño. Lo que falta le toca a quien puede
+  // subirlo; para los demás está en espera. Lo completo va en verde y el botón principal de cada tarjeta, en granate.
+  const tonoFalta = canUpload ? "accion" : "espera";
+  const iconoCheck = <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>;
+  const iconoReloj = <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-6 shadow-xs">
+    <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5 shadow-xs">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-100 pb-4">
         <div>
-          <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+          <h3 className="text-base font-extrabold text-slate-900 flex flex-wrap items-center gap-2">
             <span>Documentos de validación obligatorios</span>
-            <span
-              className={`text-xs px-2.5 py-0.5 rounded-full font-bold uppercase ${
-                docsData.allRequiredUploaded
-                  ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                  : "bg-amber-100 text-amber-900 border border-amber-300"
-              }`}
-            >
-              {docsData.allRequiredUploaded
-                ? `Completo (${totalRequiredCount}/${totalRequiredCount})`
-                : `Pendiente (${totalRequiredCount - docsData.missingDocs.length}/${totalRequiredCount})`}
-            </span>
+            <Etiqueta tono={docsData.allRequiredUploaded ? "hecho" : tonoFalta}>
+              {docsData.allRequiredUploaded ? `Completos (${totalRequiredCount}/${totalRequiredCount})` : `Pendientes (${subidos}/${totalRequiredCount})`}
+            </Etiqueta>
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             {conFicha
@@ -213,10 +229,11 @@ export default function DocumentosPropuestaSection({
 
       {message && (
         <div
-          className={`p-3.5 rounded-xl text-xs font-bold flex items-center justify-between border ${
+          role={message.type === "error" ? "alert" : "status"}
+          className={`p-3 rounded-lg text-xs font-bold flex items-center justify-between border ${
             message.type === "success"
-              ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-              : "bg-rose-50 border-rose-200 text-rose-900"
+              ? "bg-estado-hecho-fondo border-estado-hecho-borde text-estado-hecho"
+              : "bg-estado-urgente-fondo border-estado-urgente-borde text-estado-urgente"
           }`}
         >
           <span>{message.text}</span>
@@ -224,40 +241,19 @@ export default function DocumentosPropuestaSection({
         </div>
       )}
 
-      {/* Global Status Banner */}
+      {/* Estado general */}
       {docsData.allRequiredUploaded ? (
-        <div className="bg-emerald-50 border-2 border-emerald-300 p-4 rounded-xl flex items-center gap-3">
-          <div className="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-base shrink-0">
-            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
-          </div>
-          <div>
-            <p className="font-extrabold text-emerald-950 text-sm">
-              Requisitos Documentales Cumplidos ({totalRequiredCount}/{totalRequiredCount})
-            </p>
-            <p className="text-xs text-emerald-800">
-              Se han subido y verificado todos los documentos requeridos. Las acciones de resolución están HABILITADAS.
-            </p>
-          </div>
-        </div>
+        <Aviso tono="hecho" titulo={`Requisitos documentales cumplidos (${totalRequiredCount}/${totalRequiredCount})`}>
+          Se subieron todos los documentos requeridos. Las acciones de resolución están habilitadas.
+        </Aviso>
       ) : (
-        <div className="bg-amber-50 border-2 border-amber-300 p-4 rounded-xl flex items-start gap-3">
-          <div className="w-9 h-9 rounded-full bg-amber-500 text-white flex items-center justify-center font-bold text-base shrink-0">
-            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
-          </div>
-          <div>
-            <p className="font-extrabold text-amber-950 text-sm">
-              Revisión Documental Incompleta
-            </p>
-            <p className="text-xs text-amber-800 leading-relaxed">
-              Faltan los siguientes documentos obligatorios:{" "}
-              <span className="font-bold text-amber-950">{docsData.missingDocs.join(", ")}</span>.
-              Sube los archivos en los recuadros de abajo para habilitar la aprobación del expediente.
-            </p>
-          </div>
-        </div>
+        <Aviso tono={tonoFalta} titulo="Revisión documental incompleta">
+          Faltan: <span className="font-bold">{docsData.missingDocs.join(", ")}</span>.
+          {canUpload ? " Sube los archivos en los recuadros de abajo para habilitar la aprobación del expediente." : ""}
+        </Aviso>
       )}
 
-      {/* Grid of Document Cards */}
+      {/* Tarjetas de documentos */}
       <div className={`grid grid-cols-1 ${totalRequiredCount === 3 ? "md:grid-cols-3" : "md:grid-cols-2"} gap-4`}>
         {currentRequiredDocs.map((docItem) => {
           const cleanTipoKey = (docItem.tipo || "").trim().toLowerCase();
@@ -267,54 +263,34 @@ export default function DocumentosPropuestaSection({
           const isDeleting = deletingType === docItem.tipo;
 
           return (
-            <div
-              key={docItem.tipo}
-              className={`p-5 rounded-2xl border transition-all ${
-                isUploaded
-                  ? "bg-emerald-50/50 border-emerald-300"
-                  : "bg-slate-50 border-slate-200 hover:border-amber-300"
-              }`}
-            >
+            <div key={docItem.tipo} className="p-4 rounded-xl border border-border bg-white">
               <div className="flex items-start justify-between gap-2 mb-3">
-                <div>
-                  <h4 className="font-extrabold text-slate-900 text-sm flex items-center gap-1.5">
-                    <span>{docItem.label}</span>
-                  </h4>
+                <div className="min-w-0">
+                  <h4 className="font-bold text-slate-900 text-sm">{docItem.label}</h4>
                   {doc?.nombreArchivo && (
-                    <p className="text-[11px] text-slate-500 truncate max-w-[220px] mt-0.5 font-mono">
-                      {doc.nombreArchivo}
-                    </p>
+                    <p className="text-[11px] text-slate-500 truncate max-w-[220px] mt-0.5 font-mono">{doc.nombreArchivo}</p>
                   )}
                 </div>
-
-                <span
-                  className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase shrink-0 ${
-                    isUploaded
-                      ? "bg-emerald-600 text-white"
-                      : "bg-amber-100 text-amber-900 border border-amber-300"
-                  }`}
-                >
-                  {isUploaded ? "Subido" : "Pendiente"}
-                </span>
+                <Etiqueta tono={isUploaded ? "hecho" : tonoFalta}>{isUploaded ? "Subido" : "Pendiente"}</Etiqueta>
               </div>
 
-              {isUploaded ? (
-                <div className="space-y-3 pt-3 border-t border-emerald-200">
+              {isUploaded && doc ? (
+                <div className="space-y-3 pt-3 border-t border-border">
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => openDocument(doc.archivoUrl, docItem.label)}
-                      className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2 px-3 rounded-xl transition-colors text-center inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
+                      onClick={() => openDocument(doc.archivoUrl ?? "", docItem.label)}
+                      className={`${clasesBoton("principal")} flex-1 justify-center py-2`}
                     >
-                      <span>Ver PDF</span>
+                      Ver PDF
                     </button>
                     {canUpload && (
                       <button
                         type="button"
                         onClick={() => handleDelete(docItem.tipo)}
                         disabled={isDeleting}
-                        className="bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold py-2 px-3 rounded-xl border border-rose-200 transition-colors cursor-pointer shrink-0"
-                        title="Eliminar Documento"
+                        className="inline-flex shrink-0 items-center rounded-lg border border-border bg-white px-3 py-2 text-xs font-bold text-estado-urgente hover:bg-estado-urgente-fondo disabled:opacity-50"
+                        title="Eliminar documento"
                       >
                         {isDeleting ? "Eliminando…" : "Eliminar"}
                       </button>
@@ -322,10 +298,8 @@ export default function DocumentosPropuestaSection({
                   </div>
 
                   {canUpload && (
-                    <div className="pt-2 border-t border-emerald-200/70">
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                        Reemplazar por un nuevo PDF:
-                      </label>
+                    <div className="pt-2 border-t border-border">
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Reemplazar por un nuevo PDF:</label>
                       <input
                         type="file"
                         accept=".pdf,image/*"
@@ -334,20 +308,16 @@ export default function DocumentosPropuestaSection({
                           const f = e.target.files?.[0];
                           if (f) handleFileUpload(docItem.tipo, f);
                         }}
-                        className="block w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-[11px] file:font-bold file:bg-slate-700 file:text-white hover:file:bg-slate-800 cursor-pointer"
+                        className="block w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-solid file:border-border file:bg-white file:text-[11px] file:font-bold file:text-gray-800 hover:file:bg-gray-50 cursor-pointer"
                       />
-                      {isUploading && (
-                        <p className="text-[11px] text-amber-700 font-bold mt-1">Actualizando archivo...</p>
-                      )}
+                      {isUploading && <p className="text-[11px] text-slate-600 font-bold mt-1">Actualizando archivo…</p>}
                     </div>
                   )}
                 </div>
               ) : (
                 canUpload && (
-                  <div className="pt-3 border-t border-slate-200 space-y-2">
-                    <label className="block text-xs font-bold text-slate-700">
-                      Subir archivo PDF de {docItem.label}:
-                    </label>
+                  <div className="pt-3 border-t border-border space-y-2">
+                    <label className="block text-xs font-bold text-slate-700">Subir archivo PDF de {docItem.label}:</label>
                     <input
                       type="file"
                       accept=".pdf,image/*"
@@ -356,11 +326,9 @@ export default function DocumentosPropuestaSection({
                         const f = e.target.files?.[0];
                         if (f) handleFileUpload(docItem.tipo, f);
                       }}
-                      className="block w-full text-xs text-slate-500 file:mr-2 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-brand-red file:text-white hover:file:bg-brand-red-dark cursor-pointer"
+                      className="block w-full text-xs text-slate-500 file:mr-2 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-identidad file:text-white hover:file:bg-identidad-hover cursor-pointer"
                     />
-                    {isUploading && (
-                      <p className="text-[11px] text-amber-700 font-bold">Subiendo archivo...</p>
-                    )}
+                    {isUploading && <p className="text-[11px] text-slate-600 font-bold">Subiendo archivo…</p>}
                   </div>
                 )
               )}
@@ -369,37 +337,33 @@ export default function DocumentosPropuestaSection({
         })}
       </div>
 
-      {/* Botón / Estado Dar Inicio al Plan de Trabajo */}
+      {/* Inicio del plan de trabajo */}
       {currentEstado === "en_ejecucion" ? (
-        <div className="bg-emerald-50 border-2 border-emerald-400 p-5 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-emerald-900 font-extrabold text-sm shadow-xs">
+        <div className="border border-estado-hecho-borde bg-estado-hecho-fondo p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white"><svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg></span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-estado-hecho-solido text-white">{iconoCheck}</span>
             <div className="text-left">
-              <p className="text-sm font-extrabold text-emerald-900">Esta propuesta ya está en ejecución.</p>
-              <p className="text-xs text-emerald-700 font-medium">El plan de trabajo ha iniciado oficialmente para el egresado y el asesor.</p>
+              <p className="text-sm font-bold text-estado-hecho">Esta propuesta ya está en ejecución.</p>
+              <p className="text-xs text-gray-700">El plan de trabajo inició oficialmente para el egresado y el asesor.</p>
             </div>
           </div>
-          <span className="px-3.5 py-1.5 bg-emerald-600 text-white rounded-xl text-xs font-black uppercase tracking-wider shrink-0 shadow-xs">
-            En ejecución
-          </span>
+          <Etiqueta tono="hecho">En ejecución</Etiqueta>
         </div>
       ) : canStartPlan ? (
-        <div className="bg-slate-50 border-2 border-slate-200 p-5 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xs">
+        <div className="bg-slate-50 border border-border p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-4">
           <div>
-            <h4 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
-              <span>Dar inicio al plan de trabajo</span>
-            </h4>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Al hacer clic en este botón, el estado de la propuesta cambiará a <strong className="text-emerald-700 font-bold">En ejecución</strong> para el egresado y el asesor.
+            <h4 className="font-bold text-slate-900 text-sm">Dar inicio al plan de trabajo</h4>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Al hacer clic en este botón, el estado de la propuesta cambiará a <strong className="text-gray-900 font-bold">En ejecución</strong> para el egresado y el asesor.
             </p>
             {planPendiente && (
-              <p className="text-[11px] text-amber-800 font-bold mt-1.5 flex items-center gap-1">
-                <span>Falta que el asesor apruebe {queSigue}: {TEXTO_PLAN[estadoPlan ?? ""] ?? estadoPlan}.</span>
+              <p className="text-[11px] text-estado-espera font-bold mt-1.5">
+                Falta que el asesor apruebe {queSigue}: {TEXTO_PLAN[estadoPlan ?? ""] ?? estadoPlan}.
               </p>
             )}
             {!docsData.allRequiredUploaded && (
-              <p className="text-[11px] text-amber-800 font-bold mt-1.5 flex items-center gap-1">
-                <span>Se requiere subir y verificar todos los documentos obligatorios ({totalRequiredCount}/{totalRequiredCount}) para habilitar el inicio del plan.</span>
+              <p className="text-[11px] text-estado-espera font-bold mt-1.5">
+                Se requiere subir todos los documentos obligatorios ({totalRequiredCount}/{totalRequiredCount}) para habilitar el inicio del plan.
               </p>
             )}
           </div>
@@ -407,35 +371,23 @@ export default function DocumentosPropuestaSection({
             type="button"
             onClick={handleDarInicioPlan}
             disabled={!docsData.allRequiredUploaded || planPendiente || startingPlan}
-            className="w-full sm:w-auto px-6 py-3 bg-emerald-600 hover:bg-emerald-700 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-slate-400 disabled:shadow-none disabled:active:scale-100 text-white font-extrabold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+            className="w-full sm:w-auto px-5 py-2.5 rounded-lg bg-identidad hover:bg-identidad-hover disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs shadow-sm transition-colors shrink-0"
           >
-            {startingPlan ? (
-              <span>Procesando...</span>
-            ) : (
-              <>
-                <span>Dar inicio al plan de trabajo</span>
-              </>
-            )}
+            {startingPlan ? "Procesando…" : "Dar inicio al plan de trabajo"}
           </button>
         </div>
       ) : (
-        <div className="bg-amber-50/80 border-2 border-amber-200 p-5 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xs">
+        <div className="border border-estado-espera-borde bg-estado-espera-fondo p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center text-lg font-bold shrink-0">
-              ⏳
-            </div>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-estado-espera-solido text-white">{iconoReloj}</span>
             <div>
-              <h4 className="font-extrabold text-amber-950 text-sm">
-                Estado del Plan de Trabajo
-              </h4>
-              <p className="text-xs text-amber-900 mt-0.5">
-                El plan de trabajo aún no se encuentra en ejecución. El <strong>Coordinador de Facultad</strong> dará inicio al plan una vez validados los dictámenes y la documentación requerida.
+              <h4 className="font-bold text-gray-900 text-sm">Estado del plan de trabajo</h4>
+              <p className="text-xs text-gray-700 mt-0.5">
+                El plan de trabajo aún no está en ejecución. El <strong>coordinador</strong> le dará inicio cuando estén validados los dictámenes y la documentación requerida.
               </p>
             </div>
           </div>
-          <span className="px-3.5 py-1.5 bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-[11px] font-extrabold uppercase tracking-wider shrink-0">
-            Pendiente de Inicio (Coordinador)
-          </span>
+          <Etiqueta tono="espera">Pendiente de inicio (coordinador)</Etiqueta>
         </div>
       )}
     </div>

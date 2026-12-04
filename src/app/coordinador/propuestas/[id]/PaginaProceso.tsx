@@ -15,6 +15,8 @@ import { getSession } from "@/lib/session";
 import { procesoSeguimiento, DIAS_PLAZO_REVISION } from "@/lib/seguimientoCoordinacionServidor";
 import TarjetaSeguimiento from "@/components/coordinador/TarjetaSeguimiento";
 import { etapaDe } from "@/lib/procesosAsesor";
+import PestanasProceso from "@/components/coordinador/proceso/PestanasProceso";
+import { leerPestana } from "@/lib/procesoCoordinador";
 
 /** Sección del menú desde la que se abre el proceso: decide qué pestaña se marca y a dónde vuelve «Volver». */
 export type SeccionProceso = "propuestas" | "seguimiento" | "asignadas";
@@ -24,7 +26,14 @@ const VOLVER: Record<Exclude<SeccionProceso, "propuestas">, { href: string; text
   asignadas: { href: "/coordinador/asignadas", texto: "Volver a asignadas" },
 };
 
-export default async function PaginaProceso({ id, seccion }: { id: string; seccion: SeccionProceso }) {
+/** SC4: pestaña de «Ver proceso» y, en el Histórico, el filtro y la página. */
+export interface VistaProceso {
+  pestana?: string;
+  ver?: string;
+  pagina?: string;
+}
+
+export default async function PaginaProceso({ id, seccion, vista = {} }: { id: string; seccion: SeccionProceso; vista?: VistaProceso }) {
   const pId = parseInt(id, 10);
   if (isNaN(pId)) {
     return (
@@ -57,6 +66,36 @@ export default async function PaginaProceso({ id, seccion }: { id: string; secci
   const volver = seccion === "propuestas" ? null : VOLVER[seccion];
   // La fortaleza ayuda a revisar la propuesta; en ejecución o cerrado ya no aporta
   const conFortaleza = !base || !["ejecucion", "cerrado"].includes(etapaDe(base.estado));
+
+  // SC4: con asesor, la tarjeta del proceso y sus siete pestañas
+  if (base?.asesorId && seccion !== "propuestas") {
+    const proceso = await procesoSeguimiento({ id: session.userId, rol: session.rol }, pId);
+    if (proceso) {
+      return (
+        <div className="space-y-6">
+          <section aria-labelledby="como-va" className="space-y-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="como-va" className="text-sm font-bold uppercase tracking-wide text-gray-600">Cómo va el proceso</h2>
+              {volver && (
+                <Link href={volver.href} className="text-xs font-bold text-gray-700 underline hover:text-identidad">
+                  {volver.texto}
+                </Link>
+              )}
+            </div>
+            <TarjetaSeguimiento p={proceso} diasPlazo={DIAS_PLAZO_REVISION} enDetalle />
+          </section>
+          <PestanasProceso
+            proceso={proceso}
+            base={`/coordinador/${seccion}/${pId}`}
+            pestana={leerPestana(vista.pestana)}
+            ver={vista.ver}
+            pagina={Number(vista.pagina) || 1}
+            conFortaleza={conFortaleza}
+          />
+        </div>
+      );
+    }
+  }
 
   const [res, asesoresRes, proceso] = await Promise.all([
     getDetallePropuestaCoordinador(pId),

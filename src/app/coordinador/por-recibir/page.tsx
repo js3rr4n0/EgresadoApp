@@ -5,17 +5,21 @@ import { NOMBRE_ESTADO_EGRESADO, propuestasPorRecibir, type EstadoEgresado } fro
 import Paginacion, { paginar } from "@/components/Paginacion";
 import { NOMBRE_MODALIDAD, TAMANO_PAGINA, coincideTexto } from "@/lib/filtrosListado";
 import EncabezadoCoordinacion from "@/components/coordinador/EncabezadoCoordinacion";
+import Etiqueta from "@/components/ui/Etiqueta";
+import type { Tono } from "@/lib/tonos";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Propuestas por recibir | Coordinación" };
 
 const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
-const CLASE_ESTADO: Record<EstadoEgresado, string> = {
-  enviada: "border-green-200 bg-green-50 text-green-800",
-  devuelta: "border-amber-300 bg-amber-50 text-amber-900",
-  en_redaccion: "border-gray-300 bg-white text-gray-800",
-  sin_propuesta: "border-red-200 bg-red-50 text-red-800",
+// SC6: nada de esto está vencido, así que no hay rojo. «Sin empezar» es el riesgo (por vencer); lo devuelto y lo que
+// se redacta esperan al egresado.
+const TONO_ESTADO: Record<EstadoEgresado, Tono> = {
+  enviada: "hecho",
+  devuelta: "espera",
+  en_redaccion: "espera",
+  sin_propuesta: "atencion",
 };
 
 /**
@@ -57,7 +61,7 @@ export default async function PorRecibirPage({ searchParams }: { searchParams: P
     if (p > 1) u.set("pagina", String(p));
     return `/coordinador/por-recibir?${u.toString()}`;
   };
-  const select = "h-9 rounded-lg border border-border bg-white px-2.5 text-xs text-gray-800 focus:border-brand-red focus:outline-none";
+  const select = "h-9 rounded-lg border border-border bg-white px-2.5 text-xs text-gray-800 focus:border-identidad focus:outline-none";
 
   return (
     <div className="space-y-6">
@@ -125,9 +129,9 @@ export default async function PorRecibirPage({ searchParams }: { searchParams: P
                           {c.porRecibir === 0 ? (
                             <span className="text-gray-600">Nada por recibir</span>
                           ) : falta > 0 ? (
-                            <span className="font-bold text-red-800">Faltan {falta} lugar{falta === 1 ? "" : "es"}</span>
+                            <span className="font-bold text-estado-accion">Faltan {falta} lugar{falta === 1 ? "" : "es"}</span>
                           ) : (
-                            <span className="text-green-800">Alcanza</span>
+                            <span className="text-estado-hecho">Alcanza</span>
                           )}
                         </td>
                       </tr>
@@ -151,7 +155,7 @@ export default async function PorRecibirPage({ searchParams }: { searchParams: P
               <input type="hidden" name="cohorte" value={datos.cohorte.id} />
               <label className="min-w-[14rem] flex-1">
                 <span className="sr-only">Buscar egresado</span>
-                <input type="search" name="q" defaultValue={q} placeholder="Buscar por nombre, carnet o correo" className="h-9 w-full rounded-lg border border-border px-3 text-sm focus:border-brand-red focus:outline-none" />
+                <input type="search" name="q" defaultValue={q} placeholder="Buscar por nombre, carnet o correo" className="h-9 w-full rounded-lg border border-border px-3 text-sm focus:border-identidad focus:outline-none" />
               </label>
               {conEgresados.length > 1 && (
                 <label>
@@ -210,7 +214,7 @@ export default async function PorRecibirPage({ searchParams }: { searchParams: P
                         </td>
                         <td className="px-3 py-2.5 text-gray-800">{e.carrera}</td>
                         <td className="px-3 py-2.5">
-                          <span className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-bold ${CLASE_ESTADO[e.estado]}`}>{NOMBRE_ESTADO_EGRESADO[e.estado]}</span>
+                          <Etiqueta tono={TONO_ESTADO[e.estado]}>{NOMBRE_ESTADO_EGRESADO[e.estado]}</Etiqueta>
                         </td>
                         <td className="max-w-[20rem] px-3 py-2.5 text-xs text-gray-700">
                           {e.propuesta ? (

@@ -26,7 +26,7 @@ export default function FiltrosListado({
   estados?: OpcionFiltro[];
   etiquetaEstado?: string;
 }) {
-  const select = "h-9 rounded-lg border border-border bg-white px-2.5 text-xs text-gray-800 focus:border-brand-red focus:outline-none focus:ring-2 focus:ring-brand-red/20";
+  const select = "h-9 rounded-lg border border-border bg-white px-2.5 text-xs text-gray-800 focus:border-identidad focus:outline-none focus:ring-2 focus:ring-identidad/20";
   return (
     <form action={base} method="get" className="flex flex-wrap items-end gap-2" role="search">
       <label className="flex-1 min-w-[14rem]">
@@ -36,7 +36,7 @@ export default function FiltrosListado({
           name="q"
           defaultValue={filtros.q}
           placeholder={placeholder}
-          className="h-9 w-full rounded-lg border border-border bg-white px-3 text-sm focus:border-brand-red focus:outline-none focus:ring-2 focus:ring-brand-red/20"
+          className="h-9 w-full rounded-lg border border-border bg-white px-3 text-sm focus:border-identidad focus:outline-none focus:ring-2 focus:ring-identidad/20"
         />
       </label>
       {modalidades && (

@@ -1,0 +1,361 @@
+import "server-only";
+// SC4 (specs/SEGUIMIENTO_COORDINADOR_AJUSTES.md): datos de las pestañas de «Ver proceso» del coordinador.
+//   - Documentos: todos los documentos del proceso, por etapa, con su estado, su fecha y dónde abrirlos.
+//   - Histórico: el historial de estados, la bitácora de eventos (G4) y los recordatorios en una sola línea de tiempo.
+// Solo lee.
+
+import { and, asc, desc, eq, ne } from "drizzle-orm";
+import { db } from "@/lib/db";
+import {
+  bitacoraEventos,
+  cartasAceptacion,
+  documentosPropuesta,
+  historialEstados,
+  informesFinalesFicha,
+  informesMensuales,
+  informesPlan,
+  informesPrimerContacto,
+  informesVisita,
+  planesTrabajo,
+  propuestas,
+  usuarios,
+} from "@/lib/schema";
+import { getSession } from "@/lib/session";
+import { fichaDePropuesta } from "@/lib/fichas/fichaDePropuesta";
+import { esEtapaInformeFinal, esEtapaProtocolo } from "@/lib/fichas/tipos";
+import { idsEnSeguimiento } from "@/lib/seguimientoCoordinacionServidor";
+import { recordatoriosPorPropuesta } from "@/lib/recordatoriosServidor";
+import { describirHistorial } from "@/lib/historialEstados";
+import { ACTORES, TIPOS_EVENTO } from "@/lib/bitacoraEventos";
+import { hoyISOElSalvador } from "@/lib/periodosPasantia";
+import type { EtapaTrabajo } from "@/lib/seguimientoCoordinacion";
+import type { Tono } from "@/lib/tonos";
+import { informesPasantia, type TipoHistorico } from "@/lib/procesoCoordinador";
+
+/** ¿La persona de la sesión ve este proceso en su seguimiento? (coordinación, administración o decanato) */
+export async function puedeVerProceso(propuestaId: number): Promise<boolean> {
+  const session = await getSession();
+  if (!session || !["coordinador", "admin", "decanato"].includes(session.rol)) return false;
+  return (await idsEnSeguimiento({ id: session.userId, rol: session.rol })).has(propuestaId);
+}
+
+// ───────────── Documentos ─────────────
+
+/** Archivos subidos que sirve la ruta /api/coordinador/documento/[propuestaId]/[tipo]. */
+export const ARCHIVOS_PROCESO: Record<string, string> = {
+  carta: "Carta de aceptación",
+  propuesta_aceptada: "Propuesta aceptada (firmada)",
+  dictamen_propuesta: "Dictamen de la propuesta",
+  plan_trabajo_firmado: "Plan de trabajo firmado",
+  dictamen_plan_trabajo: "Dictamen del plan de trabajo",
+};
+
+export interface DocumentoProceso {
+  clave: string;
+  nombre: string;
+  /** Texto corto del estado («Aprobado», «Pendiente»…). */
+  estado: string;
+  tono: Tono;
+  /** Fecha del documento (subida, envío, aprobación), ISO. */
+  fecha: string | null;
+  /** Texto de la fecha («Subido», «Enviado», «Vence»…). */
+  queFecha?: string;
+  /** Página o archivo para abrir; null si aún no existe. */
+  abrir: string | null;
+  /** Descarga en Word, si la hay. */
+  descargar?: string | null;
+  /** Texto que se muestra plegado (por ejemplo, el dictamen escrito del asesor). */
+  texto?: string | null;
+  nota?: string;
+}
+
+export interface GrupoDocumentos {
+  clave: "propuesta" | "plan" | "ejecucion" | "cierre";
+  nombre: string;
+  documentos: DocumentoProceso[];
+}
+
+const iso = (d: Date | string | null | undefined) => (d ? (typeof d === "string" ? d : d.toISOString()) : null);
+
+const ESTADO_INFORME: Record<string, { estado: string; tono: Tono }> = {
+  redactando: { estado: "En redacción", tono: "espera" },
+  enviado: { estado: "En revisión del asesor", tono: "accion" },
+  entregado: { estado: "En revisión del asesor", tono: "accion" },
+  observado: { estado: "Con correcciones", tono: "atencion" },
+  aprobado: { estado: "Aprobado", tono: "hecho" },
+};
+
+/** Documento que todavía no existe: «Pendiente», o «Vencido» si ya pasó su fecha límite. */
+function pendiente(clave: string, nombre: string, limite: string | null | undefined, hoy: string, nota?: string): DocumentoProceso {
+  const vencido = !!limite && limite < hoy;
+  return {
+    clave,
+    nombre,
+    estado: vencido ? "Vencido" : "Pendiente",
+    tono: vencido ? "urgente" : "espera",
+    fecha: limite ?? null,
+    queFecha: limite ? (vencido ? "Venció" : "Vence") : undefined,
+    abrir: null,
+    nota,
+  };
+}
+
+/**
+ * SC4: documentos del proceso por etapa (propuesta, plan de trabajo, ejecución e informe final). `etapas` son las del
+ * semáforo (SC2), de donde salen las fechas límite de los informes que aún no se entregan.
+ */
+export async function documentosDelProceso(propuestaId: number, etapas: EtapaTrabajo[]): Promise<GrupoDocumentos[]> {
+  const [prop] = await db.select().from(propuestas).where(eq(propuestas.id, propuestaId));
+  if (!prop) return [];
+  const hoy = hoyISOElSalvador();
+  const pasantia = prop.tipo === "pasantia";
+  const limite = (nombre: string) => etapas.find((e) => e.nombre === nombre)?.limite ?? null;
+
+  const [docs, [carta], [plan], [contacto], [visita], mensuales, delPlan, [final], ficha] = await Promise.all([
+    db.select({ tipo: documentosPropuesta.tipo, subidoEn: documentosPropuesta.subidoEn }).from(documentosPropuesta).where(eq(documentosPropuesta.propuestaId, propuestaId)),
+    db.select({ hay: cartasAceptacion.archivoUrl, fechaEmision: cartasAceptacion.fechaEmision }).from(cartasAceptacion).where(eq(cartasAceptacion.propuestaId, propuestaId)),
+    db.select({ estado: planesTrabajo.estado, enviadoEn: planesTrabajo.enviadoEn, revisadoEn: planesTrabajo.revisadoEn, version: planesTrabajo.version }).from(planesTrabajo).where(eq(planesTrabajo.propuestaId, propuestaId)),
+    db.select({ estado: informesPrimerContacto.estado, enviadoEn: informesPrimerContacto.enviadoEn, fechaLimite: informesPrimerContacto.fechaLimite }).from(informesPrimerContacto).where(eq(informesPrimerContacto.propuestaId, propuestaId)),
+    db.select({ estado: informesVisita.estado, completadoEn: informesVisita.completadoEn }).from(informesVisita).where(eq(informesVisita.propuestaId, propuestaId)),
+    db.select({ id: informesMensuales.id, numero: informesMensuales.numero, estado: informesMensuales.estado, enviadoEn: informesMensuales.enviadoEn, revisadoEn: informesMensuales.revisadoEn, fechaLimite: informesMensuales.fechaLimite }).from(informesMensuales).where(eq(informesMensuales.propuestaId, propuestaId)).orderBy(asc(informesMensuales.numero)),
+    db.select({ periodo: informesPlan.periodo, estado: informesPlan.estado, enviadoEn: informesPlan.enviadoEn, revisadoEn: informesPlan.revisadoEn }).from(informesPlan).where(eq(informesPlan.propuestaId, propuestaId)).orderBy(desc(informesPlan.enviadoEn)),
+    db.select({ estado: informesFinalesFicha.estado, entregadoEn: informesFinalesFicha.entregadoEn, aprobadoEn: informesFinalesFicha.aprobadoEn, comentarioFinal: informesFinalesFicha.comentarioFinal }).from(informesFinalesFicha).where(eq(informesFinalesFicha.propuestaId, propuestaId)),
+    pasantia ? Promise.resolve(null) : fichaDePropuesta(propuestaId).catch(() => null),
+  ]);
+  // Fecha de aprobación: la de la propuesta o, en las anteriores que no la guardaron, la del historial
+  const [aprobacionHist] = prop.fechaAprobacion
+    ? []
+    : await db.select({ fecha: historialEstados.creadoEn }).from(historialEstados).where(and(eq(historialEstados.propuestaId, propuestaId), eq(historialEstados.a, "aprobada"))).orderBy(desc(historialEstados.creadoEn)).limit(1);
+  const aprobada = !!prop.fechaAprobacion || ["aprobada", "primer_contacto_completado", "en_ejecucion"].includes(prop.estado);
+  const fechaAprobacion = iso(prop.fechaAprobacion) ?? iso(aprobacionHist?.fecha);
+
+  const archivo = (tipo: string, nombre?: string): DocumentoProceso => {
+    const d = docs.find((x) => x.tipo === tipo);
+    const n = nombre ?? ARCHIVOS_PROCESO[tipo];
+    return d
+      ? { clave: tipo, nombre: n, estado: "Subido", tono: "hecho", fecha: iso(d.subidoEn), queFecha: "Subido", abrir: `/api/coordinador/documento/${propuestaId}/${tipo}` }
+      : pendiente(tipo, n, null, hoy);
+  };
+
+  // Propuesta
+  const enviada = !["redactando", "pend_empresa_nueva", "pend_revision_datos", "empresa_aprobada", "empresa_rechazada", "datos_aprobados", "datos_rechazados"].includes(prop.estado);
+  const grupoPropuesta: GrupoDocumentos = {
+    clave: "propuesta",
+    nombre: "Propuesta",
+    documentos: [
+      {
+        clave: "hoja_oficial",
+        nombre: "Documento de la propuesta (hoja oficial)",
+        estado: aprobada ? "Aprobada" : enviada ? "Enviada" : "En redacción",
+        tono: aprobada ? "hecho" : enviada ? "accion" : "espera",
+        fecha: aprobada ? fechaAprobacion : iso(prop.enviadaEn),
+        queFecha: aprobada ? "Aprobada" : "Enviada",
+        abrir: `/coordinador/propuestas/${propuestaId}/imprimir`,
+      },
+      carta?.hay
+        ? { clave: "carta", nombre: ARCHIVOS_PROCESO.carta, estado: "Subida", tono: "hecho", fecha: carta.fechaEmision, queFecha: "Emitida", abrir: `/api/coordinador/documento/${propuestaId}/carta` }
+        : pendiente("carta", ARCHIVOS_PROCESO.carta, null, hoy),
+      archivo("propuesta_aceptada"),
+      archivo("dictamen_propuesta"),
+    ],
+  };
+
+  // Plan de trabajo
+  const conProtocolo = !!ficha?.definicion.etapas.some(esEtapaProtocolo);
+  const docPlan: DocumentoProceso = pasantia
+    ? {
+        clave: "plan",
+        nombre: "Plan de trabajo (cronograma)",
+        estado: aprobada ? "Aprobado con la propuesta" : "Con la propuesta",
+        tono: aprobada ? "hecho" : "espera",
+        fecha: aprobada ? fechaAprobacion : null,
+        queFecha: "Aprobado",
+        abrir: `/coordinador/propuestas/${propuestaId}/imprimir?ganttOnly=true`,
+      }
+    : plan
+      ? {
+          clave: "plan",
+          nombre: conProtocolo ? "Protocolo y plan de trabajo" : "Plan de trabajo",
+          estado: `${(ESTADO_INFORME[plan.estado] ?? { estado: plan.estado }).estado}${plan.version > 1 ? ` · versión ${plan.version}` : ""}`,
+          tono: (ESTADO_INFORME[plan.estado] ?? { tono: "espera" as Tono }).tono,
+          fecha: plan.estado === "aprobado" ? iso(plan.revisadoEn) : iso(plan.enviadoEn),
+          queFecha: plan.estado === "aprobado" ? "Aprobado" : plan.enviadoEn ? "Enviado" : undefined,
+          // Con protocolo, su documento; sin él, el plan es el cronograma de la pestaña «Cronograma y plan» (SC5)
+          abrir: conProtocolo ? `/coordinador/propuestas/${propuestaId}/plan` : null,
+          descargar: conProtocolo ? `/api/protocolo/${propuestaId}/word` : null,
+          nota: conProtocolo ? undefined : "Se ve en la pestaña «Cronograma y plan».",
+        }
+      : pendiente("plan", "Plan de trabajo", null, hoy);
+  const grupoPlan: GrupoDocumentos = {
+    clave: "plan",
+    nombre: "Plan de trabajo",
+    documentos: [docPlan, ...(pasantia ? [archivo("plan_trabajo_firmado")] : []), archivo("dictamen_plan_trabajo")],
+  };
+
+  // Ejecución y cierre
+  const ejecucion: DocumentoProceso[] = [];
+  const cierre: DocumentoProceso[] = [];
+  if (pasantia) {
+    ejecucion.push(
+      contacto?.estado === "enviado"
+        ? { clave: "primer_contacto", nombre: "Informe de primer contacto", estado: "Enviado", tono: "hecho", fecha: iso(contacto.enviadoEn), queFecha: "Enviado", abrir: null, nota: "Lo registra el asesor con el supervisor; el paso queda en el Histórico." }
+        : contacto?.estado === "borrador"
+          ? { ...pendiente("primer_contacto", "Informe de primer contacto", iso(contacto.fechaLimite)?.slice(0, 10), hoy), estado: "En borrador" }
+          : prop.supervisorId
+            ? pendiente("primer_contacto", "Informe de primer contacto", contacto ? iso(contacto.fechaLimite)?.slice(0, 10) : null, hoy)
+            : { clave: "primer_contacto", nombre: "Informe de primer contacto", estado: "No aplica", tono: "espera", fecha: null, abrir: null, nota: "Trabaja sin supervisor empresarial." },
+    );
+    // Informes mensuales: los que existen y los que faltan según sus etapas (el último es el informe final)
+    const { numeros, final: totalFinal } = informesPasantia(etapas, mensuales.map((m) => m.numero));
+    for (const n of numeros) {
+      const fila = mensuales.find((m) => m.numero === n);
+      const esFinal = n === totalFinal;
+      const nombre = esFinal ? "Informe final" : `Informe mensual #${n}`;
+      const lim = limite(esFinal ? "Informe final" : `Informe #${n}`) ?? fila?.fechaLimite ?? null;
+      const doc: DocumentoProceso =
+        fila && fila.estado !== "redactando"
+          ? {
+              clave: `informe:${n}`,
+              nombre,
+              ...ESTADO_INFORME[fila.estado],
+              fecha: fila.estado === "aprobado" ? iso(fila.revisadoEn) : iso(fila.enviadoEn),
+              queFecha: fila.estado === "aprobado" ? "Aprobado" : "Enviado",
+              abrir: `/informes/${fila.id}/imprimir`,
+              descargar: `/api/informes/${fila.id}/word`,
+            }
+          : { ...pendiente(`informe:${n}`, nombre, lim, hoy), ...(fila ? { estado: lim && lim < hoy ? "Vencido · en redacción" : "En redacción" } : {}) };
+      (esFinal ? cierre : ejecucion).push(doc);
+    }
+    ejecucion.push(
+      visita?.estado === "completado"
+        ? { clave: "visita", nombre: "Informe de visita del asesor", estado: "Completado", tono: "hecho", fecha: iso(visita.completadoEn), queFecha: "Completado", abrir: `/informes/visita/${propuestaId}` }
+        : { ...pendiente("visita", "Informe de visita del asesor", limite("Visita del asesor"), hoy), ...(visita ? { estado: "En borrador" } : {}) },
+    );
+  } else {
+    // Informes de período (uno por período del plan) y, si la ficha lo pide, el informe final por capítulos
+    const periodos = new Set<number>(delPlan.map((x) => x.periodo));
+    for (const e of etapas) {
+      const m = /^Informe del período (\d+)$/.exec(e.nombre);
+      if (m) periodos.add(Number(m[1]));
+    }
+    for (const n of [...periodos].sort((a, b) => a - b)) {
+      const filas = delPlan.filter((x) => x.periodo === n);
+      const ultimo = filas[0];
+      const aprobado = filas.find((x) => x.estado === "aprobado");
+      const vigente = aprobado ?? ultimo;
+      ejecucion.push(
+        vigente
+          ? {
+              clave: `periodo:${n}`,
+              nombre: `Informe del período ${n}`,
+              ...ESTADO_INFORME[vigente.estado],
+              fecha: vigente.estado === "aprobado" ? iso(vigente.revisadoEn) : iso(vigente.enviadoEn),
+              queFecha: vigente.estado === "aprobado" ? "Aprobado" : "Enviado",
+              abrir: `/coordinador/propuestas/${propuestaId}/informe-periodo?periodo=${n}`,
+            }
+          : pendiente(`periodo:${n}`, `Informe del período ${n}`, limite(`Informe del período ${n}`), hoy),
+      );
+    }
+    if (ficha?.definicion.etapas.some(esEtapaInformeFinal)) {
+      const listo = final && final.estado !== "redactando";
+      cierre.push(
+        listo
+          ? {
+              clave: "informe_final",
+              nombre: "Informe final",
+              ...ESTADO_INFORME[final.estado],
+              fecha: final.estado === "aprobado" ? iso(final.aprobadoEn) : iso(final.entregadoEn),
+              queFecha: final.estado === "aprobado" ? "Aprobado" : "Entregado",
+              abrir: `/coordinador/propuestas/${propuestaId}/informe-final`,
+              descargar: `/api/informe-final/${propuestaId}/word`,
+            }
+          : { ...pendiente("informe_final", "Informe final", limite("Informe final"), hoy), ...(final ? { estado: "En redacción" } : {}) },
+      );
+      cierre.push(
+        final?.estado === "aprobado" && final.comentarioFinal
+          ? { clave: "dictamen_final", nombre: "Dictamen del informe final", estado: "Emitido", tono: "hecho", fecha: iso(final.aprobadoEn), queFecha: "Emitido", abrir: null, texto: final.comentarioFinal }
+          : pendiente("dictamen_final", "Dictamen del informe final", null, hoy, "Lo escribe el asesor al aprobar el informe final."),
+      );
+    }
+  }
+
+  const grupos: GrupoDocumentos[] = [grupoPropuesta, grupoPlan, { clave: "ejecucion", nombre: "Ejecución", documentos: ejecucion }];
+  if (cierre.length) grupos.push({ clave: "cierre", nombre: "Informe final", documentos: cierre });
+  return grupos;
+}
+
+// ───────────── Histórico ─────────────
+
+export interface EntradaHistorico {
+  id: string;
+  /** ISO. */
+  fecha: string;
+  tipo: TipoHistorico;
+  /** Etiqueta corta del tipo de evento («Cambio de estado», «Registro aprobado»…). */
+  etiqueta: string;
+  titulo: string;
+  detalle: string | null;
+  quien: string | null;
+  rol: string | null;
+}
+
+/**
+ * SC4: una sola línea de tiempo, de lo más reciente a lo más antiguo, con el historial de estados, la bitácora (sin
+ * los eventos de recordatorio, que salen de su propia tabla con el mensaje completo) y los recordatorios adicionales.
+ */
+export async function historicoDelProceso(propuestaId: number): Promise<EntradaHistorico[]> {
+  const [estados, eventos, recordatorios] = await Promise.all([
+    db
+      .select({ id: historialEstados.id, de: historialEstados.de, a: historialEstados.a, fecha: historialEstados.creadoEn, nombre: usuarios.nombreCompleto, rol: usuarios.rol })
+      .from(historialEstados)
+      .leftJoin(usuarios, eq(usuarios.id, historialEstados.usuarioId))
+      .where(eq(historialEstados.propuestaId, propuestaId)),
+    db
+      .select({ id: bitacoraEventos.id, tipo: bitacoraEventos.tipo, rol: bitacoraEventos.actorRol, descripcion: bitacoraEventos.descripcion, detalle: bitacoraEventos.detalle, fecha: bitacoraEventos.creadoEn, nombre: usuarios.nombreCompleto })
+      .from(bitacoraEventos)
+      .leftJoin(usuarios, eq(usuarios.id, bitacoraEventos.actorId))
+      .where(and(eq(bitacoraEventos.propuestaId, propuestaId), ne(bitacoraEventos.tipo, "recordatorio"))),
+    recordatoriosPorPropuesta([propuestaId]).then((m) => m.get(propuestaId) ?? []),
+  ]);
+
+  const lista: EntradaHistorico[] = [];
+  for (const h of estados) {
+    const linea = describirHistorial(h.de, h.a);
+    const extra = (h.a ?? "").split(":").slice(1).join(":").trim();
+    lista.push({
+      id: `estado:${h.id}`,
+      fecha: (h.fecha ?? new Date(0)).toISOString(),
+      tipo: "estado",
+      etiqueta: linea.tipo === "cambio" ? "Cambio de estado" : "Evento",
+      titulo: linea.tipo === "cambio" ? `${linea.de} → ${linea.a}` : linea.texto,
+      detalle: extra || null,
+      quien: h.nombre ?? "Sistema",
+      rol: h.rol ? ACTORES[h.rol] ?? h.rol : "Sistema",
+    });
+  }
+  for (const e of eventos) {
+    lista.push({
+      id: `bitacora:${e.id}`,
+      fecha: e.fecha.toISOString(),
+      tipo: "bitacora",
+      etiqueta: TIPOS_EVENTO[e.tipo as keyof typeof TIPOS_EVENTO] ?? e.tipo,
+      titulo: e.descripcion,
+      detalle: e.detalle,
+      quien: e.nombre ?? (e.rol === "sistema" ? "Sistema" : null),
+      rol: ACTORES[e.rol] ?? e.rol,
+    });
+  }
+  for (const r of recordatorios) {
+    lista.push({
+      id: `recordatorio:${r.id}`,
+      fecha: r.fecha,
+      tipo: "recordatorio",
+      etiqueta: "Recordatorio adicional",
+      titulo: `Recordatorio ${r.destinatario === "asesor" ? "al asesor" : "al egresado o equipo"}${r.motivo ? `: ${r.motivo}` : ""}`,
+      detalle: r.mensaje,
+      quien: r.remitente,
+      rol: r.rolRemitente === "coordinador" ? "Coordinación" : r.rolRemitente === "admin" ? "Administración" : r.rolRemitente,
+    });
+  }
+  return lista.sort((a, b) => b.fecha.localeCompare(a.fecha));
+}
