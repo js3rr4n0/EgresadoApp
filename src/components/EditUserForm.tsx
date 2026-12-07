@@ -1,6 +1,6 @@
 "use client";
 
-import { NOMBRE_ROL } from "@/lib/rolesNombres";
+import { NOMBRE_ROL, ROLES } from "@/lib/rolesNombres";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -179,7 +179,7 @@ export default function EditUserForm({
               className="w-full px-4 py-2.5 rounded-lg border border-border text-foreground bg-white focus:outline-none focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red transition-all"
             >
               {/* Nombres de rol en pantalla (C3): admin = Superadministrador, decanato = Administrador de facultad */}
-              {(rolesPermitidos ?? ["admin", "decanato", "coordinador", "asesor", "egresado"]).map((r) => (
+              {(rolesPermitidos ?? ROLES).map((r) => (
                 <option key={r} value={r}>{NOMBRE_ROL[r]}</option>
               ))}
             </select>

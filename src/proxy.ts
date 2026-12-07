@@ -7,6 +7,7 @@
  *                  and /coordinador/** when the cohort makes it coordinator (CONFIGURACION_COHORTE.md, C3)
  *   /asesor/**   → only role 'asesor'
  *   /egresado/** → only role 'egresado'
+ *   /auditor/**  → only role 'auditor' (read-only; the auditor is also kept out of every other page)
  *   /login       → public (redirects to dashboard if already logged in)
  */
 import { NextResponse } from "next/server";
@@ -23,9 +24,10 @@ const ROLE_PATHS: Record<string, string> = {
   coordinador: "/coordinador",
   asesor: "/asesor",
   egresado: "/egresado",
+  auditor: "/auditor",
 };
 
-const PROTECTED_PREFIXES = ["/admin", "/decanato", "/coordinador", "/asesor", "/egresado"];
+const PROTECTED_PREFIXES = ["/admin", "/decanato", "/coordinador", "/asesor", "/egresado", "/auditor"];
 const PUBLIC_PATHS = ["/login", "/"];
 
 async function getSessionFromCookie(
@@ -62,6 +64,14 @@ export async function proxy(request: NextRequest) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("from", path);
     return NextResponse.redirect(loginUrl);
+  }
+
+  // Auditor (specs/ROL_AUDITOR.md, AU1): solo lectura, solo /auditor. Tampoco entra a las páginas sueltas como
+  // /informes/**, que revisan permisos por su cuenta. Las /api/** no pasan por el proxy: cada ruta revisa su guarda.
+  // Los archivos de /public (logo, imágenes: llevan extensión) sí se sirven.
+  const esArchivoPublico = /\.[a-z0-9]+$/i.test(path);
+  if (session?.rol === "auditor" && !path.startsWith("/auditor") && !isPublic && !esArchivoPublico) {
+    return NextResponse.redirect(new URL("/auditor", request.url));
   }
 
   // Protected route with session → check role

@@ -6,7 +6,7 @@ import "server-only";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 
-export type UserRole = "admin" | "decanato" | "coordinador" | "asesor" | "egresado";
+export type UserRole = "admin" | "decanato" | "coordinador" | "asesor" | "egresado" | "auditor";
 
 export interface SessionPayload {
   userId: number;
@@ -101,6 +101,7 @@ export function getDashboardPath(rol: UserRole): string {
     coordinador: "/coordinador",
     asesor: "/asesor",
     egresado: "/egresado",
+    auditor: "/auditor", // solo lectura: expedientes de trabajos concluidos (specs/ROL_AUDITOR.md)
   };
   return paths[rol];
 }

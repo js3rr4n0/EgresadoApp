@@ -72,7 +72,7 @@ export default function ConfiguracionCohorte({ datos, iniciada }: { datos: Datos
   return (
     <div className="space-y-6">
       <div>
-        <Link href="/admin/periodos" className="text-sm font-semibold text-muted hover:text-brand-red transition-colors">Volver a Fechas y Periodos</Link>
+        <Link href="/admin/periodos" className="text-sm font-semibold text-muted hover:text-brand-red transition-colors">Volver a Configuración de Cohortes</Link>
         <div className="mt-3 flex flex-col md:flex-row md:items-end md:justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-gray-800">Configuración de la cohorte {datos.periodo.nombre}</h1>

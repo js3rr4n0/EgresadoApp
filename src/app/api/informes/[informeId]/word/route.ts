@@ -1,8 +1,11 @@
+import { getSession } from "@/lib/session";
 import { getInformeCompilado } from "@/app/actions/informeCompilado";
 import { esInformeFinal } from "@/lib/periodosPasantia";
 import { generarInformeWord, type InformeCompilado } from "@/lib/informeWord";
 
 export async function GET(request: Request, { params }: { params: Promise<{ informeId: string }> }) {
+  // Rol Auditor (specs/ROL_AUDITOR.md): descarga solo por /api/auditor/expediente, que elige los documentos permitidos.
+  if ((await getSession())?.rol === "auditor") return new Response("No autorizado.", { status: 403 });
   const { informeId } = await params;
   const id = Number(informeId);
   if (!Number.isFinite(id)) {

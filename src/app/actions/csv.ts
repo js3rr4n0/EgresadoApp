@@ -126,7 +126,7 @@ export async function validateAndInsertCsv(entidad: string, rawData: any[], dryR
       });
 
       const validRoles = new Set(['admin', 'decanato', 'coordinador', 'asesor', 'egresado']);
-      // La cohorte de un usuario es el nombre de un ciclo (Fechas y Periodos), igual que en el formulario de usuario.
+      // La cohorte de un usuario es el nombre de un ciclo (Configuración de Cohortes), igual que en el formulario de usuario.
       const ciclos = new Set((await db.select({ nombre: periodos.nombre }).from(periodos)).map((p) => p.nombre));
       const leerJson = (texto: string, campo: string, fila: number) => {
         try {
@@ -164,7 +164,7 @@ export async function validateAndInsertCsv(entidad: string, rawData: any[], dryR
         if (row.carrera_codigo && !cId) errores.push(`Fila ${fila}: No existe Carrera con código "${row.carrera_codigo}".`);
 
         if (row.cohorte && !ciclos.has(row.cohorte)) {
-          errores.push(`Fila ${fila}: No existe el ciclo "${row.cohorte}". La cohorte debe ser el nombre de un ciclo de Fechas y Periodos (por ejemplo: ${[...ciclos].slice(0, 3).join(", ")}).`);
+          errores.push(`Fila ${fila}: No existe el ciclo "${row.cohorte}". La cohorte debe ser el nombre de un ciclo de Configuración de Cohortes (por ejemplo: ${[...ciclos].slice(0, 3).join(", ")}).`);
         }
         if (row.rol?.toLowerCase() === "egresado" && !row.cohorte) errores.push(`Fila ${fila}: un egresado necesita su 'cohorte'.`);
 

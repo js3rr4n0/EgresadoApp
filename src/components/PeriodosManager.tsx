@@ -155,7 +155,7 @@ export default function PeriodosManager({ initialPeriodos, hoy }: { initialPerio
     <div>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-gray-800">Cohortes y sus fechas</h2>
+          <h2 className="text-2xl font-bold text-gray-800">Configuración de Cohortes</h2>
           <p className="mt-1 text-sm text-gray-500">
             Cada cohorte fija las fechas críticas de las tres modalidades: recepción, aprobación, inicio de la ejecución y cierre.
           </p>

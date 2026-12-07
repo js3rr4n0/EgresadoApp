@@ -1,8 +1,11 @@
+import { getSession } from "@/lib/session";
 import { getDocumentoProtocolo } from "@/app/actions/protocolo";
 import { generarInformeFinalFichaWord } from "@/lib/informeFinalFichaWord";
 
 /** Word del protocolo de investigación (ajustes al protocolo, 19-nov-2026), con el formato del informe final. */
 export async function GET(_request: Request, { params }: { params: Promise<{ propuestaId: string }> }) {
+  // Rol Auditor (specs/ROL_AUDITOR.md): descarga solo por /api/auditor/expediente, que elige los documentos permitidos.
+  if ((await getSession())?.rol === "auditor") return new Response("No autorizado.", { status: 403 });
   const { propuestaId } = await params;
   const id = Number(propuestaId);
   if (!Number.isInteger(id)) return new Response("Propuesta no válida.", { status: 400 });

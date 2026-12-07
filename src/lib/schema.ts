@@ -78,7 +78,7 @@ export const usuarios = pgTable(
   (table) => [
     check(
       "rol_check",
-      sql`${table.rol} IN ('admin', 'decanato', 'coordinador', 'asesor', 'egresado')`
+      sql`${table.rol} IN ('admin', 'decanato', 'coordinador', 'asesor', 'egresado', 'auditor')`
     ),
   ]
 );
@@ -1022,6 +1022,19 @@ export const documentosPropuesta = pgTable(
     unique("documentos_propuesta_unique").on(table.propuestaId, table.tipo),
   ]
 );
+
+// Propuesta original (specs/ROL_AUDITOR.md, AU4): copia congelada de la propuesta en su primer envío, para el
+// expediente del auditor. La columna datos es DatosPropuestaWord (src/lib/expedienteWord.ts). Script: scripts/crear_propuestas_originales.ts
+export const propuestasOriginales = pgTable("propuestas_originales", {
+  id: serial("id").primaryKey(),
+  propuestaId: integer("propuesta_id")
+    .notNull()
+    .unique()
+    .references(() => propuestas.id, { onDelete: "cascade" }),
+  datos: jsonb("datos").notNull(),
+  enviadaEn: timestamp("enviada_en", { withTimezone: true }).notNull(),
+  creadoEn: timestamp("creado_en", { withTimezone: true }).notNull().defaultNow(),
+});
 
 // ─────────────────────────── Informes de Seguimiento — Hito 1: Primer Contacto ───────────────────────────
 

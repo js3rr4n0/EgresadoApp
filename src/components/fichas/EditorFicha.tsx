@@ -341,7 +341,7 @@ function SelectorCohortes({ ciclos, elegidas, onChange, usoActual, definicion }:
   /** Para avisar si la ficha no cabe en las fechas de las cohortes elegidas (FECHAS_CRITICAS_COHORTE.md, D4). */
   definicion?: { etapas?: unknown[] };
 }) {
-  if (ciclos.length === 0) return <p className="text-sm text-gray-500">No hay ciclos registrados en Fechas y Periodos.</p>;
+  if (ciclos.length === 0) return <p className="text-sm text-gray-500">No hay ciclos registrados en Configuración de Cohortes.</p>;
   const mueve = elegidas.filter((id) => usoActual(id) !== null);
   const avisosFechas = definicion
     ? [...new Set(elegidas.flatMap((id) => {

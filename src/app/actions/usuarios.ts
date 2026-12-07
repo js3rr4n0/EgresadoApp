@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { usuarios, carreras, carrerasSedes, facultades, bitacoraUsuarios } from "@/lib/schema";
 import { getSession } from "@/lib/session";
 import { alcanceAdmin, usuarioEnAlcance, type Alcance } from "@/lib/permisos";
+import { ROLES } from "@/lib/rolesNombres";
 
 /**
  * Administrador de facultad (C3, respuesta 3): crea y edita coordinadores y asesores de su facultad. El
@@ -12,6 +13,7 @@ import { alcanceAdmin, usuarioEnAlcance, type Alcance } from "@/lib/permisos";
 async function permitirGestion(rol: string | null, objetivoId?: number): Promise<{ alcance: Alcance } | { error: string }> {
   const alcance = await alcanceAdmin();
   if (!alcance) return { error: "No autorizado" };
+  if (rol !== null && !(ROLES as readonly string[]).includes(rol)) return { error: "Rol no válido." };
   if (alcance.superadmin) return { alcance };
   if (rol !== null && !["coordinador", "asesor"].includes(rol)) return { error: "Solo puedes gestionar coordinadores y asesores de tu facultad." };
   if (objetivoId !== undefined) {

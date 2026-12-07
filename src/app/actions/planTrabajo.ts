@@ -28,6 +28,7 @@ import type { Fuente } from "@/lib/fichas/fuentes";
 
 const CLAVES_COMPONENTE: unknown[] = [...COMPONENTES_INVESTIGACION, ...COMPONENTES_CIERRE].map((c) => c.clave);
 import { notificarEquipo } from "@/lib/notificarEquipo";
+import { puedeVerExpediente } from "@/lib/expedienteAuditorServidor";
 
 /** Estados de la propuesta en los que ya existe (o puede crearse) el plan de trabajo. */
 const ESTADOS_CON_PLAN = ["aprobada", "primer_contacto_completado", "en_ejecucion"];
@@ -136,6 +137,9 @@ function arbolValido(x: unknown, columnas: number): x is NodoPlan {
 export async function getPlanTrabajo(propuestaId: number): Promise<Resultado<{ datos: DatosPlan }>> {
   const session = await getSession();
   if (!session) return { success: false, error: "No autorizado" };
+  // Rol Auditor (specs/ROL_AUDITOR.md): solo lectura y solo de un trabajo concluido en una cohorte cerrada (AU3: lo
+  // necesita para armar el Word del informe final de su expediente).
+  if (session.rol === "auditor" && !(await puedeVerExpediente(propuestaId))) return { success: false, error: "No autorizado" };
   const [prop] = await db.select().from(propuestas).where(eq(propuestas.id, propuestaId));
   if (!prop) return { success: false, error: "La propuesta no existe." };
 

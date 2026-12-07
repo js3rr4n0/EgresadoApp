@@ -1,6 +1,6 @@
 "use client";
 
-import { NOMBRE_ROL } from "@/lib/rolesNombres";
+import { NOMBRE_ROL, ROLES } from "@/lib/rolesNombres";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -150,7 +150,7 @@ export default function UserForm({ carreras, periodos = [], facultades = [], rol
               className="w-full px-4 py-2.5 rounded-lg border border-border text-foreground bg-white focus:outline-none focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red transition-all"
             >
               {/* Nombres de rol en pantalla (C3): admin = Superadministrador, decanato = Administrador de facultad */}
-              {(rolesPermitidos ?? ["admin", "decanato", "coordinador", "asesor", "egresado"]).map((r) => (
+              {(rolesPermitidos ?? ROLES).map((r) => (
                 <option key={r} value={r}>{NOMBRE_ROL[r]}</option>
               ))}
             </select>
@@ -269,10 +269,10 @@ export default function UserForm({ carreras, periodos = [], facultades = [], rol
                 onChange={e => setNewCohorte(e.target.value)}
                 list="cohortes-ciclos"
                 placeholder="Nombre del ciclo (por ejemplo: C1-2026)"
-                title="Elija un ciclo de Fechas y Periodos"
+                title="Elija un ciclo de Configuración de Cohortes"
                 className="flex-1 px-4 py-2.5 rounded-lg border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red transition-all"
               />
-              {/* Los ciclos de Fechas y Periodos, como en la edición del usuario y en la cohorte del egresado. */}
+              {/* Los ciclos de Configuración de Cohortes, como en la edición del usuario y en la cohorte del egresado. */}
               <datalist id="cohortes-ciclos">
                 {periodos.map(p => <option key={p.id} value={p.nombre} />)}
               </datalist>

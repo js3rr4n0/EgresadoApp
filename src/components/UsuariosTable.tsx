@@ -3,7 +3,7 @@
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { toggleUserStatus, eliminarUsuario } from "@/app/actions/usuarios";
-import { NOMBRE_ROL } from "@/lib/rolesNombres";
+import { NOMBRE_ROL, ROLES } from "@/lib/rolesNombres";
 
 type Usuario = {
   id: number;
@@ -158,7 +158,7 @@ export default function UsuariosTable({ initialUsuarios, facultades, superadmin 
             className="px-3 py-1.5 rounded-full border border-border text-xs text-foreground focus:outline-none bg-white min-w-[110px]"
           >
             <option>Todos los Roles</option>
-            {(superadmin ? ["admin", "decanato", "coordinador", "asesor", "egresado"] : ["coordinador", "asesor", "egresado"]).map((r) => (
+            {(superadmin ? ROLES : ["coordinador", "asesor", "egresado"]).map((r) => (
               <option key={r} value={r}>{NOMBRE_ROL[r]}</option>
             ))}
           </select>

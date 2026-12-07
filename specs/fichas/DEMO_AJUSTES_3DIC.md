@@ -15,6 +15,7 @@ Todas las cuentas usan la contraseña `Test123!`.
 | inv.solo@prueba.test | Egresado | Propuesta 72, investigación individual con el plan enviado al asesor |
 | prueba.empresa@uni.test | Egresado | Propuesta 85, pasantía con ficha (20 actividades) en revisión del asesor |
 | Marco.solis@catolica.edu.sv | Asesor | Asesor de las tres propuestas |
+| auditor@uni.test | Auditor | Solo lectura: expedientes de trabajos concluidos (specs/ROL_AUDITOR.md). Creado el 7-dic-2026 desde /admin/usuarios |
 
 ## 1. Porcentaje de referencia (egresado, propuesta 73)
 

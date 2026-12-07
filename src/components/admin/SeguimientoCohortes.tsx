@@ -100,7 +100,7 @@ export default function SeguimientoCohortes({ cohortes, historico = [], facultad
   return (
     <div className="space-y-6">
       <div className="print:hidden">
-        <h1 className="text-2xl font-bold text-card-dark">Seguimiento de cohortes</h1>
+        <h1 className="text-2xl font-bold text-card-dark">Seguimiento de Cohortes</h1>
         <p className="text-sm text-muted mt-1">
           Siempre hay dos cohortes activas a la vez: la que comienza y la que finaliza. Elige una para ver sus procesos y descargar sus informes.
         </p>
@@ -108,7 +108,7 @@ export default function SeguimientoCohortes({ cohortes, historico = [], facultad
 
       {/* Cohortes activas */}
       <section className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3 print:hidden" aria-label="Cohortes activas">
-        {cohortes.length === 0 && <p className="text-sm text-muted">No hay cohortes activas. Se activan en «Fechas y Periodos».</p>}
+        {cohortes.length === 0 && <p className="text-sm text-muted">No hay cohortes activas. Se activan en «Configuración de Cohortes».</p>}
         {cohortes.map((c) => (
           <button key={c.id} type="button" onClick={() => setCohorteId(c.id)}
             className={`text-left rounded-xl border p-4 transition-colors ${c.id === cohorteId ? "border-brand-red bg-red-50/40 ring-2 ring-brand-red/20" : "border-border bg-white hover:border-gray-300"}`}>

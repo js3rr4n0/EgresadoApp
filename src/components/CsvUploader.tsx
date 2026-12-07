@@ -152,7 +152,7 @@ export default function CsvUploader() {
             </div>
             {selectedType === "usuarios" && (
               <p className="mt-3 text-xs text-muted">
-                La cohorte de cada egresado es el nombre de un ciclo de Fechas y Periodos (por ejemplo, C1-2026). Los usuarios importados
+                La cohorte de cada egresado es el nombre de un ciclo de Configuración de Cohortes (por ejemplo, C1-2026). Los usuarios importados
                 entran con la contraseña inicial <strong>Egresado123!</strong>; compártala por un medio seguro.
               </p>
             )}

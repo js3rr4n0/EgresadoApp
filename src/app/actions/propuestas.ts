@@ -419,6 +419,10 @@ export async function enviarPropuesta(id: number) {
   const { historialEstados } = await import("@/lib/schema");
   await db.insert(historialEstados).values({ propuestaId: id, de: prop.estado, a: "enviada", usuarioId: session.userId });
 
+  // AU4 (specs/ROL_AUDITOR.md): copia congelada de la propuesta en su primer envío, para el expediente del auditor.
+  const { guardarPropuestaOriginal } = await import("@/lib/expedienteWord");
+  await guardarPropuestaOriginal(id);
+
   // Save official PDF snapshot record in database
   const { documentosPropuesta } = await import("@/lib/schema");
   try {

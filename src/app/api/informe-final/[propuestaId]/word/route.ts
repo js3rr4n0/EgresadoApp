@@ -1,8 +1,11 @@
+import { getSession } from "@/lib/session";
 import { getDocumentoInformeFinal } from "@/app/actions/informeFinalFicha";
 import { generarInformeFinalFichaWord } from "@/lib/informeFinalFichaWord";
 
 /** Word del informe final (investigación, I5; proyecto, H7). Los permisos son los de la pantalla (equipo y asesor). */
 export async function GET(_request: Request, { params }: { params: Promise<{ propuestaId: string }> }) {
+  // Rol Auditor (specs/ROL_AUDITOR.md): descarga solo por /api/auditor/expediente, que elige los documentos permitidos.
+  if ((await getSession())?.rol === "auditor") return new Response("No autorizado.", { status: 403 });
   const { propuestaId } = await params;
   const id = Number(propuestaId);
   if (!Number.isInteger(id)) return new Response("Propuesta no válida.", { status: 400 });

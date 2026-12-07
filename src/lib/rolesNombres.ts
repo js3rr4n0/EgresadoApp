@@ -7,7 +7,14 @@ export const NOMBRE_ROL: Record<string, string> = {
   coordinador: "Coordinador",
   asesor: "Asesor",
   egresado: "Egresado",
+  auditor: "Auditor",
 };
+
+/** Todos los roles, en el orden de las listas. 'auditor' solo lee expedientes concluidos (specs/ROL_AUDITOR.md, AU1). */
+export const ROLES = ["admin", "decanato", "coordinador", "asesor", "egresado", "auditor"] as const;
+
+/** Roles que solo el superadministrador puede crear o editar. */
+export const ROLES_SOLO_SUPERADMIN = ["admin", "decanato", "auditor"];
 
 export const nombreRol = (rol: string | null | undefined) => (rol ? NOMBRE_ROL[rol] ?? rol : "—");
 

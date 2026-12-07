@@ -38,6 +38,7 @@ import { leerComentarios, tieneComentarios, validarComentariosCompletos } from "
 import { visitaRealizada, type FotoVisita, type Respuestas } from "@/lib/formularioVisita";
 import { notaImagen, letraImagen } from "@/lib/fuenteImagen";
 import { leerDatosCita, segmentosCitaApa, textoCitaApa, type SegmentoCita } from "@/lib/citaApa";
+import { puedeVerExpediente } from "@/lib/expedienteAuditorServidor";
 
 export async function getInformeCompilado(informeId: number) {
   try {
@@ -55,7 +56,9 @@ export async function getInformeCompilado(informeId: number) {
     const isOwner = session.rol === "egresado" && prop.egresadoId === session.userId;
     const isAsesor = session.rol === "asesor" && prop.asesorId === session.userId;
     const isAdmin = session.rol === "admin" || session.rol === "coordinador";
-    if (!isOwner && !isAsesor && !isAdmin) {
+    // AU3 (specs/ROL_AUDITOR.md): el auditor, solo si el trabajo concluyó en una cohorte cerrada.
+    const isAuditor = session.rol === "auditor" && !!(await puedeVerExpediente(prop.id));
+    if (!isOwner && !isAsesor && !isAdmin && !isAuditor) {
       return { success: false, error: "No tiene permisos sobre este informe." };
     }
 

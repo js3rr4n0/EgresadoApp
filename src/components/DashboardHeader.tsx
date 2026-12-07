@@ -16,12 +16,15 @@ interface HeaderProps {
   roleName: string;
   userName: string;
   navItems: NavItem[];
+  /** Sin campana de notificaciones (auditor, specs/ROL_AUDITOR.md: no recibe avisos). */
+  sinNotificaciones?: boolean;
 }
 
 export default function DashboardHeader({
   roleName,
   userName,
   navItems,
+  sinNotificaciones = false,
 }: HeaderProps) {
   const pathname = usePathname();
 
@@ -42,7 +45,7 @@ export default function DashboardHeader({
           </div>
 
           <div className="flex items-center gap-3 sm:gap-6">
-            <NotificationBell roleName={roleName} />
+            {!sinNotificaciones && <NotificationBell roleName={roleName} />}
             
             <div className="flex items-center gap-2 sm:gap-3">
               <div className="text-right hidden sm:block">
