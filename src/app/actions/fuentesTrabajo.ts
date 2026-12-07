@@ -81,7 +81,7 @@ export async function recalcularCitas(propuestaId: number) {
 
 function refrescar() {
   revalidatePath("/egresado/plan");
-  revalidatePath("/asesor/plan/[propuestaId]", "page");
+  revalidatePath("/asesor/propuestas/[id]", "page");
 }
 
 /** Agrega una fuente (id null) o corrige una existente. Devuelve la fuente guardada. */

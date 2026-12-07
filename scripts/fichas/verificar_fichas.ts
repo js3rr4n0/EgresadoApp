@@ -53,6 +53,7 @@ import { arbolConCitas, fuentesCitadasPlan, leerMetodologia, metodologiaValida, 
 import { cierreDe, componentesDe, esCronogramaInvestigacion, estructuraPlan } from "../../src/lib/fichas/tipos";
 import { objetivosDelPlan } from "../../src/lib/fichas/entregasObjetivo";
 import { compararUrgencia, etapaDe, pendientesAsesor, pestanaDe, requisitosProceso } from "../../src/lib/procesosAsesor";
+import { planConFicha } from "../../src/lib/seguimientoCohortes";
 import { aCsv, calcularPreEjecucion, calcularSeguimiento, corteAutomatico, cumplimientoPorDia, disponibilidadAsesor, faseCohorte, grupoFase } from "../../src/lib/seguimientoCohortes";
 import { MODALIDADES_CON_FICHA } from "../../src/lib/fichas/fichaDePropuesta";
 import { REGLAS_FASE1, calendarioFase1, reglasDeDefinicion } from "../../src/lib/reglasPasantia";
@@ -2353,13 +2354,13 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   comprobar("R7: se marcan los objetivos cambiados y el texto por sus campos adicionales", [...pasosCambiados(v, espacios, d2)].sort().join() === "libre,obj" && pasosCambiados(null, espacios, d2).size === 0);
 }
 
-// 57. Correcciones al plan (notas del 3-dic-2026, punto 5): el plan enviado se destaca para el asesor
+// 57. Correcciones al plan (notas del 3-dic-2026, punto 5): el plan enviado se destaca para el asesor (VP3: el acceso lleva a la pestaña «Plan de trabajo»)
 {
   const req = { plan: null, dictamen_propuesta: null, dictamen_plan: null, primer_contacto: "no_aplica" } as const;
   const nuevo = requisitosProceso("proyecto", { ...req }, "enviado", { propuestaId: 70 }).find((r) => r.clave === "plan")!;
   const reenv = requisitosProceso("investigacion", { ...req }, "enviado", { propuestaId: 71, reenviado: true }).find((r) => r.clave === "plan")!;
   const obs = requisitosProceso("proyecto", { ...req }, "observado", { propuestaId: 70 }).find((r) => r.clave === "plan")!;
-  comprobar("Plan: enviado = listo para revisar, con acceso directo", nuevo.destacar?.texto === "Listo para revisar" && nuevo.destacar.href === "/asesor/plan/70" && nuevo.responsable === "asesor");
+  comprobar("Plan: enviado = listo para revisar, con acceso directo", nuevo.destacar?.texto === "Listo para revisar" && nuevo.destacar.href === "/asesor/propuestas/70?pestana=plan" && nuevo.responsable === "asesor");
   comprobar("Plan: reenviado = ajustes recibidos y lo dice", reenv.destacar?.texto === "Ajustes recibidos" && reenv.accion.includes("reenvió el protocolo y el plan"));
   comprobar("Plan: observado no se destaca (le toca al equipo)", !obs.destacar && obs.responsable === "equipo");
 }
@@ -2428,6 +2429,14 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   comprobar("SC5: resultado del comentario según el evento", resultadoComentario("semana_observada") === "observado" && resultadoComentario("informe_final_devuelto") === "observado" && resultadoComentario("registro_aprobado") === "aprobado" && resultadoComentario("nota_seguimiento") === "nota");
   comprobar("SC5: ajustes a la propuesta solo del aviso de esa propuesta", textoAjustesPropuesta("Tu asesor designado ha solicitado ajustes en tu propuesta #2: Revise el objetivo 1.", 2) === "Revise el objetivo 1." && textoAjustesPropuesta("Tu asesor designado ha solicitado ajustes en tu propuesta #12: x", 1) === null && textoAjustesPropuesta("Otro aviso", 2) === null);
   comprobar("SC4: pasantía terminada (sin etapas): el final es el de número mayor", fin.final === 5 && fin.numeros.length === 5 && informesPasantia([], []).final === null);
+}
+
+// 61. Plan de trabajo firmado también en proyecto e investigación (6-dic-2026, specs/VER_PROGRESO_ASESOR.md §11)
+{
+  comprobar("Plan firmado: en proyecto e investigación el requisito pide el plan aprobado y el firmado, con la fecha del último", planConFicha("2026-12-01", null) === null && planConFicha(null, "2026-12-01") === null && planConFicha("2026-12-01", "2026-12-03") === "2026-12-03" && planConFicha("2026-12-05", "2026-12-03") === "2026-12-05");
+  const req = { plan: null, dictamen_propuesta: null, dictamen_plan: null, primer_contacto: "no_aplica" } as const;
+  const aprobado = requisitosProceso("investigacion", { ...req }, "aprobado").find((r) => r.clave === "plan")!;
+  comprobar("Plan firmado: con el plan aprobado, le toca al asesor subir el firmado", aprobado.responsable === "asesor" && aprobado.accion === "Sube el plan de trabajo firmado." && !aprobado.destacar);
 }
 
 console.log(fallas === 0 ? "\nTodo en orden." : `\n${fallas} comprobación(es) fallaron.`);

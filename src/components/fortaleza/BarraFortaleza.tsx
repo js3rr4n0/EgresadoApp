@@ -1,12 +1,13 @@
-// Barra del indicador de fortaleza (R3): verde al 100 %, ámbar desde el 75 % y rojo por debajo. Sin estado: sirve en
+// Barra del indicador de fortaleza (R3): tono «hecho» al 100 %, «atención» desde el 75 % y rojo por debajo (VP6: con
+// los tonos del sistema; antes usaba el granate de identidad). Sin estado: sirve en
 // servidor y cliente.
 
 import { UMBRAL_FORTALEZA, nivelFortaleza } from "@/lib/fortaleza";
 
 const ESTILO = {
-  fuerte: { barra: "bg-green-600", texto: "text-green-800", etiqueta: "Fuerte" },
-  suficiente: { barra: "bg-amber-500", texto: "text-amber-800", etiqueta: "Suficiente" },
-  debil: { barra: "bg-brand-red", texto: "text-brand-red", etiqueta: "Débil" },
+  fuerte: { barra: "bg-estado-hecho-solido", texto: "text-estado-hecho", etiqueta: "Fuerte" },
+  suficiente: { barra: "bg-estado-atencion-solido", texto: "text-estado-atencion", etiqueta: "Suficiente" },
+  debil: { barra: "bg-estado-urgente-solido", texto: "text-estado-urgente", etiqueta: "Débil" },
   ninguno: { barra: "bg-gray-300", texto: "text-gray-500", etiqueta: "Sin datos" },
 } as const;
 

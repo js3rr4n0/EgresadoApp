@@ -9,8 +9,8 @@ import "server-only";
 
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { documentosPropuesta, historialEstados, informesPrimerContacto, planesTrabajo } from "@/lib/schema";
-import { isoDia, type ClaveRequisito, type EstadoRequisito } from "@/lib/seguimientoCohortes";
+import { cartasAceptacion, documentosPropuesta, historialEstados, informesPrimerContacto, planesTrabajo, supervisores } from "@/lib/schema";
+import { isoDia, planConFicha, type ClaveRequisito, type EstadoRequisito } from "@/lib/seguimientoCohortes";
 
 export const dia = (d: Date | string | null | undefined) => (d ? (typeof d === "string" ? d.slice(0, 10) : isoDia(d)) : null);
 
@@ -19,6 +19,8 @@ export interface PropuestaPreEjecucion {
   tipo: string;
   estado: string;
   supervisorId: number | null;
+  /** VP4: sin supervisor propio, el informe de primer contacto se hace con el supervisor de la empresa. */
+  empresaId?: number | null;
   enviadaEn: Date | null;
   fechaAprobacion: Date | string | null;
 }
@@ -41,7 +43,11 @@ export async function datosPreEjecucion(props: PropuestaPreEjecucion[], hoy: str
   const mapa = new Map<number, DatosPreEjecucion>();
   if (!props.length) return mapa;
   const ids = props.map((p) => p.id);
-  const [docs, planes, contactos, historial] = await Promise.all([
+  // VP4 (specs/VER_PROGRESO_ASESOR.md): las propuestas sin supervisor propio, para saber si su empresa tiene uno o si
+  // la carta dice «sin supervisor» (en ese caso el primer contacto no aplica).
+  const sinSup = props.filter((p) => !p.supervisorId);
+  const empresasSinSup = [...new Set(sinSup.map((p) => p.empresaId).filter((x): x is number => !!x))];
+  const [docs, planes, contactos, historial, supsEmpresa, cartasSinSup] = await Promise.all([
     db.select({ propuestaId: documentosPropuesta.propuestaId, tipo: documentosPropuesta.tipo, subidoEn: documentosPropuesta.subidoEn }).from(documentosPropuesta).where(inArray(documentosPropuesta.propuestaId, ids)),
     db.select({ propuestaId: planesTrabajo.propuestaId, estado: planesTrabajo.estado, revisadoEn: planesTrabajo.revisadoEn }).from(planesTrabajo).where(inArray(planesTrabajo.propuestaId, ids)),
     db.select({ propuestaId: informesPrimerContacto.propuestaId, estado: informesPrimerContacto.estado, enviadoEn: informesPrimerContacto.enviadoEn }).from(informesPrimerContacto).where(inArray(informesPrimerContacto.propuestaId, ids)),
@@ -49,7 +55,19 @@ export async function datosPreEjecucion(props: PropuestaPreEjecucion[], hoy: str
       .select({ propuestaId: historialEstados.propuestaId, a: historialEstados.a, fecha: historialEstados.creadoEn })
       .from(historialEstados)
       .where(and(inArray(historialEstados.propuestaId, ids), inArray(historialEstados.a, ["enviada", "rechazada", "aprobada", "en_ejecucion"]))),
+    empresasSinSup.length ? db.select({ empresaId: supervisores.empresaId }).from(supervisores).where(inArray(supervisores.empresaId, empresasSinSup)) : Promise.resolve([]),
+    sinSup.length
+      ? db.select({ propuestaId: cartasAceptacion.propuestaId }).from(cartasAceptacion).where(and(inArray(cartasAceptacion.propuestaId, sinSup.map((p) => p.id)), eq(cartasAceptacion.sinSupervisor, true)))
+      : Promise.resolve([]),
   ]);
+  const empresaConSupervisor = new Set(supsEmpresa.map((s) => s.empresaId));
+  const cartaSinSupervisor = new Set(cartasSinSup.map((c) => c.propuestaId));
+  /**
+   * VP4: el primer contacto es igual en las tres modalidades (respuesta 1 del 6-dic-2026): se hace con el supervisor de
+   * la propuesta o, si no tiene, con el de su empresa (como al crear el informe). No aplica si la carta dice «sin
+   * supervisor» (la constancia de la administración) o si no hay ningún supervisor registrado.
+   */
+  const conSupervisor = (p: PropuestaPreEjecucion) => !!p.supervisorId || (!cartaSinSupervisor.has(p.id) && !!p.empresaId && empresaConSupervisor.has(p.empresaId));
 
   for (const p of props) {
     const h = historial.filter((x) => x.propuestaId === p.id).map((x) => ({ a: x.a, fecha: dia(x.fecha)! })).sort((a, b) => a.fecha.localeCompare(b.fecha));
@@ -69,13 +87,14 @@ export async function datosPreEjecucion(props: PropuestaPreEjecucion[], hoy: str
       estadoPlan: plan?.estado ?? null,
       planReenviado: plan?.estado === "enviado" && !!plan.revisadoEn,
       requisitos: {
-        // Pasantía: el plan firmado (fase 1). Proyecto e investigación: el plan de trabajo aprobado por el asesor.
-        plan: p.tipo === "pasantia" ? doc("plan_trabajo_firmado") : plan?.estado === "aprobado" ? dia(plan.revisadoEn) ?? hoy : null,
+        // Pasantía: el plan firmado (fase 1). Proyecto e investigación: el plan aprobado por el asesor y, desde el
+        // 6-dic-2026, también el plan firmado subido (se cumple el día del último de los dos).
+        plan: p.tipo === "pasantia" ? doc("plan_trabajo_firmado") : planConFicha(plan?.estado === "aprobado" ? dia(plan.revisadoEn) ?? hoy : null, doc("plan_trabajo_firmado")),
         dictamen_propuesta: doc("dictamen_propuesta"),
         dictamen_plan: doc("dictamen_plan_trabajo"),
         // El informe de primer contacto lo hace el asesor con el supervisor: sin supervisor no aplica (pregunta P2 de K).
-        // La pasantía solo queda sin supervisor con la validación de la administración (EMPRESA_SUPERVISOR_FIRMANTE).
-        primer_contacto: contacto?.estado === "enviado" ? dia(contacto.enviadoEn) ?? hoy : !p.supervisorId ? "no_aplica" : null,
+        // Sin supervisor propio cuenta el de la empresa (VP4); un informe ya creado siempre cuenta.
+        primer_contacto: contacto?.estado === "enviado" ? dia(contacto.enviadoEn) ?? hoy : contacto || conSupervisor(p) ? null : "no_aplica",
       },
     });
   }

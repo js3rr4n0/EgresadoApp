@@ -189,22 +189,24 @@ export async function documentosDelProceso(propuestaId: number, etapas: EtapaTra
   const grupoPlan: GrupoDocumentos = {
     clave: "plan",
     nombre: "Plan de trabajo",
-    documentos: [docPlan, ...(pasantia ? [archivo("plan_trabajo_firmado")] : []), archivo("dictamen_plan_trabajo")],
+    // 6-dic-2026: el plan firmado va en las tres modalidades.
+    documentos: [docPlan, archivo("plan_trabajo_firmado"), archivo("dictamen_plan_trabajo")],
   };
 
   // Ejecución y cierre
   const ejecucion: DocumentoProceso[] = [];
   const cierre: DocumentoProceso[] = [];
+  // VP4 (specs/VER_PROGRESO_ASESOR.md): el primer contacto va en las tres modalidades, igual que en pasantía.
+  ejecucion.push(
+    contacto?.estado === "enviado"
+      ? { clave: "primer_contacto", nombre: "Informe de primer contacto", estado: "Enviado", tono: "hecho", fecha: iso(contacto.enviadoEn), queFecha: "Enviado", abrir: null, nota: "Lo registra el asesor con el supervisor; el paso queda en el Histórico." }
+      : contacto?.estado === "borrador"
+        ? { ...pendiente("primer_contacto", "Informe de primer contacto", iso(contacto.fechaLimite)?.slice(0, 10), hoy), estado: "En borrador" }
+        : prop.supervisorId
+          ? pendiente("primer_contacto", "Informe de primer contacto", contacto ? iso(contacto.fechaLimite)?.slice(0, 10) : null, hoy)
+          : { clave: "primer_contacto", nombre: "Informe de primer contacto", estado: "No aplica", tono: "espera", fecha: null, abrir: null, nota: "Trabaja sin supervisor empresarial." },
+  );
   if (pasantia) {
-    ejecucion.push(
-      contacto?.estado === "enviado"
-        ? { clave: "primer_contacto", nombre: "Informe de primer contacto", estado: "Enviado", tono: "hecho", fecha: iso(contacto.enviadoEn), queFecha: "Enviado", abrir: null, nota: "Lo registra el asesor con el supervisor; el paso queda en el Histórico." }
-        : contacto?.estado === "borrador"
-          ? { ...pendiente("primer_contacto", "Informe de primer contacto", iso(contacto.fechaLimite)?.slice(0, 10), hoy), estado: "En borrador" }
-          : prop.supervisorId
-            ? pendiente("primer_contacto", "Informe de primer contacto", contacto ? iso(contacto.fechaLimite)?.slice(0, 10) : null, hoy)
-            : { clave: "primer_contacto", nombre: "Informe de primer contacto", estado: "No aplica", tono: "espera", fecha: null, abrir: null, nota: "Trabaja sin supervisor empresarial." },
-    );
     // Informes mensuales: los que existen y los que faltan según sus etapas (el último es el informe final)
     const { numeros, final: totalFinal } = informesPasantia(etapas, mensuales.map((m) => m.numero));
     for (const n of numeros) {

@@ -51,8 +51,8 @@ export default function ComentarioPlan({ propuestaId, seccion, etiqueta, editabl
   if (!editable) {
     if (!anterior?.trim()) return null;
     return (
-      <div className="mt-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-normal text-amber-950 whitespace-pre-wrap">
-        <strong className="font-extrabold">Comentario del asesor: </strong>{anterior}
+      <div className="mt-1.5 rounded-lg border border-estado-atencion-borde bg-estado-atencion-fondo px-2.5 py-1.5 text-[11px] font-normal text-gray-900 whitespace-pre-wrap">
+        <strong className="font-bold text-estado-atencion">Comentario del asesor: </strong>{anterior}
       </div>
     );
   }
@@ -68,15 +68,15 @@ export default function ComentarioPlan({ propuestaId, seccion, etiqueta, editabl
 
   return (
     <div className="mt-1.5 space-y-1 font-normal">
-      {cambio && <span className="inline-block text-[10px] font-extrabold uppercase tracking-wide rounded px-1.5 py-0.5 bg-blue-100 text-blue-800">Cambió desde tu revisión</span>}
+      {cambio && <span className="inline-block text-[10px] font-bold uppercase tracking-wide rounded px-1.5 py-0.5 bg-estado-accion-fondo text-estado-accion">Cambió desde tu revisión</span>}
       {anterior?.trim() && <p className="text-[11px] text-gray-500 whitespace-pre-wrap"><strong>Tu comentario anterior:</strong> {anterior}</p>}
       {!abrir ? (
-        <button type="button" onClick={() => setAbrir(true)} className="text-[11px] font-bold text-brand-red hover:underline">💬 Comentar</button>
+        <button type="button" onClick={() => setAbrir(true)} className="text-[11px] font-bold text-identidad hover:underline">Comentar</button>
       ) : (
         <div>
           <textarea value={texto} onChange={(e) => cambiar(e.target.value)} rows={2} maxLength={4000} aria-label={`Comentario sobre ${etiqueta}`}
             placeholder={`Comentario para ${para} sobre ${etiqueta}`}
-            className="w-full rounded-md border border-amber-300 bg-amber-50/60 px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-amber-300 resize-y" />
+            className="w-full rounded-md border border-border bg-white px-2 py-1 text-xs focus:border-identidad focus:outline-none focus:ring-2 focus:ring-identidad/20 resize-y" />
           <span className="text-[10px] text-gray-400">{estado === "guardando" ? "Guardando…" : estado === "guardado" ? "Guardado en el borrador" : estado === "error" ? "No se pudo guardar" : ""}</span>
         </div>
       )}

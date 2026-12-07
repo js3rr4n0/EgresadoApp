@@ -89,12 +89,12 @@ export default function ProtocoloEquipo({ datos, plan, paso, base }: { datos: Da
           {plan.rol === "asesor" && ` Tu dictamen escrito vence ${etapa.revision.diasRevision} días ${etapa.revision.diasHabiles ? "hábiles" : ""} después del envío.`}
         </p>
         {datos.fechaLimite && estado === "enviado" && (
-          <p className="text-sm font-bold text-blue-800">Dictamen del asesor a más tardar el {fecha(datos.fechaLimite)}.</p>
+          <p className="text-sm font-bold text-estado-accion">Dictamen del asesor a más tardar el {fecha(datos.fechaLimite)}.</p>
         )}
       </div>
 
       {mensaje && (
-        <div role="status" className={`rounded-xl px-4 py-2.5 text-sm border ${mensaje.tipo === "ok" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-red-50 border-red-200 text-red-800"}`}>{mensaje.texto}</div>
+        <div role="status" className={`rounded-xl px-4 py-2.5 text-sm border ${mensaje.tipo === "ok" ? "bg-estado-hecho-fondo border-estado-hecho-borde text-estado-hecho" : "bg-estado-urgente-fondo border-estado-urgente-borde text-estado-urgente"}`}>{mensaje.texto}</div>
       )}
 
       <div className="grid lg:grid-cols-[16rem_minmax(0,1fr)] gap-4 items-start">
@@ -106,14 +106,14 @@ export default function ProtocoloEquipo({ datos, plan, paso, base }: { datos: Da
               return (
                 <li key={x.id}>
                   <Link href={hrefPaso(i + 1)} aria-current={i + 1 === actual ? "step" : undefined}
-                    className={`flex items-start gap-2 rounded-lg px-2 py-1.5 text-sm ${i + 1 === actual ? "bg-red-50 text-brand-red font-bold" : "text-gray-700 hover:bg-gray-50"}`}>
-                    <span className={`w-5 h-5 shrink-0 rounded-full text-[10px] font-bold flex items-center justify-center mt-0.5 ${pend ? "bg-amber-100 text-amber-800" : vacio ? "bg-gray-100 text-gray-500" : "bg-emerald-500 text-white"}`}>
+                    className={`flex items-start gap-2 rounded-lg px-2 py-1.5 text-sm ${i + 1 === actual ? "bg-gray-100 text-identidad font-bold" : "text-gray-700 hover:bg-gray-50"}`}>
+                    <span className={`w-5 h-5 shrink-0 rounded-full text-[10px] font-bold flex items-center justify-center mt-0.5 ${pend ? "bg-estado-atencion-fondo text-estado-atencion" : vacio ? "bg-gray-100 text-gray-500" : "bg-emerald-500 text-white"}`}>
                       {pend ? "!" : vacio ? i + 1 : "✓"}
                     </span>
                     <span className="min-w-0">
                       {x.titulo}
-                      {comentado(x.id) && <span className="ml-1 text-[11px]" title="Tiene comentario del asesor" aria-label="Tiene comentario del asesor">💬</span>}
-                      {cambiados.has(x.id) && <span className="block text-[10px] font-bold text-blue-800">Cambió desde la revisión</span>}
+                      {comentado(x.id) && <span className="ml-1 rounded bg-estado-atencion-fondo px-1 text-[10px] font-bold text-estado-atencion" title="Tiene comentario del asesor">Comentado</span>}
+                      {cambiados.has(x.id) && <span className="block text-[10px] font-bold text-estado-accion">Cambió desde la revisión</span>}
                       {!x.obligatorio && <span className="block text-[10px] font-normal text-muted">opcional</span>}
                     </span>
                   </Link>
@@ -125,13 +125,13 @@ export default function ProtocoloEquipo({ datos, plan, paso, base }: { datos: Da
 
         <div className="min-w-0 space-y-3">
           {(revisando || anteriores[seccionCapitulo(e.id)]) && (
-            <div className={revisando ? "bg-white border border-amber-200 rounded-xl px-4 py-3 shadow-xs" : ""}>
+            <div className={revisando ? "bg-white border border-border rounded-xl px-4 py-3 shadow-xs" : ""}>
               {revisando && <p className="text-xs font-bold text-card-dark">Tu comentario sobre «{e.titulo}»</p>}
               <ComentarioPlan key={e.id} propuestaId={plan.propuesta.id} seccion={seccionCapitulo(e.id)} etiqueta={`el capítulo ${e.titulo}`} editable={revisando}
                 inicial={borrador[seccionCapitulo(e.id)]} anterior={anteriores[seccionCapitulo(e.id)]} cambio={cambiados.has(e.id)} abierto />
             </div>
           )}
-          {e.ayuda?.trim() && <div className="p-4 bg-blue-50 border border-blue-100 text-blue-900 rounded-xl text-sm whitespace-pre-wrap">{e.ayuda}</div>}
+          {e.ayuda?.trim() && <div className="p-4 bg-gray-50 border border-border text-gray-800 rounded-xl text-sm whitespace-pre-wrap">{e.ayuda}</div>}
           {e.elemento === "texto" && (
             <TextoEspacioForm key={e.id} {...nav} propuestaId={plan.propuesta.id} espacioId={e.id} titulo={e.titulo} descripcion={e.descripcion}
               obligatorio={e.obligatorio} minPalabras={Number(e.parametros.minPalabras) || 0} maxPalabras={Number(e.parametros.maxPalabras) || 0}
@@ -173,22 +173,22 @@ export default function ProtocoloEquipo({ datos, plan, paso, base }: { datos: Da
           </div>
           {enEquipo && editable && ratificacion.requerida && (
             <button type="button" disabled={pendiente || miFirma?.vigente} onClick={ratificar}
-              className="px-4 py-2 rounded-lg text-sm font-bold bg-brand-red hover:bg-brand-red-hover text-white disabled:opacity-50">
+              className="px-4 py-2 rounded-lg text-sm font-bold bg-identidad hover:bg-identidad-hover text-white disabled:opacity-50">
               {miFirma?.vigente ? "Ya ratificaste esta versión" : pendiente ? "Ratificando…" : "Ratificar protocolo y plan"}
             </button>
           )}
         </div>
         {problemas.length + Object.keys(precargas).length > 0 ? (
-          <p className="text-sm text-amber-800">
+          <p className="text-sm text-estado-atencion">
             Pendientes del protocolo: {[...Object.keys(precargas).map((id) => `revisar y guardar "${etapa.espacios.find((x) => x.id === id)?.titulo}"`), ...problemas.map((p) => p.mensaje)].join(" · ")}
           </p>
         ) : (
-          <p className="text-sm text-emerald-700 font-semibold">El protocolo está completo.</p>
+          <p className="text-sm text-estado-hecho font-semibold">El protocolo está completo.</p>
         )}
         {ratificacion.requerida && (
           <ul className="grid sm:grid-cols-3 gap-2">
             {ratificacion.firmas.map((f) => (
-              <li key={f.usuarioId} className={`border rounded-lg px-3 py-2 text-xs ${f.vigente ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-gray-200 text-gray-600"}`}>
+              <li key={f.usuarioId} className={`border rounded-lg px-3 py-2 text-xs ${f.vigente ? "border-estado-hecho-borde bg-estado-hecho-fondo text-estado-hecho" : "border-gray-200 text-gray-600"}`}>
                 <div className="font-bold text-sm">{f.nombre}</div>
                 {f.vigente ? "Ratificó la versión actual" : f.momento ? "Ratificó una versión anterior" : "Sin ratificar"}
               </li>

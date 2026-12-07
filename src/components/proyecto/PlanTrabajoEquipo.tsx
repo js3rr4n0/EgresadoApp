@@ -18,10 +18,10 @@ import {
 const NIVEL = ["", "Objetivo general", "Objetivo específico", "Macroactividad", "Actividad", "Subactividad"];
 const HIJO = ["", "objetivo", "macroactividad", "actividad", "subactividad", ""];
 const ESTADO: Record<string, { texto: string; clase: string }> = {
-  redactando: { texto: "En elaboración", clase: "bg-amber-100 text-amber-800" },
-  enviado: { texto: "Enviado al asesor", clase: "bg-blue-100 text-blue-800" },
-  observado: { texto: "Con observaciones", clase: "bg-red-100 text-red-700" },
-  aprobado: { texto: "Aprobado", clase: "bg-emerald-100 text-emerald-700" },
+  redactando: { texto: "En elaboración", clase: "bg-estado-atencion-fondo text-estado-atencion" },
+  enviado: { texto: "Enviado al asesor", clase: "bg-estado-accion-fondo text-estado-accion" },
+  observado: { texto: "Con observaciones", clase: "bg-estado-atencion-fondo text-estado-atencion" },
+  aprobado: { texto: "Aprobado", clase: "bg-estado-hecho-fondo text-estado-hecho" },
 };
 
 function actualizar(n: NodoPlan, id: string, f: (x: NodoPlan) => NodoPlan): NodoPlan {
@@ -201,13 +201,13 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-bold text-card-dark">{etapa.nombre}</h1>
             <span className={`text-xs font-bold rounded-md px-2 py-0.5 ${ESTADO[estado]?.clase}`}>{ESTADO[estado]?.texto ?? estado}</span>
-            {sucio && <span className="text-xs font-bold text-amber-700">Cambios sin guardar</span>}
+            {sucio && <span className="text-xs font-bold text-estado-atencion">Cambios sin guardar</span>}
           </div>
           <p className="text-sm text-muted mt-1">
             Propuesta #{datos.propuesta.numero} · {datos.propuesta.titulo} · {equipoMultiple ? `equipo de ${equipo.length}` : "individual"}
           </p>
           {prot?.fechaLimite && estado === "enviado" && (
-            <p className="text-sm font-bold text-blue-800 mt-1">
+            <p className="text-sm font-bold text-estado-accion mt-1">
               Dictamen del asesor a más tardar el {new Date(prot.fechaLimite).toLocaleDateString("es-SV", { day: "numeric", month: "long", year: "numeric" })} ({prot.diasRevision} días{prot.diasHabiles ? " hábiles" : ""}).
             </p>
           )}
@@ -229,7 +229,7 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
             <button type="button" disabled={pendiente || sucio || problemas.length > 0}
               title={sucio ? "Guarda los cambios antes de enviar" : problemas.length > 0 ? "Corrige los pendientes antes de enviar" : undefined}
               onClick={() => { if (window.confirm(`¿Enviar ${queSeEnvia} al asesor? Mientras lo revisa no se podrá modificar.`)) ejecutar(() => enviarPlanTrabajo(datos.propuesta.id), prot ? "Protocolo y plan enviados al asesor." : "Plan enviado al asesor."); }}
-              className="px-4 py-2 rounded-lg text-sm font-bold bg-brand-red hover:bg-brand-red-hover text-white disabled:opacity-50">
+              className="px-4 py-2 rounded-lg text-sm font-bold bg-identidad hover:bg-identidad-hover text-white disabled:opacity-50">
               {prot ? "Enviar protocolo y plan" : "Enviar al asesor"}
             </button>
           )}
@@ -237,24 +237,24 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
       </div>
 
       {(nodosObservados.length > 0 || (estado === "observado" && capitulosObservados > 0)) ? (
-        <section className="p-4 bg-amber-50 border-2 border-amber-400 rounded-xl text-sm text-amber-950 space-y-3" aria-label="Elementos que requieren ajustes">
+        <section className="p-4 bg-estado-atencion-fondo border border-estado-atencion-borde border-l-4 border-l-estado-atencion-solido rounded-xl text-sm text-gray-900 space-y-3" aria-label="Elementos que requieren ajustes">
           <div>
-            <h2 className="font-extrabold text-base">
+            <h2 className="font-bold text-base">
               {nodosObservados.length + capitulosObservados} elemento{nodosObservados.length + capitulosObservados === 1 ? "" : "s"} requiere{nodosObservados.length + capitulosObservados === 1 ? "" : "n"} ajustes
             </h2>
             <p className="text-xs">
               El asesor marcó lo que debes corregir. Cada fila marcada en la tabla tiene su observación debajo.
-              {capitulosObservados > 0 && ` Además, ${capitulosObservados} capítulo${capitulosObservados === 1 ? "" : "s"} del protocolo (pestaña del protocolo, marcados con 💬).`}
+              {capitulosObservados > 0 && ` Además, ${capitulosObservados} capítulo${capitulosObservados === 1 ? "" : "s"} del protocolo (pestaña del protocolo, marcados «Comentado»).`}
             </p>
           </div>
           {anteriores.general && (
-            <p className="whitespace-pre-wrap rounded-lg bg-white/80 border border-amber-200 px-3 py-2"><strong>Comentario general: </strong>{anteriores.general}</p>
+            <p className="whitespace-pre-wrap rounded-lg bg-white/80 border border-estado-atencion-borde px-3 py-2"><strong>Comentario general: </strong>{anteriores.general}</p>
           )}
           {nodosObservados.length > 0 && (
             <ul className="space-y-1.5">
               {nodosObservados.map((n) => (
-                <li key={n.id} className="flex items-start gap-2 rounded-lg bg-white/80 border border-amber-200 px-3 py-2">
-                  <button type="button" onClick={() => irAFila(n.id)} className="shrink-0 font-mono text-xs font-bold rounded-md bg-amber-600 text-white px-2 py-0.5 hover:bg-amber-700" title="Ir a la fila en el plan">
+                <li key={n.id} className="flex items-start gap-2 rounded-lg bg-white/80 border border-estado-atencion-borde px-3 py-2">
+                  <button type="button" onClick={() => irAFila(n.id)} className="shrink-0 font-mono text-xs font-bold rounded-md bg-estado-atencion-solido text-white px-2 py-0.5 hover:opacity-90" title="Ir a la fila en el plan">
                     {n.codigo}
                   </button>
                   <span className="min-w-0">
@@ -267,19 +267,19 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
           )}
         </section>
       ) : (estado === "observado" || (prot && estado === "aprobado")) && datos.plan.comentarioAsesor && (
-        <div className="p-4 bg-amber-50 border-2 border-amber-300 rounded-xl text-sm text-amber-950">
+        <div className="p-4 bg-estado-atencion-fondo border border-estado-atencion-borde rounded-xl text-sm text-gray-900">
           <strong className="block text-xs uppercase tracking-wide mb-1">{prot ? "Dictamen del asesor" : "Observaciones del asesor"}</strong>
           <p className="whitespace-pre-wrap">{datos.plan.comentarioAsesor}</p>
         </div>
       )}
       {mensaje && (
-        <div role="status" className={`rounded-xl px-4 py-2.5 text-sm border ${mensaje.tipo === "ok" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-red-50 border-red-200 text-red-800"}`}>
+        <div role="status" className={`rounded-xl px-4 py-2.5 text-sm border ${mensaje.tipo === "ok" ? "bg-estado-hecho-fondo border-estado-hecho-borde text-estado-hecho" : "bg-estado-urgente-fondo border-estado-urgente-borde text-estado-urgente"}`}>
           {mensaje.texto}
           {mensaje.problemas && <ul className="list-disc pl-5 mt-1">{mensaje.problemas.map((p, i) => <li key={i}>{p.mensaje}</li>)}</ul>}
         </div>
       )}
       {editableEstado && problemas.length > 0 && (
-        <details className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-sm text-amber-900">
+        <details className="bg-estado-atencion-fondo border border-estado-atencion-borde rounded-lg px-3 py-2 text-sm text-estado-atencion">
           <summary className="cursor-pointer font-bold">{problemas.length} pendiente{problemas.length === 1 ? "" : "s"} antes de enviar al asesor</summary>
           <ul className="list-disc pl-5 mt-1 space-y-0.5">{problemas.slice(0, 30).map((p, i) => <li key={i}>{p.mensaje}</li>)}</ul>
         </details>
@@ -319,9 +319,9 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
               const p = i + 1;
               const activo = porSub && periodo === p;
               const clase = activo
-                ? "border-brand-red bg-brand-red text-white"
+                ? "border-identidad bg-identidad text-white"
                 : n === 0
-                  ? "border-amber-300 bg-amber-50 text-amber-900 hover:border-amber-400"
+                  ? "border-estado-atencion-borde bg-estado-atencion-fondo text-estado-atencion hover:border-estado-atencion-borde"
                   : "border-gray-200 bg-white text-gray-700 hover:border-gray-400";
               const contenido = (
                 <>
@@ -351,7 +351,7 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
 
         <div className="overflow-x-auto">
           {revisando && (
-            <p className="mb-2 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            <p className="mb-2 text-xs font-semibold text-estado-atencion bg-estado-atencion-fondo border border-estado-atencion-borde rounded-lg px-3 py-2">
               Para pedir una corrección, haz clic en el identificador (ID) del objetivo, macroactividad o actividad: la fila queda marcada y debajo escribes la observación.
             </p>
           )}
@@ -377,14 +377,14 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
                 // Notas del 3-dic-2026: objetivos específicos en azul; filas con corrección en ámbar.
                 const marcada = revisando ? seleccion.has(n.id) : porAjustar(n.id);
                 const claseFila = marcada
-                  ? "bg-amber-100 text-amber-950 font-semibold"
-                  : n.nivel === 1 ? "bg-slate-200 font-extrabold text-slate-900"
-                  : n.cierre ? "bg-amber-50/70 font-bold"
-                  : n.nivel === 2 ? "bg-sky-100 font-bold text-sky-950 border-t-2 border-sky-300"
+                  ? "bg-estado-atencion-fondo text-gray-900 font-semibold"
+                  : n.nivel === 1 ? "bg-slate-200 font-bold text-slate-900"
+                  : n.cierre ? "bg-estado-atencion-fondo font-bold"
+                  : n.nivel === 2 ? "bg-gray-100 font-bold text-gray-900 border-t-2 border-gray-300"
                   : n.nivel === 3 ? "font-semibold text-gray-800"
                   : "text-gray-700";
-                const bordeId = marcada ? "border-l-4 border-l-amber-500" : esObjetivo(n) ? "border-l-4 border-l-sky-600" : "border-l-4 border-l-transparent";
-                const etiquetaId = esObjetivo(n) ? "bg-sky-700 text-white" : n.nivel === 1 ? "bg-slate-700 text-white" : "text-gray-500";
+                const bordeId = marcada ? "border-l-4 border-l-estado-atencion-solido" : esObjetivo(n) ? "border-l-4 border-l-gray-400" : "border-l-4 border-l-transparent";
+                const etiquetaId = esObjetivo(n) ? "bg-gray-700 text-white" : n.nivel === 1 ? "bg-slate-700 text-white" : "text-gray-500";
                 const columnasTotales = (equipoMultiple ? 1 : 0) + visibles.length + 3 + (conAcciones ? 1 : 0);
                 return (
                   <Fragment key={n.id}>
@@ -393,44 +393,44 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
                       {revisando ? (
                         <button type="button" onClick={() => alternar(n)} aria-pressed={seleccion.has(n.id)}
                           title={seleccion.has(n.id) ? "Quitar la corrección" : "Pedir corrección a este elemento"}
-                          className={`inline-flex items-center gap-1 font-mono text-xs font-bold rounded-md px-1.5 py-0.5 border ${seleccion.has(n.id) ? "bg-amber-600 border-amber-700 text-white" : "border-dashed border-gray-400 hover:border-amber-600 hover:bg-amber-50 " + (etiquetaId.includes("text-white") ? etiquetaId.replace("text-white", "text-white hover:text-amber-900") : "text-gray-600")}`}>
+                          className={`inline-flex items-center gap-1 font-mono text-xs font-bold rounded-md px-1.5 py-0.5 border ${seleccion.has(n.id) ? "bg-estado-atencion-solido border-estado-atencion-solido text-white" : "border-dashed border-gray-400 hover:border-amber-600 hover:bg-estado-atencion-fondo " + (etiquetaId.includes("text-white") ? etiquetaId.replace("text-white", "text-white hover:text-estado-atencion") : "text-gray-600")}`}>
                           <span aria-hidden="true">{seleccion.has(n.id) ? "✓" : "○"}</span>{n.codigo}
                         </button>
                       ) : (
-                        <span className={`inline-block font-mono text-xs font-bold rounded-md px-1.5 py-0.5 ${marcada ? "bg-amber-600 text-white" : etiquetaId}`}>{n.codigo}</span>
+                        <span className={`inline-block font-mono text-xs font-bold rounded-md px-1.5 py-0.5 ${marcada ? "bg-estado-atencion-solido text-white" : etiquetaId}`}>{n.codigo}</span>
                       )}
-                      {marcada && !revisando && <span className="block mt-1 text-[10px] font-extrabold uppercase tracking-wide text-amber-800">Requiere ajustes</span>}
-                      {revisando && datos.plan.cambiados.includes(n.id) && <span className="block mt-1 text-[10px] font-extrabold uppercase tracking-wide text-blue-800">Cambió</span>}
+                      {marcada && !revisando && <span className="block mt-1 text-[10px] font-bold uppercase tracking-wide text-estado-atencion">Requiere ajustes</span>}
+                      {revisando && datos.plan.cambiados.includes(n.id) && <span className="block mt-1 text-[10px] font-bold uppercase tracking-wide text-estado-accion">Cambió</span>}
                     </td>
                     <td className="px-3 py-2.5" style={{ paddingLeft: `${0.75 + (n.nivel - 1) * 1.1}rem` }}>
                       {objetivoEditado?.id === n.id ? (
                         <span className="block space-y-1.5">
                           <input aria-label={`Objetivo ${n.codigo}`} value={objetivoEditado.titulo} maxLength={500}
                             onChange={(e) => setObjetivoEditado({ ...objetivoEditado, titulo: e.target.value })}
-                            className="w-full h-9 border border-amber-400 rounded-md px-2 text-sm font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-amber-300" />
+                            className="w-full h-9 border border-estado-atencion-borde rounded-md px-2 text-sm font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-identidad/20" />
                           {n.nivel === 2 && (
                             <textarea aria-label={`Descripción del objetivo ${n.codigo}`} value={objetivoEditado.descripcion} maxLength={1500} rows={2}
                               placeholder="Descripción del objetivo (opcional)"
                               onChange={(e) => setObjetivoEditado({ ...objetivoEditado, descripcion: e.target.value })}
-                              className="w-full border border-amber-300 rounded-md px-2 py-1 text-xs font-normal bg-white focus:outline-none focus:ring-2 focus:ring-amber-300 resize-y" />
+                              className="w-full border border-estado-atencion-borde rounded-md px-2 py-1 text-xs font-normal bg-white focus:outline-none focus:ring-2 focus:ring-identidad/20 resize-y" />
                           )}
                           <span className="flex flex-wrap gap-2 items-center">
-                            <button type="button" disabled={pendiente} onClick={guardarObjetivo} className="px-3 py-1 rounded-md bg-brand-red text-white text-xs font-bold disabled:opacity-50">Guardar objetivo</button>
+                            <button type="button" disabled={pendiente} onClick={guardarObjetivo} className="px-3 py-1 rounded-md bg-identidad text-white text-xs font-bold disabled:opacity-50">Guardar objetivo</button>
                             <button type="button" onClick={() => setObjetivoEditado(null)} className="px-3 py-1 rounded-md border border-gray-300 text-xs font-bold text-gray-700">Cancelar</button>
-                            <span className="text-[11px] font-normal text-amber-900">El cambio se guarda también en los objetivos de la propuesta.</span>
+                            <span className="text-[11px] font-normal text-estado-atencion">El cambio se guarda también en los objetivos de la propuesta.</span>
                           </span>
                         </span>
                       ) : esObjetivo(n) ? (
                         <span className="block">
                           {n.titulo || <em className="text-gray-400">Objetivo sin título</em>}
                           {descripcionObjetivo(n) && descripcionObjetivo(n) !== n.titulo && (
-                            <span className="block text-xs font-normal text-sky-900/80 mt-0.5">{descripcionObjetivo(n)}</span>
+                            <span className="block text-xs font-normal text-gray-600 mt-0.5">{descripcionObjetivo(n)}</span>
                           )}
                         </span>
                       ) : editable && n.nivel > 1 && !fijo(n) ? (
                         <input aria-label={`Título de ${n.codigo}`} value={n.titulo} placeholder={nombreNivel(n)} maxLength={500}
                           onChange={(e) => cambiar(actualizar(arbol, n.id, (x) => ({ ...x, titulo: e.target.value })))}
-                          className="w-full h-8 border border-gray-200 rounded-md px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-brand-red/25" />
+                          className="w-full h-8 border border-gray-200 rounded-md px-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-identidad/20" />
                       ) : (
                         <span>
                           {n.titulo || <em className="text-gray-400">{nombreNivel(n)} sin título</em>}
@@ -442,15 +442,15 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
                           <textarea aria-label={`Productos esperados de ${n.codigo}`} value={(n.productos ?? []).join("\n")} rows={Math.max(2, (n.productos ?? []).length)} maxLength={1500}
                             placeholder={`Productos esperados del objetivo, uno por línea${pideProductos === "opcional" ? " (opcional)" : ""}. Ejemplo: Estudio de tiempos`}
                             onChange={(e) => cambiar(actualizar(arbol, n.id, (x) => ({ ...x, productos: e.target.value.split("\n").slice(0, 15) })))}
-                            className="mt-1 w-full border border-dashed border-sky-300 rounded-md px-2 py-1 text-[11px] font-normal bg-white focus:outline-none focus:ring-2 focus:ring-brand-red/25 resize-y" />
+                            className="mt-1 w-full border border-dashed border-gray-300 rounded-md px-2 py-1 text-[11px] font-normal bg-white focus:outline-none focus:ring-2 focus:ring-identidad/20 resize-y" />
                         ) : productosDe(n).length > 0 ? (
-                          <span className="block text-[11px] font-normal text-sky-900 mt-0.5">Productos esperados: {productosDe(n).join(" · ")}</span>
+                          <span className="block text-[11px] font-normal text-gray-700 mt-0.5">Productos esperados: {productosDe(n).join(" · ")}</span>
                         ) : null
                       )}
                       {porSub && hoja && (() => {
                         const ps = periodosPlanificados(n, columnas);
                         return (
-                          <span className={`block text-[10px] font-normal mt-0.5 ${ps.length ? "text-gray-500" : "text-amber-700"}`}>
+                          <span className={`block text-[10px] font-normal mt-0.5 ${ps.length ? "text-gray-500" : "text-estado-atencion"}`}>
                             {ps.length ? `Programada en: ${ps.map((p) => `P${p}`).join(", ")}` : "Sin programar en ningún período"}
                           </span>
                         );
@@ -460,7 +460,7 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
                           <input aria-label={`Documento que se entregará como prueba de ${n.codigo}`} value={n.documento ?? ""} maxLength={300}
                             placeholder={`Documento que se entregará como prueba${pideDocumento === "opcional" ? " (opcional)" : ""}`}
                             onChange={(e) => cambiar(actualizar(arbol, n.id, (x) => ({ ...x, documento: e.target.value })))}
-                            className="mt-1 w-full h-7 border border-dashed border-gray-300 rounded-md px-2 text-[11px] bg-white focus:outline-none focus:ring-2 focus:ring-brand-red/25" />
+                            className="mt-1 w-full h-7 border border-dashed border-gray-300 rounded-md px-2 text-[11px] bg-white focus:outline-none focus:ring-2 focus:ring-identidad/20" />
                         ) : n.documento?.trim() ? (
                           <span className="block text-[11px] text-gray-500 mt-0.5">Documento: {n.documento}</span>
                         ) : null
@@ -470,7 +470,7 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
                       )}
                       {puedeAjustarObjetivo(n) && objetivoEditado?.id !== n.id && (
                         <button type="button" onClick={() => setObjetivoEditado({ id: n.id, titulo: n.nivel === 1 ? n.titulo : datos.objetivosPropuesta.especificos[indiceObjetivo.get(n.id) ?? -1]?.titulo || n.titulo, descripcion: descripcionObjetivo(n) })}
-                          className="mt-1 inline-block text-xs font-bold text-brand-red hover:underline">✏️ Editar objetivo</button>
+                          className="mt-1 inline-block text-xs font-bold text-identidad hover:underline">Editar objetivo</button>
                       )}
                     </td>
                     {equipoMultiple && (
@@ -497,25 +497,25 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
                             <input aria-label={`${n.codigo} se ejecuta en ${c.texto}`} type="checkbox" checked={(n.montos[c.i] ?? 0) > 0} onChange={(e) => setMonto(n, c.i, e.target.checked ? 1 : 0)} />
                           )
                         ) : etapa.presupuesto.activo ? dinero(totales[c.i], etapa.presupuesto.moneda)
-                          : totales[c.i] > 0 ? <span className="inline-block w-full h-2.5 bg-brand-red/70 rounded-sm" aria-label="Se ejecuta" /> : ""}
+                          : totales[c.i] > 0 ? <span className="inline-block w-full h-2.5 bg-gray-500 rounded-sm" aria-label="Se ejecuta" /> : ""}
                       </td>
                     ))}
                     <td className="px-3 py-2.5 text-right tabular-nums font-bold">{etapa.presupuesto.activo ? dinero(totales.reduce((a, b) => a + b, 0), etapa.presupuesto.moneda) : ""}</td>
                     {conAcciones && <td className="px-2 py-2.5 text-right whitespace-nowrap">
                       {puedeAgregar(n) && (
-                        <button type="button" onClick={() => agregar(n)} className="text-[11px] font-bold text-brand-red hover:underline mr-2">+ {hijoDe(n)}</button>
+                        <button type="button" onClick={() => agregar(n)} className="text-[11px] font-bold text-identidad hover:underline mr-2">+ {hijoDe(n)}</button>
                       )}
                       {puedeQuitar(n) && (
                         <button type="button" aria-label={`Quitar ${n.codigo}`} onClick={() => { if (n.hijos.length === 0 || window.confirm(`¿Quitar ${n.codigo} y todo lo que contiene?`)) cambiar(quitar(arbol, n.id)); }}
-                          className="text-[11px] font-bold text-gray-400 hover:text-red-700">Quitar</button>
+                          className="text-[11px] font-bold text-gray-400 hover:text-estado-urgente">Quitar</button>
                       )}
                     </td>}
                   </tr>
                   {(revisando ? seleccion.has(n.id) : !!anteriores[n.id]) && (
-                    <tr className={revisando || porAjustar(n.id) ? "bg-amber-50" : "bg-gray-50"}>
-                      <td className="border-l-4 border-l-amber-500" />
+                    <tr className={revisando || porAjustar(n.id) ? "bg-estado-atencion-fondo" : "bg-gray-50"}>
+                      <td className="border-l-4 border-l-estado-atencion-solido" />
                       <td colSpan={columnasTotales - 1} className="px-3 pb-3 pt-1" style={{ paddingLeft: `${0.75 + (n.nivel - 1) * 1.1}rem` }}>
-                        {revisando && <p className="text-xs font-extrabold text-amber-900">Corrección solicitada para {n.codigo} · {nombreNivel(n)}</p>}
+                        {revisando && <p className="text-xs font-bold text-estado-atencion">Corrección solicitada para {n.codigo} · {nombreNivel(n)}</p>}
                         <ComentarioPlan key={n.id} propuestaId={datos.propuesta.id} seccion={n.id} etiqueta={`${nombreNivel(n)} ${n.codigo}`} editable={revisando} abierto
                           inicial={borrador[n.id]} anterior={anteriores[n.id]} cambio={false}
                           onCambio={(s, t) => setBorrador((b) => ({ ...b, [s]: t }))} />
@@ -559,9 +559,9 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
       )}
 
       {revisando && seleccion.size > 0 && (
-        <div className="fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-2xl border-2 border-amber-500 bg-amber-950 px-4 py-3 text-white shadow-2xl print:hidden">
-          <span className="text-sm font-extrabold">{seleccion.size} elemento{seleccion.size === 1 ? "" : "s"} con corrección</span>
-          <a href="#decision-plan" className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-amber-950 hover:bg-amber-400">Ir a la decisión ↓</a>
+        <div className="fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-xl border border-estado-accion-borde bg-white px-4 py-3 text-gray-900 shadow-xl print:hidden">
+          <span className="text-sm font-bold">{seleccion.size} elemento{seleccion.size === 1 ? "" : "s"} con corrección</span>
+          <a href="#decision-plan" className="inline-flex shrink-0 items-center rounded-lg bg-identidad px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-identidad-hover">Ir a la decisión</a>
         </div>
       )}
       {rol === "asesor" && estado === "enviado" && (
@@ -575,16 +575,16 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
             <p className="text-xs font-bold text-card-dark">
               {seleccionados.length ? `Correcciones en el plan: ${seleccionados.length}` : "Todavía no seleccionaste elementos del plan."}
               {prot && ` · Capítulos del protocolo comentados: ${enCapitulos}`}
-              {datos.plan.cambiados.length > 0 && <span className="ml-2 font-semibold text-blue-800">{datos.plan.cambiados.length} elemento(s) cambiaron desde tu revisión anterior.</span>}
+              {datos.plan.cambiados.length > 0 && <span className="ml-2 font-semibold text-estado-accion">{datos.plan.cambiados.length} elemento(s) cambiaron desde tu revisión anterior.</span>}
             </p>
             {seleccionados.length > 0 && (
               <ul className="space-y-1">
                 {seleccionados.map((n) => (
-                  <li key={n.id} className="flex items-start gap-2 text-xs rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5">
-                    <button type="button" onClick={() => irAFila(n.id)} className="shrink-0 font-mono font-bold rounded bg-amber-600 text-white px-1.5 hover:bg-amber-700" title="Ir a la fila">{n.codigo}</button>
+                  <li key={n.id} className="flex items-start gap-2 text-xs rounded-lg border border-estado-atencion-borde bg-estado-atencion-fondo px-2.5 py-1.5">
+                    <button type="button" onClick={() => irAFila(n.id)} className="shrink-0 font-mono font-bold rounded bg-estado-atencion-solido text-white px-1.5 hover:opacity-90" title="Ir a la fila">{n.codigo}</button>
                     <span className="min-w-0">
                       <span className="font-bold">{nombreNivel(n)}: {n.titulo || "sin título"}</span>
-                      <span className={`block whitespace-pre-wrap ${borrador[n.id]?.trim() ? "text-gray-800" : "italic text-amber-800"}`}>
+                      <span className={`block whitespace-pre-wrap ${borrador[n.id]?.trim() ? "text-gray-800" : "italic text-estado-atencion"}`}>
                         {borrador[n.id]?.trim() || "Sin observación: escríbela en la fila o no se enviará."}
                       </span>
                     </span>
@@ -599,11 +599,11 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
             className="w-full p-3 rounded-lg border border-gray-300 text-sm" />
           <div className="flex flex-wrap gap-2 justify-end">
             <button type="button" disabled={pendiente} onClick={() => ejecutar(() => revisarPlanTrabajo(datos.propuesta.id, "observar", comentario, borrador), "Observaciones enviadas al equipo.")}
-              className="px-4 py-2 rounded-lg text-sm font-bold border border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100 disabled:opacity-50">
+              className="px-4 py-2 rounded-lg text-sm font-bold border border-border text-gray-800 bg-white hover:bg-gray-50 disabled:opacity-50">
               Pedir ajustes
             </button>
             <button type="button" disabled={pendiente} onClick={() => { if (window.confirm(`¿Aprobar ${queSeEnvia} del equipo?`)) ejecutar(() => revisarPlanTrabajo(datos.propuesta.id, "aprobar", comentario, borrador), prot ? "Protocolo y plan aprobados." : "Plan aprobado."); }}
-              className="px-4 py-2 rounded-lg text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50">
+              className="px-4 py-2 rounded-lg text-sm font-bold bg-identidad hover:bg-identidad-hover text-white disabled:opacity-50">
               {prot ? "Aprobar protocolo y plan" : "Aprobar plan"}
             </button>
           </div>

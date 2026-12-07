@@ -51,7 +51,7 @@ export async function entradasBandejaFichas(propuestaIds: number[]): Promise<Ent
     entradas.push({
       ...base(pl.propuestaId), clave: `plan-${pl.id}`, tipo: "plan",
       titulo: inv ? "Protocolo y plan de trabajo" : "Plan de trabajo", detalle: inv ? "Dictamen escrito del protocolo y el plan" : "Aprobar u observar el plan",
-      enviadoEn: pl.enviadoEn?.toISOString() ?? null, diasEsperando: dias(pl.enviadoEn), href: `/asesor/plan/${pl.propuestaId}${inv ? "?tab=plan" : ""}`,
+      enviadoEn: pl.enviadoEn?.toISOString() ?? null, diasEsperando: dias(pl.enviadoEn), href: `/asesor/propuestas/${pl.propuestaId}?pestana=plan${inv ? "&tab=plan" : ""}`,
     });
   }
 

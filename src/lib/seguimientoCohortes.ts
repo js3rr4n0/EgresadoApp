@@ -67,6 +67,9 @@ export const NOMBRE_REQUISITO: Record<ClaveRequisito, string> = {
 /** Fecha en que se cumplió el requisito (AAAA-MM-DD), null si falta, o "no_aplica". */
 export type EstadoRequisito = string | null | "no_aplica";
 
+/** Requisito «Plan de trabajo» en proyecto e investigación: el plan aprobado y el firmado; la fecha es la última. */
+export const planConFicha = (aprobado: string | null, firmado: string | null) => (aprobado && firmado ? (aprobado > firmado ? aprobado : firmado) : null);
+
 export interface EntradaPreEjecucion {
   fechaAprobacion: string;
   /** Fecha del inicio oficial de la ejecución, si ya inició. */

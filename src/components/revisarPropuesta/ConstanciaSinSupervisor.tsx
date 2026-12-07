@@ -22,9 +22,9 @@ export default async function ConstanciaSinSupervisor({ propuestaId }: { propues
 
   if (c.estado === "pendiente") {
     return (
-      <section className="rounded-xl border border-amber-300 bg-amber-50 px-5 py-4">
-        <h2 className="text-sm font-bold text-amber-900">Sin supervisor empresarial: pendiente de aprobación</h2>
-        <p className="text-xs text-amber-900 mt-1">
+      <section className="rounded-xl border border-estado-atencion-borde border-l-4 border-l-estado-atencion-solido bg-estado-atencion-fondo px-5 py-4">
+        <h2 className="text-sm font-bold text-estado-atencion">Sin supervisor empresarial: pendiente de aprobación</h2>
+        <p className="text-xs text-gray-800 mt-1">
           El egresado pidió trabajar sin supervisor empresarial y la administración todavía no lo aprueba.
         </p>
         {c.motivoEgresado && <p className="text-sm text-gray-800 mt-2 whitespace-pre-wrap">Motivo del egresado: {c.motivoEgresado}</p>}
@@ -36,7 +36,7 @@ export default async function ConstanciaSinSupervisor({ propuestaId }: { propues
   return (
     <section className="rounded-xl border border-border bg-white shadow-sm overflow-hidden">
       <header className="flex flex-wrap items-center gap-2 px-5 py-3 border-b border-border bg-gray-50">
-        <svg className="w-4 h-4 text-emerald-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <svg className="w-4 h-4 text-estado-hecho" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
         </svg>
         <h2 className="font-bold text-card-dark">Validado por decanato sin supervisor empresarial</h2>

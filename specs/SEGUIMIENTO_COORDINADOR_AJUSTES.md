@@ -500,3 +500,32 @@ Solo leen y no crean filas: no usan las acciones que «aseguran» registros.
     documentos. La carga se vio funcionar en la propuesta 76.
 - **Queda fuera:** el encabezado de la vista antigua del proceso (`CoordinadorProgresoClient`, con «Cambiar asesor»
   verde y «Ver documento PDF» rojo). Solo se ve en procesos fuera del alcance del coordinador, como la 76.
+
+### SC8. Pruebas. **Hecha (6-dic-2026).**
+- **Semáforo con procesos de cada estado.** Los datos dan a tiempo, atrasado y fuera de proceso, pero ninguno «en
+  riesgo». Para probarlo, se movió dos días atrás el envío de la propuesta 82 (`historial_estados` 196). La 82 salió
+  «En riesgo» con «Requisitos de la pre-ejecución (21 días): vence en 6 días» y «Día 15 de 21». Después se restauró: la
+  82 vuelve a «A tiempo» y los conteos de «Antes de la ejecución» a 2 / 0 / 1 / 3.
+- **Error encontrado y corregido (de SC2):**
+  - el límite de la etapa «Requisitos de la pre-ejecución (21 días)» y los atrasos por requisito se contaban desde la
+    **aprobación**;
+  - el contador «Día N de 21» y el seguimiento de cohortes cuentan desde la **presentación** (respuesta del
+    23-nov-2026);
+  - con fechas distintas, la tarjeta decía, por ejemplo, «vence en 6 días» junto a «Día 13 de 21».
+  - Ahora los dos cuentan desde la presentación (`limitePre` en `seguimientoCoordinacionServidor.ts`). En los datos
+    actuales no cambia ningún estado, porque las propuestas de prueba se enviaron y aprobaron el mismo día.
+- **Recordatorios:** la ventana «Enviar recordatorio adicional» abre con el destinatario y el mensaje listos, y se cerró
+  sin enviar. «Recordatorios (0)» muestra los automáticos con el nuevo límite.
+- **Tarjeta:** Atrasos con rol y nombre, «Por vencer» y «Vencido» con su tono, y «Le toca».
+- **Las siete pestañas en las tres modalidades:** pasantía 65, proyecto 70, investigación 73 y proyecto 82 (antes de la
+  ejecución). Las 28 páginas responden 200 con contenido.
+- **Pantallas de SC6 y SC7:** las once responden 200 sin errores, incluida la vista antigua de la 76.
+- **`tsc`:** sin errores.
+- **`verificar_fichas.ts`:** todo en orden.
+- **Lint:** se corrió en los 49 archivos `.ts`/`.tsx` del commit `029def3` («ajustes a seguimiento cordinador») y en el
+  cambio de hoy. Quedan 24 errores y 1 aviso, todos anteriores al bloque: no salen de líneas que el bloque agregó.
+  - `registrosActividad.ts`: `any` y una variable sin usar;
+  - `AsesorDashboardClient.tsx`: `any` y un estado copiado en un efecto;
+  - `PaginaProceso.tsx`: un `as any`.
+- **Bloque SC1–SC8 completo.** Sigue pendiente lo de la respuesta 1: cuando se confirme cómo funcionan los períodos
+  técnico y administrativo, se cambia `fechasPeriodos()` y la etiqueta de la cohorte.

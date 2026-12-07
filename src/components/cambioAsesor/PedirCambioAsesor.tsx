@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { solicitarCambioAsesor } from "@/app/actions/cambioAsesor";
 import { CAMBIO_ABIERTO, MIN_MOTIVO_CAMBIO, NOMBRE_ESTADO_CAMBIO, type EstadoCambio } from "@/lib/cambioAsesor";
 import { fechaCortaSV } from "@/lib/fechasTexto";
+import { clasesBoton } from "@/components/ui/Boton";
 
 export interface CambioResumen {
   estado: EstadoCambio;
@@ -22,11 +23,14 @@ export default function PedirCambioAsesor({
   quien,
   asesorActual,
   ultimo,
+  variante = "tarjeta",
 }: {
   propuestaId: number;
   quien: "egresado" | "asesor";
   asesorActual: string;
   ultimo: CambioResumen | null;
+  /** «boton»: solo el botón (o el estado de la solicitud en curso), para el encabezado de «Ver progreso» (VP1). */
+  variante?: "tarjeta" | "boton";
 }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
@@ -47,6 +51,65 @@ export default function PedirCambioAsesor({
       router.refresh();
     } else setError(r.error);
   };
+
+  const ventana =
+    abierto &&
+    createPortal(
+      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby={`cambio-${propuestaId}`}>
+        <div className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-6 shadow-xl">
+          <div>
+            <h3 id={`cambio-${propuestaId}`} className="text-lg font-bold text-card-dark">Solicitar cambio de asesor</h3>
+            <p className="mt-1 text-sm text-muted">
+              Asesor actual: {asesorActual}. La coordinación o la administración revisará el motivo y, si lo aprueba, elegirá al nuevo
+              asesor. Plan, bitácora e informes se conservan.
+            </p>
+          </div>
+          <label className="block">
+            <span className="text-xs font-bold text-gray-700">Motivo</span>
+            <textarea
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              rows={4}
+              maxLength={1500}
+              className="mt-1 w-full resize-none rounded-lg border border-border px-3 py-2 text-sm focus:border-identidad focus:outline-none focus:ring-2 focus:ring-identidad/20"
+            />
+            <span className={`mt-1 block text-[11px] ${largo < MIN_MOTIVO_CAMBIO ? "text-estado-atencion" : "text-gray-500"}`}>
+              {largo < MIN_MOTIVO_CAMBIO ? `Mínimo ${MIN_MOTIVO_CAMBIO} caracteres (llevas ${largo}).` : `${largo} caracteres.`}
+            </span>
+          </label>
+          {error && <p className="rounded-lg border border-estado-urgente-borde bg-estado-urgente-fondo p-3 text-sm text-estado-urgente">{error}</p>}
+          <div className="flex justify-end gap-3">
+            <button type="button" onClick={() => setAbierto(false)} className="rounded-lg border border-border px-4 py-2 text-sm font-bold">Cancelar</button>
+            <button
+              type="button"
+              disabled={enviando || largo < MIN_MOTIVO_CAMBIO}
+              onClick={enviar}
+              className="rounded-lg bg-identidad px-4 py-2 text-sm font-bold text-white hover:bg-identidad-hover disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {enviando ? "Enviando…" : "Enviar solicitud"}
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body,
+);
+
+  if (variante === "boton") {
+    return (
+      <>
+        {enCurso ? (
+          <span className="text-xs text-gray-700">
+            Cambio de asesor: <span className="font-semibold">{NOMBRE_ESTADO_CAMBIO[ultimo!.estado]}</span>
+          </span>
+        ) : (
+          <button type="button" onClick={() => { setAbierto(true); setError(null); }} className={clasesBoton("secundario")}>
+            Pedir cambio de asesor
+          </button>
+        )}
+        {ventana}
+      </>
+    );
+  }
 
   return (
     <div className="rounded-xl border border-border bg-white p-4">
@@ -73,52 +136,13 @@ export default function PedirCambioAsesor({
           {ultimo?.estado === "completada" && <p className="mt-1 text-xs text-gray-700">El último cambio se completó{ultimo.nuevoAsesor ? `: ahora asesora ${ultimo.nuevoAsesor}` : ""}.</p>}
         </div>
         {!enCurso && (
-          <button type="button" onClick={() => { setAbierto(true); setError(null); }} className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-gray-800 hover:border-brand-red hover:text-brand-red">
+          <button type="button" onClick={() => { setAbierto(true); setError(null); }} className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-gray-800 hover:border-identidad hover:text-identidad">
             Solicitar cambio de asesor
           </button>
         )}
       </div>
 
-      {abierto &&
-        createPortal(
-          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby={`cambio-${propuestaId}`}>
-            <div className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-6 shadow-xl">
-              <div>
-                <h3 id={`cambio-${propuestaId}`} className="text-lg font-bold text-card-dark">Solicitar cambio de asesor</h3>
-                <p className="mt-1 text-sm text-muted">
-                  Asesor actual: {asesorActual}. La coordinación o la administración revisará el motivo y, si lo aprueba, elegirá al nuevo
-                  asesor. Plan, bitácora e informes se conservan.
-                </p>
-              </div>
-              <label className="block">
-                <span className="text-xs font-bold text-gray-700">Motivo</span>
-                <textarea
-                  value={motivo}
-                  onChange={(e) => setMotivo(e.target.value)}
-                  rows={4}
-                  maxLength={1500}
-                  className="mt-1 w-full resize-none rounded-lg border border-border px-3 py-2 text-sm focus:border-brand-red focus:outline-none focus:ring-2 focus:ring-brand-red/20"
-                />
-                <span className={`mt-1 block text-[11px] ${largo < MIN_MOTIVO_CAMBIO ? "text-amber-800" : "text-gray-500"}`}>
-                  {largo < MIN_MOTIVO_CAMBIO ? `Mínimo ${MIN_MOTIVO_CAMBIO} caracteres (llevas ${largo}).` : `${largo} caracteres.`}
-                </span>
-              </label>
-              {error && <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-              <div className="flex justify-end gap-3">
-                <button type="button" onClick={() => setAbierto(false)} className="rounded-lg border border-border px-4 py-2 text-sm font-bold">Cancelar</button>
-                <button
-                  type="button"
-                  disabled={enviando || largo < MIN_MOTIVO_CAMBIO}
-                  onClick={enviar}
-                  className="rounded-lg bg-brand-red px-4 py-2 text-sm font-bold text-white hover:bg-brand-red-hover disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {enviando ? "Enviando…" : "Enviar solicitud"}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
+      {ventana}
     </div>
   );
 }

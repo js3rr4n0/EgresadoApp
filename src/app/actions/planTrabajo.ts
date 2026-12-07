@@ -415,7 +415,7 @@ export async function revisarPlanTrabajo(propuestaId: number, decision: "aprobar
       ? `El asesor aprobó ${datos.protocolo ? "el protocolo y el plan de trabajo" : "el plan de trabajo"} de la propuesta #${datos.propuesta.numero}.`
       : `El asesor hizo observaciones ${datos.protocolo ? "al protocolo y el plan de trabajo" : "al plan de trabajo"} de la propuesta #${datos.propuesta.numero}: ${texto}`
   );
-  revalidatePath(`/asesor/plan/${propuestaId}`);
+  revalidatePath(`/asesor/propuestas/${propuestaId}`);
   return { success: true };
 }
 

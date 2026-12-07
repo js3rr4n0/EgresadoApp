@@ -261,7 +261,10 @@ async function armarProcesos(ids: number[], carreraDe: Map<number, number | null
       const etapas: EtapaTrabajo[] = [];
       if (c && !p.aprobacion) etapas.push({ clave: "aprobacion", nombre: "Aprobación de la propuesta", limite: String(c.maxAprobacionPropuesta).slice(0, 10), cumplida: false, quien: p.etapa === "ajustes" ? "egresado" : "asesor" });
       const faltan = p.requisitos.filter((r) => r.estado === null).length;
-      if (p.aprobacion) etapas.push({ clave: "pre", nombre: "Requisitos de la pre-ejecución (21 días)", limite: sumarDias(p.aprobacion, DIAS_PREEJECUCION), cumplida: faltan === 0, quien: "egresado" });
+      // Los 21 días corren desde la presentación de la propuesta, no desde la aprobación (respuesta del 23-nov-2026), igual
+      // que el contador «Día N de 21» (p.dias). SC8 encontró que aquí se contaban desde la aprobación.
+      const limitePre = p.aprobacion ? sumarDias(p.presentacion ?? p.aprobacion, DIAS_PREEJECUCION) : null;
+      if (limitePre) etapas.push({ clave: "pre", nombre: "Requisitos de la pre-ejecución (21 días)", limite: limitePre, cumplida: faltan === 0, quien: "egresado" });
       const e = estadoTrabajo({
         hoy,
         etapas,
@@ -281,7 +284,7 @@ async function armarProcesos(ids: number[], carreraDe: Map<number, number | null
         requisitos: p.requisitos
           .filter((r) => r.estado === null)
           .map((r) => ({ clave: r.clave, nombre: r.nombre, quien: r.responsable === "asesor" ? ("asesor" as const) : ("egresado" as const) })),
-        preEjecucion: p.aprobacion && p.dias ? { limite: sumarDias(p.aprobacion, DIAS_PREEJECUCION), dia: p.dias.transcurridos } : null,
+        preEjecucion: limitePre && p.dias ? { limite: limitePre, dia: p.dias.transcurridos } : null,
         actividades: [],
         revisiones: [],
         diasPlazo: DIAS_PLAZO_REVISION,

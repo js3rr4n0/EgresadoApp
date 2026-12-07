@@ -23,7 +23,7 @@ export default async function FortalezaResumen({ propuestaId, paraAsesor = false
             : `Mínimo para enviar: ${UMBRAL_FORTALEZA} % en cada apartado y en total.`}
         </p>
         {f.anterior && (
-          <p className="text-xs text-amber-800 mt-1">
+          <p className="text-xs text-estado-atencion mt-1">
             Esta propuesta se redactó antes del indicador: cada apartado está en un solo texto (por eso marca 25 %) y los
             objetivos no se escribieron pensando en la revisión SMART.
           </p>

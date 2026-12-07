@@ -451,7 +451,7 @@ export default function EjecucionProyecto({ datos }: { datos: DatosEjecucion }) 
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href={esAsesor ? `/asesor/plan/${plan.propuesta.id}` : "/egresado/plan"}
+          <Link href={esAsesor ? `/asesor/propuestas/${plan.propuesta.id}?pestana=plan` : "/egresado/plan"}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-extrabold text-xs transition-colors w-fit">
             Plan de trabajo
           </Link>
