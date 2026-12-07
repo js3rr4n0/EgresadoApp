@@ -7,6 +7,7 @@ import Link from "next/link";
 import InformePrimerContactoClient from "@/app/asesor/informes/primer-contacto/[id]/InformePrimerContactoClient";
 import DocumentosPropuestaSection from "@/components/coordinador/DocumentosPropuestaSection";
 import type { RevisionCronograma } from "@/app/actions/revisionCronograma";
+import type { SugerenciasFechas } from "@/app/asesor/informes/primer-contacto/[id]/GuionPorTemas";
 import { hrefVista, type VistaProgreso } from "@/lib/progresoAsesor";
 import { clasesBoton } from "@/components/ui/Boton";
 import Aviso from "@/components/ui/Aviso";
@@ -49,6 +50,10 @@ interface PropuestaProgresoClientProps {
   constancia?: React.ReactNode;
   /** R7: revisión por paso de la propuesta con fichas (proyecto e investigación). */
   revisionFicha?: React.ReactNode;
+  /** PC1: nombre del asesor, para la presentación del informe de primer contacto. */
+  asesorNombre?: string | null;
+  /** PC2: fechas sugeridas para la visita y la carta. */
+  sugerencias?: SugerenciasFechas | null;
   /** Pasantía: correcciones por actividad del cronograma (notas del 3-dic-2026, llevadas a pasantía el 4-dic). */
   revisionCronograma?: RevisionCronograma | null;
 }
@@ -68,6 +73,8 @@ export default function PropuestaProgresoClient({
   supervisorInforme = null,
   revisionFicha = null,
   revisionCronograma = null,
+  asesorNombre = null,
+  sugerencias = null,
 }: PropuestaProgresoClientProps) {
   const { propuesta, estudiante, empresa, supervisor, carta, actividades, detallesProyecto } = data;
   const conFicha = propuesta.tipo !== "pasantia";
@@ -146,6 +153,8 @@ export default function PropuestaProgresoClient({
             actividades={conFicha ? [] : actividades || []}
             evidenciasIniciales={evidenciasInforme}
             integrantes={conFicha ? integrantes : []}
+            asesorNombre={asesorNombre}
+            sugerencias={sugerencias}
           />
         ) : (
           <div className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">

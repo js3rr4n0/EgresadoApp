@@ -1073,6 +1073,8 @@ export const informesPrimerContacto = pgTable(
     objetivosEntrevista: jsonb("objetivos_entrevista"), // Array de strings
     mecanismosComunicacion: jsonb("mecanismos_comunicacion"), // Array de strings
     aceptaInformesMensuales: boolean("acepta_informes_mensuales"),
+    // PC2 (specs/PRIMER_CONTACTO_AJUSTES.md): decisión de cada tema del guion. Script: scripts/crear_acuerdos_primer_contacto.ts
+    acuerdos: jsonb("acuerdos"),
 
     // Campo Crítico: Validación de Actividades
     resultadoValidacion: varchar("resultado_validacion", { length: 30 }), // 'aprobada', 'con_modificaciones', 'rechazada'

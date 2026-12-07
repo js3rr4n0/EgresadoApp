@@ -54,6 +54,8 @@ import { cierreDe, componentesDe, esCronogramaInvestigacion, estructuraPlan } fr
 import { objetivosDelPlan } from "../../src/lib/fichas/entregasObjetivo";
 import { compararUrgencia, etapaDe, pendientesAsesor, pestanaDe, requisitosProceso } from "../../src/lib/procesosAsesor";
 import { planConFicha } from "../../src/lib/seguimientoCohortes";
+import { resumenTemas, fechasAcordadas, estadoFechaAcordada, textoNoAceptadas, TEMAS as TEMAS_PC, acuerdosVacios, leerAcuerdos, errorAcuerdos, temasCompletos, periodoCarta, inicioPeriodo } from "../../src/lib/acuerdosPrimerContacto";
+import { MEDIOS_CONTACTO_PREVIO, errorMedioContacto, guardarMedioContacto, leerMedioContacto, nombreMedioContacto } from "../../src/lib/medioContactoPrevio";
 import { aCsv, calcularPreEjecucion, calcularSeguimiento, corteAutomatico, cumplimientoPorDia, disponibilidadAsesor, faseCohorte, grupoFase } from "../../src/lib/seguimientoCohortes";
 import { MODALIDADES_CON_FICHA } from "../../src/lib/fichas/fichaDePropuesta";
 import { REGLAS_FASE1, calendarioFase1, reglasDeDefinicion } from "../../src/lib/reglasPasantia";
@@ -2544,6 +2546,77 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   const e3 = estadoInformeCierre(c5, "2027-07-26");
   comprobar("F5: después pasa al histórico y sigue con corte en la fecha 6", e3.estado === "historico" && e3.corte === "2027-07-15");
   comprobar("F4: sin fechas en la cohorte no hay bloqueo", situacionCierre({ ...base4, finTecnico: null, finAdministrativo: null, hoy: "2030-01-01" }).situacion === "en_plazo");
+}
+
+// 62. PC1 (specs/PRIMER_CONTACTO_AJUSTES.md): medio del contacto previo con cuatro opciones y «Otro» con cuál
+{
+  comprobar("PC1: cuatro medios en el orden de las notas", MEDIOS_CONTACTO_PREVIO.map((m) => m.nombre).join() === "Llamada,Videollamada,Visita presencial,Otro");
+  comprobar("PC1: «Otro» se guarda con cuál y se lee igual", guardarMedioContacto("otro", " Correo electrónico ") === "otro:Correo electrónico" && leerMedioContacto("otro:Correo electrónico").otro === "Correo electrónico" && guardarMedioContacto("llamada", "x") === "llamada" && guardarMedioContacto(null, "") === null);
+  comprobar("PC1: los valores viejos se muestran como «Otro: …»", nombreMedioContacto("correo") === "Otro: Correo" && nombreMedioContacto("whatsapp") === "Otro: WhatsApp" && nombreMedioContacto("visita") === "Visita presencial" && nombreMedioContacto(null) === "—");
+  comprobar("PC1: el envío exige el medio y, con «Otro», cuál", errorMedioContacto(null) !== null && errorMedioContacto("otro:") !== null && errorMedioContacto("correo") !== null && errorMedioContacto("otro:Correo") === null && errorMedioContacto("videollamada") === null);
+}
+
+// 63. PC2 (specs/PRIMER_CONTACTO_AJUSTES.md): guion de siete temas con la decisión de cada uno
+{
+  const fuera = { mecanismosComunicacion: ["WhatsApp"], resultadoValidacion: "aprobada", justificacionResultado: "", aceptaInformesMensuales: true };
+  const lleno = acuerdosVacios();
+  lleno.plan.decision = "De acuerdo con el plan";
+  lleno.plan.aval = "aceptado";
+  lleno.consultas = { medios: ["Correo"], destinatario: "asesor", decision: "Por correo al asesor" };
+  lleno.modificaciones = { forma: "nota", otro: "", decision: "Nota firmada" };
+  lleno.informes = { copia: "correo", decision: "Copia por correo" };
+  lleno.visita = { fecha: "2027-03-01", decision: "Visita presencial", hechaEn: "" };
+  lleno.carta = { fecha: "2027-05-01", decision: "Carta en el quinto", hechaEn: "" };
+  comprobar("PC2: siete temas en el orden de las notas", TEMAS_PC.map((t) => t.clave).join() === "medios,plan,consultas,modificaciones,informes,visita,carta");
+  comprobar("PC2: vacío no se envía y empieza por el tema 1", (errorAcuerdos(acuerdosVacios(), { ...fuera, mecanismosComunicacion: [] }) ?? "").startsWith("Tema 1") && temasCompletos(acuerdosVacios(), { ...fuera, mecanismosComunicacion: [] }) === 0);
+  comprobar("PC2: con los siete temas se envía", errorAcuerdos(lleno, fuera) === null && temasCompletos(lleno, fuera) === 7);
+  comprobar("PC2: sin postura del supervisor o sin respuesta de informes falta", (errorAcuerdos(lleno, { ...fuera, resultadoValidacion: null }) ?? "").startsWith("Tema 2") && (errorAcuerdos(lleno, { ...fuera, aceptaInformesMensuales: null }) ?? "").startsWith("Tema 5"));
+  comprobar("PC2: con modificaciones exige lo que pide el supervisor", (errorAcuerdos(lleno, { ...fuera, resultadoValidacion: "con_modificaciones" }) ?? "").startsWith("Tema 2") && errorAcuerdos(lleno, { ...fuera, resultadoValidacion: "con_modificaciones", justificacionResultado: "Cambiar la semana 3" }) === null);
+  comprobar("PC2: lo guardado se lee y descarta lo que no es opción", leerAcuerdos(JSON.parse(JSON.stringify(lleno))).carta.fecha === "2027-05-01" && leerAcuerdos({ consultas: { medios: ["Paloma"], destinatario: "x" } }).consultas.medios.length === 0 && leerAcuerdos(null).visita.fecha === "");
+  comprobar("PC2: carta en el quinto período (o el penúltimo) y fechas por período", periodoCarta(5) === 5 && periodoCarta(6) === 5 && periodoCarta(4) === 3 && periodoCarta(1) === 1 && inicioPeriodo("2027-01-01", 5, 30) === "2027-05-01" && inicioPeriodo("2027-01-01", 1, 30) === "2027-01-01");
+}
+
+// 64. PC3 (specs/PRIMER_CONTACTO_AJUSTES.md): aval del supervisor y actividades no aceptadas como observaciones
+{
+  const fuera = { mecanismosComunicacion: ["WhatsApp"], resultadoValidacion: "aprobada", justificacionResultado: "", aceptaInformesMensuales: true };
+  const base = leerAcuerdos({ plan: { aval: "elaborado", decision: "Lo hicieron juntos" } });
+  const marcada = leerAcuerdos({ plan: { aval: "aceptado", decision: "Con una observación", noAceptadas: [{ actividadId: 7, periodo: 2, semana: 3, titulo: "Inventario", motivo: "" }] } });
+  comprobar("PC3: el tema 2 pide el aval", (errorAcuerdos(leerAcuerdos({ plan: { decision: "Comentario" } }), fuera) ?? "").includes("aval"));
+  comprobar("PC3: con aval y comentario, el tema 2 está", (errorAcuerdos(base, fuera) ?? "").startsWith("Tema 3"));
+  comprobar("PC3: una actividad marcada pide su motivo", (errorAcuerdos(marcada, fuera) ?? "").includes("Inventario"));
+  marcada.plan.noAceptadas[0].motivo = "La empresa no tiene ese sistema";
+  comprobar("PC3: con el motivo, el resultado lo decide el asesor (también «Aprobado»)", (errorAcuerdos(marcada, fuera) ?? "").startsWith("Tema 3"));
+  comprobar("PC3: se descartan marcas repetidas o sin id y un aval que no es opción", leerAcuerdos({ plan: { aval: "quizá", noAceptadas: [{ actividadId: 1 }, { actividadId: 1 }, { titulo: "x" }] } }).plan.noAceptadas.length === 1 && leerAcuerdos({ plan: { aval: "quizá" } }).plan.aval === "");
+  comprobar("PC3: las observaciones se pueden pasar a las modificaciones", textoNoAceptadas(marcada.plan.noAceptadas) === "Período 2, semana 3, «Inventario»: La empresa no tiene ese sistema");
+}
+
+// 65. PC4 (specs/PRIMER_CONTACTO_AJUSTES.md): fechas acordadas como pendientes del asesor, con los tonos
+{
+  const a = leerAcuerdos({ visita: { fecha: "2027-04-22", decision: "Presencial" }, carta: { fecha: "2027-06-21", decision: "En el quinto", hechaEn: "2027-06-20" } });
+  const lista = fechasAcordadas(a);
+  comprobar("PC4: visita y carta, en orden de fecha, con lo hecho", lista.map((x) => x.clave).join() === "visita,carta" && lista[0].hechaEn === null && lista[1].hechaEn === "2027-06-20");
+  comprobar("PC4: sin fecha válida no hay fecha acordada", fechasAcordadas(leerAcuerdos({ visita: { fecha: "pronto" } })).length === 0);
+  const t = (fecha: string, hecha: string | null = null) => estadoFechaAcordada({ fecha, hechaEn: hecha }, "2027-04-15").tono;
+  comprobar("PC4: más de 7 días en espera, 7 o menos por vencer, pasada en rojo, hecha en verde", t("2027-04-30") === "espera" && t("2027-04-22") === "atencion" && t("2027-04-15") === "atencion" && t("2027-04-14") === "urgente" && t("2027-04-01", "2027-04-01") === "hecho");
+  comprobar("PC4: los textos del estado", estadoFechaAcordada({ fecha: "2027-04-14", hechaEn: null }, "2027-04-15").estado === "Pasó hace 1 día" && estadoFechaAcordada({ fecha: "2027-04-15", hechaEn: null }, "2027-04-15").estado === "Es hoy" && estadoFechaAcordada({ fecha: "2027-04-16", hechaEn: null }, "2027-04-15").estado === "En 1 día");
+}
+
+// 66. PC5 (specs/PRIMER_CONTACTO_AJUSTES.md): lo acordado por tema, como texto, para el Word y las vistas
+{
+  const a = leerAcuerdos({
+    plan: { aval: "aceptado", decision: "Comentario", noAceptadas: [{ actividadId: 3, periodo: 1, semana: 2, titulo: "Análisis", motivo: "Ya está hecho" }] },
+    consultas: { medios: ["Correo", "Llamada"], destinatario: "asesor_coordinacion", decision: "Por correo" },
+    modificaciones: { forma: "otro", otro: "Acta", decision: "Con acta" },
+    informes: { copia: "impresa", decision: "Impresa" },
+    visita: { fecha: "2027-04-22", decision: "Presencial", hechaEn: "2027-04-23" },
+    carta: { fecha: "2027-06-21", decision: "Quinto" },
+  });
+  const r = resumenTemas(a, { mecanismosComunicacion: ["WhatsApp"], resultadoValidacion: "con_modificaciones", justificacionResultado: "Cambiar la semana 2", aceptaInformesMensuales: true }, "los informes mensuales");
+  const dato = (n: number, k: string) => r[n - 1].datos.find((d) => d[0] === k)?.[1];
+  comprobar("PC5: siete temas numerados", r.map((t) => t.numero).join() === "1,2,3,4,5,6,7");
+  comprobar("PC5: las opciones salen con su nombre", dato(2, "Aval del supervisor") === "Sí, lo revisó y lo aceptó" && dato(3, "A quién se dirigen") === "Al asesor, con copia a la coordinación" && dato(4, "Cómo se piden los cambios") === "Otro: Acta" && dato(5, "Cómo recibe su copia") === "Impresa" && dato(5, "De acuerdo con los informes mensuales") === "Sí");
+  comprobar("PC5: el tema 2 lleva el resultado, lo que pide el supervisor y las observaciones", dato(2, "Resultado") === "Con modificaciones" && r[1].detalle?.texto === "Cambiar la semana 2" && r[1].observaciones?.length === 1 && r[1].tituloDecision === "Comentario general");
+  comprobar("PC5: las fechas en letras y lo hecho", (dato(6, "Fecha aproximada") ?? "").includes("2027") && !!dato(6, "Hecha") && !dato(7, "Hecha"));
 }
 
 console.log(fallas === 0 ? "\nTodo en orden." : `\n${fallas} comprobación(es) fallaron.`);

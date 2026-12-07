@@ -5,6 +5,8 @@ import "server-only";
 // Solo lee.
 
 import { and, asc, desc, eq, ne } from "drizzle-orm";
+import { fechaCortaSV } from "@/lib/fechasTexto";
+import { estadoFechaAcordada, fechasAcordadas, leerAcuerdos } from "@/lib/acuerdosPrimerContacto";
 import { db } from "@/lib/db";
 import {
   bitacoraEventos,
@@ -115,7 +117,7 @@ export async function documentosDelProceso(propuestaId: number, etapas: EtapaTra
     db.select({ tipo: documentosPropuesta.tipo, subidoEn: documentosPropuesta.subidoEn }).from(documentosPropuesta).where(eq(documentosPropuesta.propuestaId, propuestaId)),
     db.select({ hay: cartasAceptacion.archivoUrl, fechaEmision: cartasAceptacion.fechaEmision }).from(cartasAceptacion).where(eq(cartasAceptacion.propuestaId, propuestaId)),
     db.select({ estado: planesTrabajo.estado, enviadoEn: planesTrabajo.enviadoEn, revisadoEn: planesTrabajo.revisadoEn, version: planesTrabajo.version }).from(planesTrabajo).where(eq(planesTrabajo.propuestaId, propuestaId)),
-    db.select({ estado: informesPrimerContacto.estado, enviadoEn: informesPrimerContacto.enviadoEn, fechaLimite: informesPrimerContacto.fechaLimite }).from(informesPrimerContacto).where(eq(informesPrimerContacto.propuestaId, propuestaId)),
+    db.select({ estado: informesPrimerContacto.estado, enviadoEn: informesPrimerContacto.enviadoEn, fechaLimite: informesPrimerContacto.fechaLimite, acuerdos: informesPrimerContacto.acuerdos }).from(informesPrimerContacto).where(eq(informesPrimerContacto.propuestaId, propuestaId)),
     db.select({ estado: informesVisita.estado, completadoEn: informesVisita.completadoEn }).from(informesVisita).where(eq(informesVisita.propuestaId, propuestaId)),
     db.select({ id: informesMensuales.id, numero: informesMensuales.numero, estado: informesMensuales.estado, enviadoEn: informesMensuales.enviadoEn, revisadoEn: informesMensuales.revisadoEn, fechaLimite: informesMensuales.fechaLimite }).from(informesMensuales).where(eq(informesMensuales.propuestaId, propuestaId)).orderBy(asc(informesMensuales.numero)),
     db.select({ periodo: informesPlan.periodo, estado: informesPlan.estado, enviadoEn: informesPlan.enviadoEn, revisadoEn: informesPlan.revisadoEn }).from(informesPlan).where(eq(informesPlan.propuestaId, propuestaId)).orderBy(desc(informesPlan.enviadoEn)),
@@ -206,6 +208,22 @@ export async function documentosDelProceso(propuestaId: number, etapas: EtapaTra
           ? pendiente("primer_contacto", "Informe de primer contacto", contacto ? iso(contacto.fechaLimite)?.slice(0, 10) : null, hoy)
           : { clave: "primer_contacto", nombre: "Informe de primer contacto", estado: "No aplica", tono: "espera", fecha: null, abrir: null, nota: "Trabaja sin supervisor empresarial." },
   );
+  // PC4 (specs/PRIMER_CONTACTO_AJUSTES.md): las fechas que el asesor acordó con el supervisor (visita y carta).
+  if (contacto?.estado === "enviado" && contacto.acuerdos) {
+    for (const f of fechasAcordadas(leerAcuerdos(contacto.acuerdos))) {
+      const e = estadoFechaAcordada(f, hoy);
+      ejecucion.push({
+        clave: `fecha_acordada_${f.clave}`,
+        nombre: `Fecha acordada: ${f.nombre.charAt(0).toLowerCase()}${f.nombre.slice(1)}`,
+        estado: f.hechaEn ? `Hecha el ${fechaCortaSV(f.hechaEn)}` : e.estado,
+        tono: e.tono,
+        fecha: f.fecha,
+        queFecha: "Acordada para",
+        abrir: null,
+        nota: f.decision || undefined,
+      });
+    }
+  }
   if (pasantia) {
     // Informes mensuales: los que existen y los que faltan según sus etapas (el último es el informe final)
     const { numeros, final: totalFinal } = informesPasantia(etapas, mensuales.map((m) => m.numero));

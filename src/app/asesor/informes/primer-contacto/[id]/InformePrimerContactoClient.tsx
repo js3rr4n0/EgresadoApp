@@ -13,6 +13,9 @@ import Link from "next/link";
 import Etiqueta from "@/components/ui/Etiqueta";
 import Aviso from "@/components/ui/Aviso";
 import { clasesBoton } from "@/components/ui/Boton";
+import { leerAcuerdos, errorAcuerdos, TEMAS, type AcuerdosPrimerContacto } from "@/lib/acuerdosPrimerContacto";
+import GuionPorTemas, { type SugerenciasFechas } from "./GuionPorTemas";
+import { MAX_OTRO_MEDIO, MEDIOS_CONTACTO_PREVIO, errorMedioContacto, guardarMedioContacto, leerMedioContacto, type MedioContactoPrevio } from "@/lib/medioContactoPrevio";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- los datos vienen de getOrCreateInformePrimerContacto sin tipar */
 interface Props {
@@ -27,6 +30,10 @@ interface Props {
   evidenciasIniciales?: any[];
   /** Proyecto e investigación: nombres del equipo, el líder primero. */
   integrantes?: string[];
+  /** PC1: nombre del asesor, para la presentación como representante de la Universidad. */
+  asesorNombre?: string | null;
+  /** PC2: fechas sugeridas para la visita y la carta, según los períodos de la ejecución. */
+  sugerencias?: SugerenciasFechas | null;
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -35,14 +42,6 @@ interface Evidencia {
   nombreArchivo?: string | null;
   archivoUrl: string;
 }
-
-const MEDIOS = [
-  { id: "llamada", label: "Llamada" },
-  { id: "correo", label: "Correo" },
-  { id: "videollamada", label: "Videollamada" },
-  { id: "whatsapp", label: "WhatsApp" },
-  { id: "visita", label: "Visita presencial" },
-];
 
 const OBJETIVOS = [
   "Visita del asesor",
@@ -83,16 +82,21 @@ const Opcion = ({ activa, disabled, onClick, children }: { activa: boolean; disa
   </button>
 );
 
-export default function InformePrimerContactoClient({ informeData, propuesta, egresado, supervisor, empresa, carrera, actividades, evidenciasIniciales = [], integrantes = [] }: Props) {
+export default function InformePrimerContactoClient({ informeData, propuesta, egresado, supervisor, empresa, carrera, actividades, evidenciasIniciales = [], integrantes = [], asesorNombre = null, sugerencias = null }: Props) {
   const router = useRouter();
   const conFicha = propuesta.tipo !== "pasantia";
   const isEnviado = informeData.estado === "enviado";
   const isAnulado = informeData.estado === "anulado";
   const bloqueado = isEnviado || isAnulado;
+  // PC2, respuesta 7: los informes enviados antes del guion por temas se siguen viendo con el formato viejo.
+  const formatoViejo = bloqueado && !informeData.acuerdos;
 
   const [paso, setPaso] = useState<1 | 2>(1);
   const [contactoPrevio, setContactoPrevio] = useState<boolean | null>(informeData.contactoPrevio ?? null);
-  const [medioContacto, setMedioContacto] = useState<string>(informeData.medioContacto || "llamada");
+  // PC1: cuatro medios; «Otro» lleva cuál. Los valores viejos (correo, WhatsApp) se leen como «Otro: …».
+  const [medio, setMedio] = useState<MedioContactoPrevio | null>(() => leerMedioContacto(informeData.medioContacto).medio);
+  const [otroMedio, setOtroMedio] = useState<string>(() => leerMedioContacto(informeData.medioContacto).otro);
+  const medioContacto = guardarMedioContacto(medio, otroMedio);
   const [fechaCita, setFechaCita] = useState<string>(informeData.fechaCita ? new Date(informeData.fechaCita).toISOString().split("T")[0] : "");
   const [modalidadCita, setModalidadCita] = useState<string>(informeData.modalidadCita || "videollamada");
   const [evidencias, setEvidencias] = useState<Evidencia[]>(() => {
@@ -115,8 +119,14 @@ export default function InformePrimerContactoClient({ informeData, propuesta, eg
   const [subiendo, setSubiendo] = useState(false);
   const [objetivosEntrevista, setObjetivosEntrevista] = useState<string[]>(informeData.objetivosEntrevista || []);
   const [mecanismosComunicacion, setMecanismosComunicacion] = useState<string[]>(informeData.mecanismosComunicacion || []);
-  const [aceptaInformesMensuales, setAceptaInformesMensuales] = useState<boolean>(informeData.aceptaInformesMensuales ?? true);
-  const [resultadoValidacion, setResultadoValidacion] = useState<"aprobada" | "con_modificaciones" | "rechazada">(informeData.resultadoValidacion || "aprobada");
+  const [aceptaInformesMensuales, setAceptaInformesMensuales] = useState<boolean | null>(informeData.aceptaInformesMensuales ?? (formatoViejo ? true : null));
+  const [resultadoValidacion, setResultadoValidacion] = useState<"aprobada" | "con_modificaciones" | "rechazada" | null>(informeData.resultadoValidacion || (formatoViejo ? "aprobada" : null));
+  // PC2: lo acordado en cada tema del guion, con la fecha de la carta sugerida si todavía no hay una.
+  const [acuerdos, setAcuerdos] = useState<AcuerdosPrimerContacto>(() => {
+    const a = leerAcuerdos(informeData.acuerdos);
+    if (!bloqueado && !a.carta.fecha && sugerencias?.fechaCarta) a.carta.fecha = sugerencias.fechaCarta;
+    return a;
+  });
   const [justificacionResultado, setJustificacionResultado] = useState<string>(informeData.justificacionResultado || "");
   const [guardando, setGuardando] = useState(false);
   const [enviando, setEnviando] = useState(false);
@@ -139,7 +149,9 @@ export default function InformePrimerContactoClient({ informeData, propuesta, eg
     aceptaInformesMensuales,
     resultadoValidacion,
     justificacionResultado,
+    acuerdos,
   });
+  const fuera = { mecanismosComunicacion, resultadoValidacion, justificacionResultado, aceptaInformesMensuales };
 
   const guardar = async () => {
     setGuardando(true);
@@ -155,8 +167,19 @@ export default function InformePrimerContactoClient({ informeData, propuesta, eg
       setPaso(1);
       return setMensaje({ ok: false, texto: "Responde si ya tenías comunicación con el supervisor (paso 1)." });
     }
+    const errorMedio = contactoPrevio ? errorMedioContacto(medioContacto) : null;
+    if (errorMedio) {
+      setPaso(1);
+      return setMensaje({ ok: false, texto: errorMedio });
+    }
+    const errorTemas = errorAcuerdos(acuerdos, fuera);
+    if (errorTemas) {
+      setPaso(2);
+      return setMensaje({ ok: false, texto: errorTemas });
+    }
     setEnviando(true);
-    const r = await enviarInformePrimerContacto(informeData.id, { ...datos(), contactoPrevio });
+    // Los títulos de los siete temas quedan como objetivos de la entrevista, para lo que todavía lee esa columna.
+    const r = await enviarInformePrimerContacto(informeData.id, { ...datos(), objetivosEntrevista: TEMAS.map((t) => t.titulo), contactoPrevio, medioContacto: medioContacto ?? undefined });
     setEnviando(false);
     if (r.success) {
       setMensaje({ ok: true, texto: "Informe de primer contacto enviado." });
@@ -255,7 +278,7 @@ export default function InformePrimerContactoClient({ informeData, propuesta, eg
             {isEnviado ? (
               <p className="text-gray-700">
                 Enviado el {fecha(informeData.enviadoEn)}
-                {informeData.desviacionDias ? ` (${informeData.desviacionDias} días de desvío)` : ""}
+                {informeData.desviacionDias > 0 ? ` (${informeData.desviacionDias} días después del plazo)` : ""}
               </p>
             ) : !isAnulado ? (
               <p className={`font-semibold ${diasRestantes < 0 ? "text-estado-urgente" : diasRestantes <= 2 ? "text-estado-atencion" : "text-gray-700"}`}>
@@ -282,7 +305,7 @@ export default function InformePrimerContactoClient({ informeData, propuesta, eg
       <nav className="flex gap-1 border-b border-border" aria-label="Pasos del informe">
         {[
           { n: 1 as const, texto: "1. Verificación del supervisor" },
-          { n: 2 as const, texto: "2. Entrevista, acuerdos y validación" },
+          { n: 2 as const, texto: formatoViejo ? "2. Entrevista, acuerdos y validación" : "2. Guion de la entrevista por temas" },
         ].map((p) => (
           <button
             key={p.n}
@@ -328,12 +351,19 @@ export default function InformePrimerContactoClient({ informeData, propuesta, eg
               <div className="space-y-2">
                 <p className="text-xs font-bold text-gray-700">Medio del contacto previo</p>
                 <div className="flex flex-wrap gap-2">
-                  {MEDIOS.map((m) => (
-                    <Opcion key={m.id} activa={medioContacto === m.id} disabled={bloqueado} onClick={() => setMedioContacto(m.id)}>
-                      {m.label}
+                  {MEDIOS_CONTACTO_PREVIO.map((m) => (
+                    <Opcion key={m.id} activa={medio === m.id} disabled={bloqueado} onClick={() => setMedio(m.id)}>
+                      {m.nombre}
                     </Opcion>
                   ))}
                 </div>
+                {medio === "otro" && (
+                  <label className="block max-w-sm">
+                    <span className="text-xs font-bold text-gray-700">¿Cuál? (obligatorio)</span>
+                    <input type="text" disabled={bloqueado} value={otroMedio} maxLength={MAX_OTRO_MEDIO} onChange={(e) => setOtroMedio(e.target.value)}
+                      placeholder="Por ejemplo: correo electrónico" className={`mt-1 ${campo}`} />
+                  </label>
+                )}
               </div>
             )}
 
@@ -387,81 +417,103 @@ export default function InformePrimerContactoClient({ informeData, propuesta, eg
 
       {paso === 2 && (
         <div className="space-y-4">
-          <Seccion titulo="Guion de presentación">
+          <Seccion titulo="Guion de presentación" descripcion="Te presentas como representante de la Universidad.">
             <p className="text-sm leading-relaxed text-gray-800">
-              «Buenas tardes. Soy el docente asesor asignado por la Universidad para el trabajo de graduación de{" "}
-              <strong>{nombresEquipo}</strong>, de la carrera de <strong>{carrera?.nombre || "la facultad"}</strong>. Me pongo a su
-              disposición para coordinar el plan de trabajo y acompañar el trabajo hasta su finalización.»
+              «Buenas tardes. Soy {asesorNombre ? <strong>{asesorNombre}</strong> : "el docente asignado"}, representante de la
+              Universidad Católica de El Salvador para el trabajo de graduación de <strong>{nombresEquipo}</strong>, de la carrera de{" "}
+              <strong>{carrera?.nombre || "la facultad"}</strong>. Me pongo a su disposición para coordinar el plan de trabajo y
+              acompañar el trabajo hasta su finalización.»
             </p>
           </Seccion>
 
-          <Seccion titulo="Objetivos de la entrevista" descripcion="Marca al menos uno.">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {OBJETIVOS.map((o) => (
-                <label key={o} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-gray-800">
-                  <input type="checkbox" disabled={bloqueado} checked={objetivosEntrevista.includes(o)} onChange={() => setObjetivosEntrevista((l) => alternar(l, o))} className="h-4 w-4 accent-identidad" />
-                  {o}
-                </label>
-              ))}
-            </div>
-          </Seccion>
-
-          <Seccion titulo="Medios de comunicación acordados" descripcion="Marca al menos uno.">
-            <div className="flex flex-wrap gap-2">
-              {["WhatsApp", "Correo electrónico", "Llamadas telefónicas"].map((m) => (
-                <label key={m} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-gray-800">
-                  <input type="checkbox" disabled={bloqueado} checked={mecanismosComunicacion.includes(m)} onChange={() => setMecanismosComunicacion((l) => alternar(l, m))} className="h-4 w-4 accent-identidad" />
-                  {m}
-                </label>
-              ))}
-            </div>
-          </Seccion>
-
-          <Seccion titulo={`¿El supervisor está de acuerdo con ${informesDeAvance}?`} descripcion="Si no lo está, se avisa a la coordinación.">
-            <div className="flex flex-wrap gap-2">
-              <Opcion activa={aceptaInformesMensuales} disabled={bloqueado} onClick={() => setAceptaInformesMensuales(true)}>Sí, está de acuerdo</Opcion>
-              <Opcion activa={!aceptaInformesMensuales} disabled={bloqueado} onClick={() => setAceptaInformesMensuales(false)}>No está de acuerdo</Opcion>
-            </div>
-          </Seccion>
-
-          <Seccion titulo="Validación del plan de trabajo" descripcion="Obligatorio. La postura del supervisor sobre el plan del egresado.">
-            {conFicha ? (
-              <p className="text-xs text-gray-700">
-                El plan del equipo está en la pestaña{" "}
-                <Link href={`/asesor/propuestas/${propuesta.id}?pestana=plan`} className="font-bold text-identidad hover:underline">
-                  Plan de trabajo
-                </Link>
-                . Revísalo con el supervisor antes de registrar su postura.
-              </p>
-            ) : (
-              <div className="max-h-48 overflow-y-auto rounded-lg border border-border bg-gray-50 px-3 py-2">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">Actividades del cronograma ({actividades.length})</p>
-                <ul className="mt-1 space-y-1 text-xs text-gray-800">
-                  {actividades.map((a) => (
-                    <li key={a.id}>
-                      <strong>Período {a.periodo}, semana {a.semana}:</strong> {a.titulo}
-                      {a.descripcion ? ` (${a.descripcion})` : ""}
-                    </li>
-                  ))}
-                </ul>
+          {formatoViejo ? (
+            <>
+            <Seccion titulo="Objetivos de la entrevista" descripcion="Marca al menos uno.">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {OBJETIVOS.map((o) => (
+                  <label key={o} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-gray-800">
+                    <input type="checkbox" disabled={bloqueado} checked={objetivosEntrevista.includes(o)} onChange={() => setObjetivosEntrevista((l) => alternar(l, o))} className="h-4 w-4 accent-identidad" />
+                    {o}
+                  </label>
+                ))}
               </div>
-            )}
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {RESULTADOS.map((r) => (
-                <Opcion key={r.id} activa={resultadoValidacion === r.id} disabled={bloqueado} onClick={() => setResultadoValidacion(r.id)}>
-                  <span className="block text-sm">{r.titulo}</span>
-                  <span className="mt-0.5 block text-[11px] font-normal text-gray-600">{r.texto}</span>
-                </Opcion>
-              ))}
-            </div>
-            {resultadoValidacion !== "aprobada" && (
-              <label className="block">
-                <span className="text-xs font-bold text-gray-700">{resultadoValidacion === "con_modificaciones" ? "Modificaciones que pide el supervisor" : "Motivo del rechazo"} (obligatorio)</span>
-                <textarea rows={4} disabled={bloqueado} value={justificacionResultado} onChange={(e) => setJustificacionResultado(e.target.value)}
-                  placeholder="Escribe las observaciones o razones que dio el supervisor." className={`mt-1 ${campo}`} />
-              </label>
-            )}
-          </Seccion>
+            </Seccion>
+
+            <Seccion titulo="Medios de comunicación acordados" descripcion="Marca al menos uno.">
+              <div className="flex flex-wrap gap-2">
+                {["WhatsApp", "Correo electrónico", "Llamadas telefónicas"].map((m) => (
+                  <label key={m} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-gray-800">
+                    <input type="checkbox" disabled={bloqueado} checked={mecanismosComunicacion.includes(m)} onChange={() => setMecanismosComunicacion((l) => alternar(l, m))} className="h-4 w-4 accent-identidad" />
+                    {m}
+                  </label>
+                ))}
+              </div>
+            </Seccion>
+
+            <Seccion titulo={`¿El supervisor está de acuerdo con ${informesDeAvance}?`} descripcion="Si no lo está, se avisa a la coordinación.">
+              <div className="flex flex-wrap gap-2">
+                <Opcion activa={aceptaInformesMensuales === true} disabled={bloqueado} onClick={() => setAceptaInformesMensuales(true)}>Sí, está de acuerdo</Opcion>
+                <Opcion activa={aceptaInformesMensuales === false} disabled={bloqueado} onClick={() => setAceptaInformesMensuales(false)}>No está de acuerdo</Opcion>
+              </div>
+            </Seccion>
+
+            <Seccion titulo="Validación del plan de trabajo" descripcion="Obligatorio. La postura del supervisor sobre el plan del egresado.">
+              {conFicha ? (
+                <p className="text-xs text-gray-700">
+                  El plan del equipo está en la pestaña{" "}
+                  <Link href={`/asesor/propuestas/${propuesta.id}?pestana=plan`} className="font-bold text-identidad hover:underline">
+                    Plan de trabajo
+                  </Link>
+                  . Revísalo con el supervisor antes de registrar su postura.
+                </p>
+              ) : (
+                <div className="max-h-48 overflow-y-auto rounded-lg border border-border bg-gray-50 px-3 py-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">Actividades del cronograma ({actividades.length})</p>
+                  <ul className="mt-1 space-y-1 text-xs text-gray-800">
+                    {actividades.map((a) => (
+                      <li key={a.id}>
+                        <strong>Período {a.periodo}, semana {a.semana}:</strong> {a.titulo}
+                        {a.descripcion ? ` (${a.descripcion})` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {RESULTADOS.map((r) => (
+                  <Opcion key={r.id} activa={resultadoValidacion === r.id} disabled={bloqueado} onClick={() => setResultadoValidacion(r.id)}>
+                    <span className="block text-sm">{r.titulo}</span>
+                    <span className="mt-0.5 block text-[11px] font-normal text-gray-600">{r.texto}</span>
+                  </Opcion>
+                ))}
+              </div>
+              {resultadoValidacion && resultadoValidacion !== "aprobada" && (
+                <label className="block">
+                  <span className="text-xs font-bold text-gray-700">{resultadoValidacion === "con_modificaciones" ? "Modificaciones que pide el supervisor" : "Motivo del rechazo"} (obligatorio)</span>
+                  <textarea rows={4} disabled={bloqueado} value={justificacionResultado} onChange={(e) => setJustificacionResultado(e.target.value)}
+                    placeholder="Escribe las observaciones o razones que dio el supervisor." className={`mt-1 ${campo}`} />
+                </label>
+              )}
+            </Seccion>
+
+            </>
+          ) : (
+            <GuionPorTemas
+              acuerdos={acuerdos}
+              setAcuerdos={setAcuerdos}
+              fuera={fuera}
+              setMecanismos={setMecanismosComunicacion}
+              setResultado={setResultadoValidacion}
+              setJustificacion={setJustificacionResultado}
+              setAceptaInformes={setAceptaInformesMensuales}
+              bloqueado={bloqueado}
+              conFicha={conFicha}
+              propuestaId={propuesta.id}
+              actividades={actividades}
+              sugerencias={sugerencias}
+              informesDeAvance={informesDeAvance}
+            />
+          )}
 
           {!bloqueado && (
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">

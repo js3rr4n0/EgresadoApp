@@ -22,6 +22,12 @@ import { PestanasProgreso, SubpestanasDatos } from "./PestanasProgreso";
 import { iniciarSiCorresponde } from "@/lib/inicioEjecucionServidor";
 import InicioEjecucion from "@/components/inicioEjecucion/InicioEjecucion";
 import AvisoCierre from "@/components/cierre/AvisoCierre";
+import { fichaDePropuesta } from "@/lib/fichas/fichaDePropuesta";
+import { esEtapaEjecucion } from "@/lib/fichas/tipos";
+import { FORMA_COMUN, formaDeEjecucion } from "@/lib/fechasCohorte";
+import { inicioPeriodo, periodoCarta } from "@/lib/acuerdosPrimerContacto";
+import { detalleInicio } from "@/lib/inicioEjecucionServidor";
+import type { SugerenciasFechas } from "@/app/asesor/informes/primer-contacto/[id]/GuionPorTemas";
 
 function NoDisponible({ titulo, texto }: { titulo: string; texto: string }) {
   return (
@@ -66,6 +72,7 @@ export default async function AsesorPropuestaProgresoPage({
   let evidenciasInforme: unknown[] = [];
   let primerContactoMotivo: string | null = null;
   let supervisorInforme: unknown = null;
+  let sugerencias: SugerenciasFechas | null = null;
   // VP6: getOrCreate crea el informe (con fecha límite a 7 días) la primera vez que se abre. Antes de aprobar la
   // propuesta no se llama, para no crear un informe ni un plazo mientras está en revisión o en ajustes.
   const antesDeAprobar = ["revision", "ajustes"].includes(etapaDe(prop.estado));
@@ -76,6 +83,25 @@ export default async function AsesorPropuestaProgresoPage({
       informeData = informeRes.informe;
       evidenciasInforme = informeRes.evidencias ?? [];
       supervisorInforme = informeRes.supervisor ?? null;
+      // PC2: la visita se sugiere al inicio del tercer período y la carta al del quinto (respuestas 4 y 5), contados
+      // desde el inicio de la ejecución con los períodos de la ficha; en pasantía, la forma común. En proyecto e
+      // investigación, mientras no inicia, se cuenta desde lo más pronto que puede iniciar (el contador «Inicio de la
+      // ejecución»); en pasantía, desde el inicio que da la carta de aceptación.
+      const ficha = conFicha ? await fichaDePropuesta(pId).catch(() => null) : null;
+      const ejec = ficha?.definicion.etapas.find(esEtapaEjecucion);
+      const forma = ejec ? formaDeEjecucion(ejec) : FORMA_COMUN;
+      const fi = (res.data as { carta?: { fechaInicio?: string | Date | null } | null }).carta?.fechaInicio;
+      const previsto = conFicha ? (await detalleInicio(pId).catch(() => null))?.previsto.fechaMinima ?? null : null;
+      const inicio = previsto ?? (fi ? new Date(fi).toISOString().slice(0, 10) : null);
+      const pc = periodoCarta(forma.periodos);
+      sugerencias = {
+        inicio,
+        inicioPrevisto: !!previsto,
+        periodos: forma.periodos,
+        periodoCarta: pc,
+        fechaCarta: inicio ? inicioPeriodo(inicio, pc, forma.diasPorPeriodo) : null,
+        fechaVisita: inicio ? inicioPeriodo(inicio, Math.min(3, forma.periodos), forma.diasPorPeriodo) : null,
+      };
     } else primerContactoMotivo = `${informeRes.error ?? "No se pudo cargar el informe."} El informe se hace con el supervisor de la empresa; sin supervisor no aplica.`;
   } catch (err) {
     console.error("Error al obtener informe de primer contacto:", err);
@@ -142,6 +168,8 @@ export default async function AsesorPropuestaProgresoPage({
             <PropuestaProgresoClient
               vista={vista}
               revisionPendiente={pendientes.revision}
+              asesorNombre={sesion?.nombreCompleto ?? null}
+              sugerencias={sugerencias}
               data={res.data as never}
               informeData={informeData}
               evidenciasInforme={evidenciasInforme}

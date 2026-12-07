@@ -4,6 +4,7 @@ import AsesorDashboardClient from "./AsesorDashboardClient";
 import { getBandejaFichasAsesor } from "@/app/actions/bandejaFichas";
 import { getSession } from "@/lib/session";
 import AvisoValoraciones from "@/components/valoraciones/AvisoValoraciones";
+import FechasAcordadasAsesor from "@/components/fechasAcordadas/FechasAcordadasAsesor";
 import { procesosAsesor } from "@/lib/procesosAsesorServidor";
 import { iniciarEjecucionesPendientes } from "@/lib/inicioEjecucionServidor";
 import type { PestanaAsesor } from "./ProcesosAsesor";
@@ -47,7 +48,15 @@ export default async function AsesorPage({ searchParams }: { searchParams: Promi
   return (
     <div className="space-y-6">
       <AsesorDashboardClient
-        avisos={session?.rol === "asesor" ? <AvisoValoraciones usuarioId={session.userId} rol="asesor" /> : null}
+        avisos={
+          session?.rol === "asesor" ? (
+            <>
+              <AvisoValoraciones usuarioId={session.userId} rol="asesor" />
+              {/* PC4: fechas acordadas con el supervisor en el informe de primer contacto */}
+              <FechasAcordadasAsesor asesorId={session.userId} />
+            </>
+          ) : null
+        }
         procesos={procesos}
         etapa={etapa}
         initialSolicitudes={solicitudes}

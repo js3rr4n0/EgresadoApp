@@ -29,6 +29,8 @@ import { espaciosExtraDePropuesta } from "@/lib/fichas/espaciosExtraPropuesta";
 import { armarInformePeriodo } from "@/lib/fichas/informePeriodo";
 import { getEjecucionProyecto } from "@/app/actions/ejecucionProyecto";
 import { fechaLargaSV } from "@/lib/fechasTexto";
+import { nombreMedioContacto } from "@/lib/medioContactoPrevio";
+import { leerAcuerdos, resumenTemas } from "@/lib/acuerdosPrimerContacto";
 
 const MODALIDAD: Record<string, string> = { pasantia: "Pasantía", proyecto: "Proyecto", investigacion: "Investigación" };
 
@@ -340,10 +342,55 @@ export async function generarPropuestaWord(d: DatosPropuestaWord, marca: string)
 
 // ───────────── Informe de primer contacto ─────────────
 
-const MEDIO: Record<string, string> = { llamada: "Llamada", correo: "Correo", videollamada: "Videollamada", whatsapp: "WhatsApp", visita: "Visita" };
 const MODALIDAD_CITA: Record<string, string> = { visita_fisica: "Visita presencial", videollamada: "Videollamada" };
 const RESULTADO: Record<string, string> = { aprobada: "Actividades validadas", con_modificaciones: "Validadas con modificaciones", rechazada: "No validadas" };
 const lista = (v: unknown) => (Array.isArray(v) ? v.map(String).filter(Boolean) : []);
+
+type InformePC = typeof informesPrimerContacto.$inferSelect;
+
+function formatoViejoPrimerContacto(i: InformePC): Bloque[] {
+  return [
+    apartado("Guion y acuerdos"),
+    parrafo([texto("Objetivos de la entrevista", { bold: true })]),
+    ...(lista(i.objetivosEntrevista).length ? lista(i.objetivosEntrevista).map((o) => parrafo(`• ${o}`)) : cuerpo(null)),
+    parrafo([texto("Mecanismos de comunicación", { bold: true })]),
+    ...(lista(i.mecanismosComunicacion).length ? lista(i.mecanismosComunicacion).map((o) => parrafo(`• ${o}`)) : cuerpo(null)),
+    parrafo([texto("Acepta informes mensuales: ", { bold: true }), texto(i.aceptaInformesMensuales === null ? "—" : i.aceptaInformesMensuales ? "Sí" : "No")]),
+    apartado("Validación de actividades"),
+    parrafo([texto("Resultado: ", { bold: true }), texto(RESULTADO[i.resultadoValidacion ?? ""] ?? i.resultadoValidacion ?? "—")]),
+    ...cuerpo(i.justificacionResultado),
+  ];
+}
+
+function temasPrimerContacto(i: InformePC, modalidad: string): Bloque[] {
+  const temas = resumenTemas(
+    leerAcuerdos(i.acuerdos),
+    {
+      mecanismosComunicacion: lista(i.mecanismosComunicacion),
+      resultadoValidacion: i.resultadoValidacion,
+      justificacionResultado: i.justificacionResultado ?? "",
+      aceptaInformesMensuales: i.aceptaInformesMensuales,
+    },
+    modalidad === MODALIDAD.pasantia ? "los informes mensuales" : "los informes de período",
+  );
+  const b: Bloque[] = [apartado("Guion de la entrevista por temas")];
+  for (const t of temas) {
+    b.push(parrafo([texto(`Tema ${t.numero}. ${t.titulo}`, { bold: true })]));
+    b.push(tablaDatos(t.datos));
+    if (t.observaciones?.length) {
+      b.push(parrafo([texto("Actividades con las que el supervisor no está de acuerdo (observaciones)", { bold: true })]));
+      b.push(tabla(["Período", "Semana", "Actividad", "Motivo"], t.observaciones.map((o) => [String(o.periodo), String(o.semana), o.titulo, o.motivo]), [0.12, 0.12, 0.33, 0.43]));
+    }
+    if (t.detalle) {
+      b.push(parrafo([texto(`${t.detalle.titulo}: `, { bold: true })]));
+      b.push(...cuerpo(t.detalle.texto));
+    }
+    b.push(parrafo([texto(`${t.tituloDecision}: `, { bold: true })]));
+    b.push(...cuerpo(t.decision || null));
+    b.push(espacio());
+  }
+  return b;
+}
 
 export async function generarPrimerContactoWord(propuestaId: number): Promise<Buffer | null> {
   const [h, [i]] = await Promise.all([encabezadoTrabajo(propuestaId), db.select().from(informesPrimerContacto).where(eq(informesPrimerContacto.propuestaId, propuestaId))]);
@@ -361,7 +408,7 @@ export async function generarPrimerContactoWord(propuestaId: number): Promise<Bu
     apartado("Verificación del interlocutor"),
     tablaDatos([
       ["Contacto previo", i.contactoPrevio === null ? "—" : i.contactoPrevio ? "Sí" : "No"],
-      ...(i.contactoPrevio ? ([["Medio de contacto", MEDIO[i.medioContacto ?? ""] ?? i.medioContacto ?? "—"]] as [string, string][]) : []),
+      ...(i.contactoPrevio ? ([["Medio de contacto", nombreMedioContacto(i.medioContacto)]] as [string, string][]) : []),
       ...(i.contactoPrevio === false
         ? ([
             ["Fecha de la cita", i.fechaCita ? fecha(String(i.fechaCita)) : "—"],
@@ -369,15 +416,9 @@ export async function generarPrimerContactoWord(propuestaId: number): Promise<Bu
           ] as [string, string][])
         : []),
     ]),
-    apartado("Guion y acuerdos"),
-    parrafo([texto("Objetivos de la entrevista", { bold: true })]),
-    ...(lista(i.objetivosEntrevista).length ? lista(i.objetivosEntrevista).map((o) => parrafo(`• ${o}`)) : cuerpo(null)),
-    parrafo([texto("Mecanismos de comunicación", { bold: true })]),
-    ...(lista(i.mecanismosComunicacion).length ? lista(i.mecanismosComunicacion).map((o) => parrafo(`• ${o}`)) : cuerpo(null)),
-    parrafo([texto("Acepta informes mensuales: ", { bold: true }), texto(i.aceptaInformesMensuales === null ? "—" : i.aceptaInformesMensuales ? "Sí" : "No")]),
-    apartado("Validación de actividades"),
-    parrafo([texto("Resultado: ", { bold: true }), texto(RESULTADO[i.resultadoValidacion ?? ""] ?? i.resultadoValidacion ?? "—")]),
-    ...cuerpo(i.justificacionResultado),
+    // PC5 (specs/PRIMER_CONTACTO_AJUSTES.md): los informes con el guion por temas salen con sus siete temas; los
+    // anteriores, con el formato viejo (respuesta 7).
+    ...(i.acuerdos ? temasPrimerContacto(i, h.modalidad) : formatoViejoPrimerContacto(i)),
   ];
   return documento("Informe de primer contacto", b);
 }

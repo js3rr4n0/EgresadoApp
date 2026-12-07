@@ -16,6 +16,9 @@ import {
 import { getSession } from "@/lib/session";
 import { eq, and, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { leerAcuerdos, errorAcuerdos, TEMAS, type ClaveFechaAcordada } from "@/lib/acuerdosPrimerContacto";
+import { hoyISOElSalvador } from "@/lib/periodosPasantia";
+import { errorMedioContacto } from "@/lib/medioContactoPrevio";
 
 export async function getOrCreateInformePrimerContacto(propuestaId: number) {
   try {
@@ -170,6 +173,8 @@ export async function guardarBorradorInforme(
     aceptaInformesMensuales?: boolean | null;
     resultadoValidacion?: string | null;
     justificacionResultado?: string | null;
+    /** PC2: lo acordado en cada tema del guion (se guarda tal cual lo lee leerAcuerdos). */
+    acuerdos?: unknown;
   }
 ) {
   try {
@@ -200,7 +205,8 @@ export async function guardarBorradorInforme(
       .set({
         contactoPrevio: datos.contactoPrevio ?? informe.contactoPrevio,
         medioContacto: datos.medioContacto ?? informe.medioContacto,
-        fechaCita: datos.fechaCita ?? informe.fechaCita,
+        // Sin cita (hubo contacto previo) el formulario manda "", que no es una fecha válida para la columna.
+        fechaCita: datos.fechaCita === undefined ? informe.fechaCita : datos.fechaCita || null,
         modalidadCita: datos.modalidadCita ?? informe.modalidadCita,
         evidenciaUrls: datos.evidenciaUrls ?? informe.evidenciaUrls,
         objetivosEntrevista: datos.objetivosEntrevista ?? informe.objetivosEntrevista,
@@ -208,6 +214,7 @@ export async function guardarBorradorInforme(
         aceptaInformesMensuales: datos.aceptaInformesMensuales ?? informe.aceptaInformesMensuales,
         resultadoValidacion: datos.resultadoValidacion ?? informe.resultadoValidacion,
         justificacionResultado: datos.justificacionResultado ?? informe.justificacionResultado,
+        acuerdos: datos.acuerdos === undefined ? informe.acuerdos : leerAcuerdos(datos.acuerdos),
         actualizadoEn: new Date(),
       })
       .where(eq(informesPrimerContacto.id, informeId));
@@ -229,9 +236,11 @@ export async function enviarInformePrimerContacto(
     evidenciaUrls?: string[];
     objetivosEntrevista: string[];
     mecanismosComunicacion: string[];
-    aceptaInformesMensuales: boolean;
-    resultadoValidacion: "aprobada" | "con_modificaciones" | "rechazada";
+    aceptaInformesMensuales: boolean | null;
+    resultadoValidacion: "aprobada" | "con_modificaciones" | "rechazada" | null;
     justificacionResultado?: string;
+    /** PC2: lo acordado en cada tema del guion. */
+    acuerdos?: unknown;
   }
 ) {
   try {
@@ -263,9 +272,9 @@ export async function enviarInformePrimerContacto(
     }
 
     if (datos.contactoPrevio) {
-      if (!datos.medioContacto) {
-        return { success: false, error: "Debe especificar el medio por el cual se dio la comunicación previa." };
-      }
+      // PC1 (specs/PRIMER_CONTACTO_AJUSTES.md): llamada, videollamada, visita presencial u «Otro» con cuál.
+      const errorMedio = errorMedioContacto(datos.medioContacto);
+      if (errorMedio) return { success: false, error: errorMedio };
     } else {
       if (!datos.fechaCita || !datos.modalidadCita) {
         return { success: false, error: "Debe agendar la fecha y modalidad de la cita." };
@@ -275,26 +284,30 @@ export async function enviarInformePrimerContacto(
       }
     }
 
-    // R6 & R7
-    if (!datos.objetivosEntrevista || datos.objetivosEntrevista.length === 0) {
-      return { success: false, error: "Debe seleccionar al menos un objetivo de la entrevista." };
+    // PC2 (specs/PRIMER_CONTACTO_AJUSTES.md): los siete temas del guion, cada uno con su decisión. Reemplaza las reglas
+    // R6 a R10 (objetivos, medios, informes y validación del plan), que ahora son parte de los temas 1, 2 y 5.
+    const acuerdos = leerAcuerdos(datos.acuerdos);
+    const errorTemas = errorAcuerdos(acuerdos, {
+      mecanismosComunicacion: datos.mecanismosComunicacion ?? [],
+      resultadoValidacion: datos.resultadoValidacion ?? null,
+      justificacionResultado: datos.justificacionResultado ?? "",
+      aceptaInformesMensuales: typeof datos.aceptaInformesMensuales === "boolean" ? datos.aceptaInformesMensuales : null,
+    });
+    if (errorTemas) return { success: false, error: errorTemas };
+    // PC3: las actividades marcadas «No está de acuerdo» tienen que ser del cronograma de esta propuesta.
+    if (acuerdos.plan.noAceptadas.length) {
+      const delCronograma = await db.select({ id: actividades.id }).from(actividades).where(eq(actividades.propuestaId, informe.propuestaId));
+      const ids = new Set(delCronograma.map((a) => a.id));
+      if (acuerdos.plan.noAceptadas.some((x) => !ids.has(x.actividadId))) {
+        return { success: false, error: "Hay actividades marcadas que ya no están en el cronograma. Quítalas antes de enviar." };
+      }
     }
-    if (!datos.mecanismosComunicacion || datos.mecanismosComunicacion.length === 0) {
-      return { success: false, error: "Debe seleccionar al menos un mecanismo de comunicación acordado." };
+    if (!["aprobada", "con_modificaciones", "rechazada"].includes(datos.resultadoValidacion ?? "")) {
+      return { success: false, error: "La postura del supervisor sobre el plan no es válida." };
     }
-
-    // R8
-    if (datos.aceptaInformesMensuales === null || datos.aceptaInformesMensuales === undefined) {
-      return { success: false, error: "Debe registrar si el supervisor acepta las expectativas de informes de período." };
-    }
-
-    // R9 & R10
-    if (!datos.resultadoValidacion) {
-      return { success: false, error: "Debe seleccionar el resultado de la validación de actividades." };
-    }
-    if (datos.resultadoValidacion !== "aprobada" && (!datos.justificacionResultado || datos.justificacionResultado.trim().length < 5)) {
-      return { success: false, error: "Debe proporcionar una justificación detallada para las observaciones o rechazo." };
-    }
+    const resultadoValidacion = datos.resultadoValidacion as "aprobada" | "con_modificaciones" | "rechazada";
+    // Los títulos de los temas quedan como objetivos de la entrevista, para lo que todavía lee esa columna.
+    const objetivosEntrevista = TEMAS.map((t) => t.titulo);
 
     // Calculate metadata & freeze compliance
     const enviadoEn = new Date();
@@ -313,10 +326,11 @@ export async function enviarInformePrimerContacto(
         fechaCita: !datos.contactoPrevio ? datos.fechaCita : null,
         modalidadCita: !datos.contactoPrevio ? datos.modalidadCita : null,
         evidenciaUrls: datos.evidenciaUrls || [],
-        objetivosEntrevista: datos.objetivosEntrevista,
+        objetivosEntrevista,
         mecanismosComunicacion: datos.mecanismosComunicacion,
         aceptaInformesMensuales: datos.aceptaInformesMensuales,
-        resultadoValidacion: datos.resultadoValidacion,
+        resultadoValidacion,
+        acuerdos,
         justificacionResultado: datos.justificacionResultado || null,
         estado: "enviado",
         enviadoEn: enviadoEn,
@@ -334,7 +348,7 @@ export async function enviarInformePrimerContacto(
       .limit(1);
 
     if (prop) {
-      if (datos.resultadoValidacion === "aprobada") {
+      if (resultadoValidacion === "aprobada") {
         const estadoAnterior = prop.estado;
         await db
           .update(propuestas)
@@ -359,7 +373,7 @@ export async function enviarInformePrimerContacto(
           tipo: "informe_primer_contacto_aprobado",
           mensaje: `¡Felicidades! El Informe de Primer Contacto para la propuesta #${prop.numero} fue completado y el plan de trabajo ha sido validado por la empresa. Estado actualizado: Primer Contacto Completado.`,
         });
-      } else if (datos.resultadoValidacion === "con_modificaciones") {
+      } else if (resultadoValidacion === "con_modificaciones") {
         await db
           .update(propuestas)
           .set({
@@ -373,7 +387,7 @@ export async function enviarInformePrimerContacto(
           tipo: "informe_primer_contacto_modificaciones",
           mensaje: `El supervisor empresarial solicitó ajustes en el plan de trabajo de tu propuesta #${prop.numero}. Revisa el apartado de observaciones.`,
         });
-      } else if (datos.resultadoValidacion === "rechazada") {
+      } else if (resultadoValidacion === "rechazada") {
         await db
           .update(propuestas)
           .set({
@@ -551,4 +565,28 @@ export async function deleteEvidenciaInformePrimerContacto(
     console.error("Error al eliminar evidencia:", err);
     return { success: false, error: err.message || "Error al eliminar evidencia" };
   }
+}
+
+/**
+ * PC4 (specs/PRIMER_CONTACTO_AJUSTES.md): el asesor marca una fecha acordada (visita o carta) como hecha, o lo deshace.
+ * Solo el asesor de la propuesta y solo en un informe enviado; cambia `hechaEn` dentro de `acuerdos`.
+ */
+export async function marcarFechaAcordada(informeId: number, clave: ClaveFechaAcordada, hecha: boolean) {
+  const session = await getSession();
+  if (!session || session.rol !== "asesor") return { success: false as const, error: "Solo el asesor puede marcar sus fechas acordadas." };
+  if (clave !== "visita" && clave !== "carta") return { success: false as const, error: "Fecha no válida." };
+  const [fila] = await db
+    .select({ estado: informesPrimerContacto.estado, acuerdos: informesPrimerContacto.acuerdos, asesorId: propuestas.asesorId })
+    .from(informesPrimerContacto)
+    .innerJoin(propuestas, eq(propuestas.id, informesPrimerContacto.propuestaId))
+    .where(eq(informesPrimerContacto.id, informeId))
+    .limit(1);
+  if (!fila || fila.asesorId !== session.userId) return { success: false as const, error: "Este proceso no es tuyo." };
+  if (fila.estado !== "enviado" || !fila.acuerdos) return { success: false as const, error: "El informe no tiene fechas acordadas." };
+  const acuerdos = leerAcuerdos(fila.acuerdos);
+  if (!acuerdos[clave].fecha) return { success: false as const, error: "Esa fecha no se acordó." };
+  acuerdos[clave].hechaEn = hecha ? hoyISOElSalvador() : "";
+  await db.update(informesPrimerContacto).set({ acuerdos, actualizadoEn: new Date() }).where(eq(informesPrimerContacto.id, informeId));
+  revalidatePath("/asesor");
+  return { success: true as const };
 }
