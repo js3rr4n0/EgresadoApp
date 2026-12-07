@@ -1,7 +1,8 @@
 "use server";
 
+import { trabajoHabilitado } from "@/lib/reglasCohorteServidor";
 import { db } from "@/lib/db";
-import { informesVisita, informesMensuales, propuestas, usuarios, empresas, supervisores, periodos } from "@/lib/schema";
+import { informesVisita, informesMensuales, propuestas, usuarios, empresas, supervisores } from "@/lib/schema";
 import { getSession } from "@/lib/session";
 import { eq, and } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -12,14 +13,13 @@ import {
   validarInformeVisita,
   idExplicacion,
   esVisitaVirtual,
-  DIA_INICIO_VISITA,
-  DIA_FIN_VISITA,
   type Respuestas,
   type FotoVisita,
   type AutorizacionVisita,
 } from "@/lib/formularioVisita";
 import { getPeriodosPropuesta } from "@/lib/habilitacionActividades";
 import { sumarDiasISO } from "@/lib/periodosPasantia";
+import { reglasPasantiaDePropuesta } from "@/lib/reglasPasantiaPropuesta";
 
 const TAMANO_MAXIMO_AUTORIZACION = 5 * 1024 * 1024;
 const TIPOS_AUTORIZACION = ["application/pdf", "image/png", "image/jpeg"];
@@ -99,7 +99,6 @@ export async function getInformeVisita(propuestaId: number) {
     const supervisor = prop.supervisorId
       ? (await db.select().from(supervisores).where(eq(supervisores.id, prop.supervisorId)).limit(1))[0]
       : null;
-    const [periodo] = await db.select().from(periodos).where(eq(periodos.id, prop.periodoId)).limit(1);
     const bloqueado = await informe3Aprobado(propuestaId);
 
     return {
@@ -114,11 +113,13 @@ export async function getInformeVisita(propuestaId: number) {
         supervisor: supervisor ? `${supervisor.nombres} ${supervisor.apellidos}` : "—",
         cargoSupervisor: supervisor?.cargo || "—",
       },
-      // Ventana oficial: entre los días 90 y 100 después del inicio de la pasantía (si no se conoce el inicio, la de la cohorte).
+      // D5 (FECHAS_CRITICAS_COHORTE.md): la ventana del hito «Visita» de la ficha (días 90 a 100 en la fase 1), contada
+      // desde el inicio de cada pasantía. Ya no sale de la cohorte: sin inicio conocido, todavía no hay ventana.
       ventanaVisita: await (async () => {
         const inicio = await inicioPasantia(propuestaId);
-        if (inicio) return { inicio: sumarDiasISO(inicio, DIA_INICIO_VISITA), fin: sumarDiasISO(inicio, DIA_FIN_VISITA), inicioPasantia: inicio };
-        return periodo ? { inicio: periodo.visitaAsesorInicio, fin: periodo.visitaAsesorFin, inicioPasantia: null } : null;
+        if (!inicio) return null;
+        const v = (await reglasPasantiaDePropuesta(propuestaId)).visita;
+        return { inicio: sumarDiasISO(inicio, v.desde), fin: sumarDiasISO(inicio, v.hasta), inicioPasantia: inicio, dias: v };
       })(),
       autorizacion: (visita?.autorizacion as AutorizacionVisita | null) ?? null,
       visita: visita
@@ -140,6 +141,9 @@ export async function getInformeVisita(propuestaId: number) {
 /** Guarda el formulario. Con `completar`, valida todos los apartados y las fotografías y lo marca como completado. */
 export async function guardarInformeVisita(propuestaId: number, respuestas: Respuestas, completar: boolean) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const ctx = await cargarParaEditar(propuestaId);
     if ("error" in ctx) return { success: false, error: ctx.error };
 
@@ -192,6 +196,9 @@ export async function guardarInformeVisita(propuestaId: number, respuestas: Resp
 
 export async function subirFotoVisita(propuestaId: number, formData: FormData) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const ctx = await cargarParaEditar(propuestaId);
     if ("error" in ctx) return { success: false, error: ctx.error };
 
@@ -235,6 +242,9 @@ export async function subirFotoVisita(propuestaId: number, formData: FormData) {
 /** Correo de autorización del decanato para la visita virtual (PDF o imagen). */
 export async function subirAutorizacionVisita(propuestaId: number, formData: FormData) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const ctx = await cargarParaEditar(propuestaId);
     if ("error" in ctx) return { success: false, error: ctx.error };
 
@@ -273,6 +283,9 @@ export async function subirAutorizacionVisita(propuestaId: number, formData: For
 
 export async function eliminarAutorizacionVisita(propuestaId: number) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const ctx = await cargarParaEditar(propuestaId);
     if ("error" in ctx) return { success: false, error: ctx.error };
     if (!ctx.visita) return { success: false, error: "No hay un correo de autorización registrado." };
@@ -293,6 +306,9 @@ export async function eliminarAutorizacionVisita(propuestaId: number) {
 
 export async function eliminarFotoVisita(propuestaId: number, indice: number) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const ctx = await cargarParaEditar(propuestaId);
     if ("error" in ctx) return { success: false, error: ctx.error };
     if (!ctx.visita) return { success: false, error: "No hay fotografías registradas." };

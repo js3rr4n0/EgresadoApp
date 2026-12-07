@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { asignarCohortesVersion, crearFicha, descartarBorrador, guardarBorrador, habilitarVersion, nuevaVersion, retirarVersion } from "@/app/actions/fichas";
 import { compararDefiniciones } from "@/lib/fichas/diferencias";
+import { avisosFichaEnCohorte } from "@/lib/fechasCohorte";
+import Aviso from "@/components/ui/Aviso";
 import { validarDefinicion, type ProblemaFicha } from "@/lib/fichas/validar";
 import { esEtapaEjecucion, esEtapaPlan, esEtapaInformeFinal, esEtapaPropuesta, esEtapaProtocolo, type DefinicionFicha, type EstadoVersion, type Modalidad } from "@/lib/fichas/tipos";
 import { ETIQUETA_MODALIDAD, EstadoVersionBadge } from "./comunes";
@@ -23,7 +25,7 @@ type Pestana = "propuesta" | "protocolo" | "plan" | "ejecucion" | "informe_final
 
 interface Props {
   ficha: { id: number; codigo: string | null; nombre: string; modalidad: Modalidad; esBase: boolean; alcance: string };
-  versiones: { id: number; numero: number; estado: EstadoVersion; habilitadaEn: string | null; notas: string | null; cohortes: number[]; procesos: number }[];
+  versiones: { id: number; numero: number; estado: EstadoVersion; habilitadaEn: string | null; notas: string | null; cohortes: number[]; procesos: number; ejecucion?: { etapas: unknown[] } }[];
   /** Ciclos (cohortes) para ligar a las versiones (H1). */
   ciclos?: Ciclo[];
   version: { id: number; numero: number; estado: EstadoVersion; definicion: DefinicionFicha };
@@ -34,7 +36,7 @@ interface Props {
 
 const boton = "px-3.5 py-2 rounded-lg text-sm font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
 
-type Ciclo = { id: number; nombre: string; activo: boolean };
+type Ciclo = { id: number; nombre: string; activo: boolean; maxInicioProceso?: string; maxAprobacionFinal?: string };
 
 export default function EditorFicha({ ficha, versiones, version, referencia, propios = [], ciclos = [] }: Props) {
   const [cohortesElegidas, setCohortesElegidas] = useState<number[]>([]);
@@ -285,7 +287,7 @@ export default function EditorFicha({ ficha, versiones, version, referencia, pro
               )}
               <div>
                 <h3 className="text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">Cohortes que usarán esta versión</h3>
-                <SelectorCohortes ciclos={ciclos} elegidas={cohortesElegidas} onChange={setCohortesElegidas}
+                <SelectorCohortes ciclos={ciclos} elegidas={cohortesElegidas} onChange={setCohortesElegidas} definicion={definicion}
                   usoActual={(id) => versiones.find((v) => v.id !== version.id && v.estado === "habilitada" && v.cohortes.includes(id))?.numero ?? null} />
               </div>
               <div>
@@ -331,14 +333,22 @@ function ListaCambios({ referencia, cambios }: { referencia: string | null; camb
  * Cohortes (ciclos) para una versión (H1). Sin ninguna marcada, la versión sirve para las cohortes que no tienen otra
  * versión de esta ficha. Una cohorte marcada que hoy usa otra versión pasa a esta; sus propuestas ya creadas no cambian.
  */
-function SelectorCohortes({ ciclos, elegidas, onChange, usoActual }: {
+function SelectorCohortes({ ciclos, elegidas, onChange, usoActual, definicion }: {
   ciclos: Ciclo[];
   elegidas: number[];
   onChange: (ids: number[]) => void;
   usoActual: (id: number) => number | null;
+  /** Para avisar si la ficha no cabe en las fechas de las cohortes elegidas (FECHAS_CRITICAS_COHORTE.md, D4). */
+  definicion?: { etapas?: unknown[] };
 }) {
   if (ciclos.length === 0) return <p className="text-sm text-gray-500">No hay ciclos registrados en Fechas y Periodos.</p>;
   const mueve = elegidas.filter((id) => usoActual(id) !== null);
+  const avisosFechas = definicion
+    ? [...new Set(elegidas.flatMap((id) => {
+        const c = ciclos.find((x) => x.id === id);
+        return c?.maxInicioProceso && c.maxAprobacionFinal ? avisosFichaEnCohorte(definicion, { nombre: c.nombre, maxInicioProceso: c.maxInicioProceso, maxAprobacionFinal: c.maxAprobacionFinal }) : [];
+      }))]
+    : [];
   return (
     <div className="space-y-2">
       <div className="grid sm:grid-cols-2 gap-x-4 gap-y-1.5">
@@ -363,6 +373,11 @@ function SelectorCohortes({ ciclos, elegidas, onChange, usoActual }: {
         <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-1.5">
           {mueve.map((id) => `${ciclos.find((c) => c.id === id)?.nombre} deja la versión ${usoActual(id)}`).join("; ")}.
         </p>
+      )}
+      {avisosFechas.length > 0 && (
+        <Aviso tono="atencion" titulo="Revisa las fechas de la cohorte" etiqueta="Se puede habilitar">
+          <ul className="list-disc space-y-0.5 pl-4">{avisosFechas.map((a) => <li key={a}>{a}</li>)}</ul>
+        </Aviso>
       )}
     </div>
   );
@@ -448,7 +463,7 @@ function CohortesVersion({ version: v, versiones, ciclos, pendiente, onGuardar }
       </p>
       {editando && (
         <div className="border border-gray-200 rounded-lg p-2.5 bg-white space-y-2">
-          <SelectorCohortes ciclos={ciclos} elegidas={elegidas} onChange={setElegidas}
+          <SelectorCohortes ciclos={ciclos} elegidas={elegidas} onChange={setElegidas} definicion={v.ejecucion}
             usoActual={(id) => versiones.find((x) => x.id !== v.id && x.estado === "habilitada" && x.cohortes.includes(id))?.numero ?? null} />
           <div className="flex gap-2 justify-end">
             <button type="button" onClick={() => setEditando(false)} className="px-2.5 py-1 rounded-md font-bold text-gray-600 hover:bg-gray-100">Cancelar</button>

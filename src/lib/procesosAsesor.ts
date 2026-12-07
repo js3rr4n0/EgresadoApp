@@ -64,6 +64,7 @@ export function requisitosProceso(tipo: string, requisitos: Record<ClaveRequisit
           ? { responsable: "equipo", accion: "El equipo corrige el plan con tus observaciones." }
           : { responsable: "equipo", accion: "El equipo elabora el plan de trabajo." };
   const fijo: Record<Exclude<ClaveRequisito, "plan">, Pick<RequisitoProceso, "responsable" | "accion">> = {
+    propuesta_aceptada: { responsable: "asesor", accion: "Sube la propuesta aceptada o modificada." },
     dictamen_propuesta: { responsable: "asesor", accion: "Sube el dictamen de la propuesta." },
     dictamen_plan: { responsable: "asesor", accion: "Sube el dictamen del plan de trabajo." },
     primer_contacto: { responsable: "asesor", accion: "Envía el informe de primer contacto." },

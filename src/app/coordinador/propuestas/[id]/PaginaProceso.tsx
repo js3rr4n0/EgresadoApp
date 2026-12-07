@@ -17,6 +17,9 @@ import TarjetaSeguimiento from "@/components/coordinador/TarjetaSeguimiento";
 import { etapaDe } from "@/lib/procesosAsesor";
 import PestanasProceso from "@/components/coordinador/proceso/PestanasProceso";
 import { leerPestana } from "@/lib/procesoCoordinador";
+import { iniciarSiCorresponde } from "@/lib/inicioEjecucionServidor";
+import InicioEjecucion from "@/components/inicioEjecucion/InicioEjecucion";
+import AvisoCierre from "@/components/cierre/AvisoCierre";
 
 /** Sección del menú desde la que se abre el proceso: decide qué pestaña se marca y a dónde vuelve «Volver». */
 export type SeccionProceso = "propuestas" | "seguimiento" | "asignadas";
@@ -53,6 +56,8 @@ export default async function PaginaProceso({ id, seccion, vista = {} }: { id: s
   // D4: mientras no tiene asesor, la vista única «Revisar y asignar» (solo el coordinador asignado o la administración)
   const session = await getSession();
   if (!session || !["coordinador", "admin", "decanato"].includes(session.rol)) redirect("/login");
+  // F3b: la ejecución inicia sola si ya le corresponde.
+  await iniciarSiCorresponde([pId]).catch((e) => console.error("Inicio automático:", e));
   const [base] = await db
     .select({ estado: propuestas.estado, asesorId: propuestas.asesorId, coordinadorId: propuestas.coordinadorId })
     .from(propuestas)
@@ -84,6 +89,10 @@ export default async function PaginaProceso({ id, seccion, vista = {} }: { id: s
             </div>
             <TarjetaSeguimiento p={proceso} diasPlazo={DIAS_PLAZO_REVISION} enDetalle />
           </section>
+          {/* F4: retraso técnico o fuera de proceso */}
+          <AvisoCierre propuestaId={pId} />
+          {/* F3b: cuándo inicia sola la ejecución y qué falta */}
+          <InicioEjecucion propuestaId={pId} />
           <PestanasProceso
             proceso={proceso}
             base={`/coordinador/${seccion}/${pId}`}

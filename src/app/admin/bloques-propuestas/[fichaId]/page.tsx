@@ -62,7 +62,7 @@ export default async function FichaPage({
   // H1: los ciclos (cohortes), las cohortes ligadas a cada versión y cuántas propuestas usan cada una.
   const idsVersiones = versiones.map((x) => x.id);
   const [ciclos, ligas, usos] = await Promise.all([
-    db.select({ id: periodos.id, nombre: periodos.nombre, activo: periodos.activo }).from(periodos).orderBy(desc(periodos.activo), desc(periodos.inicioRecepcion)),
+    db.select({ id: periodos.id, nombre: periodos.nombre, activo: periodos.activo, maxInicioProceso: periodos.maxInicioProceso, maxAprobacionFinal: periodos.maxAprobacionFinal }).from(periodos).orderBy(desc(periodos.activo), desc(periodos.inicioRecepcion)),
     db.select().from(fichasVersionesCohortes).where(inArray(fichasVersionesCohortes.versionId, idsVersiones)),
     db.select({ versionId: propuestas.fichaVersionId }).from(propuestas).where(inArray(propuestas.fichaVersionId, idsVersiones)),
   ]);
@@ -91,6 +91,8 @@ export default async function FichaPage({
         notas: x.notas,
         cohortes: ligas.filter((l) => l.versionId === x.id).map((l) => l.periodoId),
         procesos: usos.filter((u) => u.versionId === x.id).length,
+        // Solo las etapas de ejecución, para avisar si la versión no cabe en una cohorte (FECHAS_CRITICAS_COHORTE.md, D4).
+        ejecucion: { etapas: ((x.definicion as DefinicionFicha).etapas ?? []).filter((e) => e.tipo === "ejecucion") },
       }))}
       version={{
         id: actual.id,

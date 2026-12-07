@@ -358,7 +358,7 @@ export default function EditorEjecucion({
                   {n === 0 && (
                     <div>
                       <h4 className="text-[11px] font-bold text-indigo-700 uppercase tracking-wide mb-1.5">Antes de iniciar la ejecución</h4>
-                      <p className="text-[11px] text-gray-500 mb-2">Requisitos obligatorios: sin ellos no se puede dar inicio al plan de trabajo.</p>
+                      <p className="text-[11px] text-gray-500 mb-2">Requisitos obligatorios: sin ellos la ejecución no inicia.</p>
                       {antes.length === 0 && <p className="text-sm text-gray-400">Sin requisitos previos.</p>}
                       <ul className="space-y-1.5">
                         {antes.map((h) => (

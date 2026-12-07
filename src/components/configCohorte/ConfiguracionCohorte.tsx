@@ -137,7 +137,7 @@ export default function ConfiguracionCohorte({ datos, iniciada }: { datos: Datos
                 <li key={e.id} className="pl-5 relative">
                   <span className={`absolute -left-[7px] top-1.5 w-3 h-3 rounded-full ring-4 ring-white ${e.justificacion ? "bg-brand-red" : "bg-gray-400"}`} />
                   <div className="flex items-baseline gap-3 flex-wrap">
-                    <span className="font-bold text-sm text-gray-800">{e.facultad ?? "Cohorte"}</span>
+                    <span className="font-bold text-sm text-gray-800">{e.facultad ?? "Fechas de la cohorte"}</span>
                     <span className="text-xs text-muted">{fecha(e.fecha)}, {hora(e.fecha)}{e.autor ? ` · ${e.autor}` : ""}</span>
                   </div>
                   <ul className="text-sm text-gray-600 mt-1 list-disc pl-5 space-y-0.5">

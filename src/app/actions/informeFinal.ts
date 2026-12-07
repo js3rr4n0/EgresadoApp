@@ -1,5 +1,6 @@
 "use server";
 
+import { trabajoHabilitadoInformeMensual } from "@/lib/reglasCohorteServidor";
 import { esCapituloExtra, leerApartadosExtra } from "@/lib/fichas/documentoFinalPasantia";
 import { db } from "@/lib/db";
 import { informesMensuales, propuestas } from "@/lib/schema";
@@ -48,6 +49,9 @@ function revalidar(informeId: number, propuestaId: number) {
 /** Agradecimientos del informe final: opcionales, una página y máximo 4 párrafos. */
 export async function guardarAgradecimientos(informeId: number, texto: string) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoInformeMensual(informeId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const ctx = await cargarParaEgresado(informeId);
     if ("error" in ctx) return { success: false, error: ctx.error };
     const limpio = normalizarTexto(texto || "");
@@ -81,6 +85,9 @@ export async function guardarAgradecimientos(informeId: number, texto: string) {
  */
 export async function guardarIntroduccion(informeId: number, parrafos: string[]) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoInformeMensual(informeId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const ctx = await cargarParaEgresado(informeId);
     if ("error" in ctx) return { success: false, error: ctx.error };
     // Cada párrafo es un solo bloque de texto; se guarda aunque esté incompleto (borrador), pero no si excede el límite.
@@ -115,6 +122,9 @@ export async function guardarIntroduccion(informeId: number, parrafos: string[])
 /** Glosario de términos (opcional): si tiene términos, forma parte de los anexos del informe final. */
 export async function guardarGlosario(informeId: number, terminos: TerminoGlosario[]) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoInformeMensual(informeId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const ctx = await cargarParaEgresado(informeId);
     if ("error" in ctx) return { success: false, error: ctx.error };
     const limpios = terminos
@@ -149,6 +159,9 @@ export async function guardarGlosario(informeId: number, terminos: TerminoGlosar
 /** Carta de finalización satisfactoria (imagen PNG o JPG). Al reemplazarla, la verificación del asesor se reinicia. */
 export async function subirCartaFinalizacion(informeId: number, formData: FormData) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoInformeMensual(informeId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const ctx = await cargarParaEgresado(informeId);
     if ("error" in ctx) return { success: false, error: ctx.error };
     const archivo = formData.get("archivo");
@@ -184,6 +197,9 @@ export async function subirCartaFinalizacion(informeId: number, formData: FormDa
 
 export async function eliminarCartaFinalizacion(informeId: number) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoInformeMensual(informeId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const ctx = await cargarParaEgresado(informeId);
     if ("error" in ctx) return { success: false, error: ctx.error };
     await db
@@ -204,6 +220,9 @@ export async function eliminarCartaFinalizacion(informeId: number) {
  */
 export async function verificarCartaFinalizacion(informeId: number) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoInformeMensual(informeId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const session = await getSession();
     if (!session?.userId || session.rol !== "asesor") return { success: false, error: "No autorizado" };
     const [informe] = await db.select().from(informesMensuales).where(eq(informesMensuales.id, informeId)).limit(1);
@@ -240,6 +259,9 @@ export async function verificarCartaFinalizacion(informeId: number) {
  */
 export async function guardarApartadoExtra(informeId: number, clave: string, textoCap: string) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoInformeMensual(informeId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const ctx = await cargarParaEgresado(informeId);
     if ("error" in ctx) return { success: false, error: ctx.error };
     const reglas = await reglasPasantiaDePropuesta(ctx.prop.id);

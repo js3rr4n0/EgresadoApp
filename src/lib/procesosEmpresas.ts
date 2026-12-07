@@ -40,6 +40,7 @@ export async function leerProcesosEmpresas(empresaId?: number, incluirAnuladas =
         maxInicioProceso: periodos.maxInicioProceso,
         maxInformeFinal: periodos.maxInformeFinal,
         maxAprobacionFinal: periodos.maxAprobacionFinal,
+        finPeriodoAdministrativo: periodos.finPeriodoAdministrativo,
       },
     })
     .from(propuestas)

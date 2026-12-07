@@ -89,7 +89,7 @@ export default async function SeguimientoAsesorPage({
       : [];
   const visitaCompletada = visitaRes.success && visitaRes.visita?.estado === "completado";
   const ventanaVisita = visitaRes.success ? visitaRes.ventanaVisita : null;
-  const cuentaVisita = cuentaRegresivaVisita(ventanaVisita?.inicioPasantia ?? null, hoyISOElSalvador(), visitaCompletada);
+  const cuentaVisita = cuentaRegresivaVisita(ventanaVisita?.inicioPasantia ?? null, hoyISOElSalvador(), visitaCompletada, ventanaVisita?.dias);
   const solicitudes = solicitudesRes.success && solicitudesRes.solicitudes ? solicitudesRes.solicitudes : [];
   const informesMensualesList = informesRes.success && informesRes.informes ? informesRes.informes : [];
   // Informes enviados que esperan la aprobación del asesor: aparecen en la bandeja junto con los subperíodos.

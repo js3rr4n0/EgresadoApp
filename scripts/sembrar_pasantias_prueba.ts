@@ -177,6 +177,7 @@ async function asegurarCohorte(c: ConfigPasantia) {
       visitaAsesorFin: "2026-07-25",
       maxInformeFinal: "2026-09-20",
       maxAprobacionFinal: "2026-10-20",
+      finPeriodoAdministrativo: "2026-11-04",
       activo: false,
     })
     .returning({ id: periodos.id });

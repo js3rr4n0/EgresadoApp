@@ -2,6 +2,7 @@
 // Revisión del informe de período con fichas (R4f, specs/fichas/REVISION_ASESOR.md §6): la rúbrica de proyecto e
 // investigación (14 puntos), las casillas del informe que marca el asesor y sus preguntas para el decanato.
 
+import { trabajoHabilitado } from "@/lib/reglasCohorteServidor";
 import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
@@ -130,6 +131,9 @@ async function informeEnRevision(propuestaId: number, periodo: number) {
 /** Guarda las casillas del informe que marcó el asesor (lo que el sistema no puede comprobar). */
 export async function guardarCasillasInformePeriodo(propuestaId: number, periodo: number, ids: string[]): Promise<Resultado<{ casillas: string[] }>> {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId, "informe_final");
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const r = await informeEnRevision(propuestaId, periodo);
     if ("error" in r) return { success: false, error: r.error ?? "No autorizado." };
     const casillas = leerCasillas(ids, r.datos.revision.observacionesInforme.map((o) => o.id));
@@ -145,6 +149,9 @@ export async function guardarCasillasInformePeriodo(propuestaId: number, periodo
 /** Guarda (borrador o completas) las respuestas del asesor para el decanato del informe del período. */
 export async function guardarComentariosDecanatoPeriodo(propuestaId: number, periodo: number, datos: ComentariosDecanato): Promise<Resultado> {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId, "informe_final");
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const r = await informeEnRevision(propuestaId, periodo);
     if ("error" in r) return { success: false, error: r.error ?? "No autorizado." };
     const limpio: ComentariosDecanato = {

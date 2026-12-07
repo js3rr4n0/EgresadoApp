@@ -512,6 +512,10 @@ export async function aprobarPropuestaAsesor(propuestaId: number) {
     if (!prop) return { success: false, error: "Propuesta no encontrada." };
     // R7: solo el asesor asignado a la propuesta.
     if (prop.asesorId !== session.userId) return { success: false, error: "Esta propuesta no está asignada a usted." };
+    // F3: fecha límite de aprobación de la cohorte (o aprobación fuera de fecha autorizada).
+    const { puedeAprobarse } = await import("@/lib/reglasCohorteServidor");
+    const fueraDeFecha = await puedeAprobarse(propuestaId);
+    if (fueraDeFecha) return { success: false, error: fueraDeFecha };
 
     const estadoAnterior = prop.estado;
 

@@ -1,5 +1,5 @@
 import { formatearFechaLarga } from "@/lib/periodosPasantia";
-import { DIA_INICIO_VISITA, DIA_FIN_VISITA, type cuentaRegresivaVisita } from "@/lib/formularioVisita";
+import { type cuentaRegresivaVisita } from "@/lib/formularioVisita";
 
 type Cuenta = NonNullable<ReturnType<typeof cuentaRegresivaVisita>>;
 
@@ -52,7 +52,7 @@ export default function CuentaRegresivaVisita({ cuenta, compacta = false }: { cu
         </div>
       </div>
       <p className={`mt-1.5 font-medium opacity-80 ${compacta ? "text-[10px]" : "text-[11px]"}`}>
-        Del {formatearFechaLarga(cuenta.desde)} al {formatearFechaLarga(cuenta.hasta)} (días {DIA_INICIO_VISITA} a {DIA_FIN_VISITA} de la
+        Del {formatearFechaLarga(cuenta.desde)} al {formatearFechaLarga(cuenta.hasta)} (días {cuenta.diaDesde} a {cuenta.diaHasta} de la
         pasantía).
       </p>
     </div>

@@ -320,7 +320,6 @@ export default function CoordinadorProgresoClient({ data }: CoordinadorProgresoC
             propuestaId={propuestaId}
             propuestaEstado={propuesta.estado}
             propuestaTipo={propuestaTipo}
-            canStartPlan={true}
           />
         </div>
       )}

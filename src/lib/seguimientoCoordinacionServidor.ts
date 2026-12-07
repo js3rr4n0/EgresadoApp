@@ -16,13 +16,15 @@ import { esEtapaEjecucion, esEtapaInformeFinal, esEtapaPlan } from "@/lib/fichas
 import { diasPorColumna } from "@/lib/fichas/avanceReferencia";
 import { aplanar, avancePorNodo, columnasPlan, esHojaPlan, periodosPlanificados, type NodoPlan } from "@/lib/fichas/planTrabajo";
 import { fechaLocalDesdeISO, sumarDiasISO } from "@/lib/periodosPasantia";
-import { DIAS_PREEJECUCION, isoDia, limitesInformes, sumarDias } from "@/lib/seguimientoCohortes";
+import { DIAS_PREEJECUCION, isoDia, sumarDias } from "@/lib/seguimientoCohortes";
+import { fechasMaximasInformes, formaDeEjecucion } from "@/lib/fechasCohorte";
 import { hoyISOElSalvador } from "@/lib/periodosPasantia";
 import {
   PESO_SEMAFORO,
   avanceEsperadoPlan,
   estadoTrabajo,
   fechasPeriodos,
+  finProyectado,
   atrasosDelProceso,
   turnosAntes,
   turnosEjecucion,
@@ -137,10 +139,12 @@ async function cronogramaDe(propuestaId: number) {
   const inicio = carta?.inicio ? String(carta.inicio).slice(0, 10) : null;
   const hoy = isoDia(new Date());
   const transcurridos = inicio ? Math.floor((fechaLocalDesdeISO(hoy).getTime() - fechaLocalDesdeISO(inicio).getTime()) / 86_400_000) : 0;
-  const periodoActual = Math.min(totalPeriodos, Math.max(1, Math.floor(transcurridos / ejec.duracionPeriodo) + 1));
+  // F2: la unidad «meses» cuenta 30 días por mes, igual que la pasantía.
+  const forma = formaDeEjecucion(ejec);
+  const periodoActual = Math.min(totalPeriodos, Math.max(1, Math.floor(transcurridos / forma.diasPorPeriodo) + 1));
   let diasParaCierre: number | null = null;
-  if (inicio && ejec.unidad === "dias") {
-    const cierre = sumarDiasISO(inicio, periodoActual * ejec.duracionPeriodo - 1);
+  if (inicio) {
+    const cierre = sumarDiasISO(inicio, periodoActual * forma.diasPorPeriodo - 1);
     diasParaCierre = Math.round((fechaLocalDesdeISO(cierre).getTime() - fechaLocalDesdeISO(hoy).getTime()) / 86_400_000);
   }
 
@@ -169,6 +173,7 @@ async function cronogramaDe(propuestaId: number) {
     avance,
     avanceEsperado,
     totalPeriodos,
+    forma: { ...forma, periodos: totalPeriodos },
     conInformeFinal: !!ficha?.definicion.etapas.some(esEtapaInformeFinal),
     periodoTexto: `Período ${periodoActual} de ${totalPeriodos}`,
     actividades: [
@@ -224,9 +229,9 @@ async function armarProcesos(ids: number[], carreraDe: Map<number, number | null
         maxSegundoInforme: periodos.maxSegundoInforme,
         maxTercerInforme: periodos.maxTercerInforme,
         maxCuartoInforme: periodos.maxCuartoInforme,
-        visitaAsesorFin: periodos.visitaAsesorFin,
         maxInformeFinal: periodos.maxInformeFinal,
         maxAprobacionFinal: periodos.maxAprobacionFinal,
+        finPeriodoAdministrativo: periodos.finPeriodoAdministrativo,
       })
       .from(propuestas)
       .innerJoin(periodos, eq(periodos.id, propuestas.periodoId))
@@ -311,13 +316,14 @@ async function armarProcesos(ids: number[], carreraDe: Map<number, number | null
         for (const i of r.entregasInformes) {
           const final = i.numero === r.totalInformes;
           const enviado = i.estado === "enviado" || i.estado === "aprobado";
-          etapas.push({ nombre: final ? "Informe final" : `Informe #${i.numero}`, limite: String(i.limite).slice(0, 10), cumplida: enviado, quien: "egresado" });
+          etapas.push({ clave: "informe", nombre: final ? "Informe final" : `Informe #${i.numero}`, limite: String(i.limite).slice(0, 10), cumplida: enviado, quien: "egresado" });
           if (final) {
             informeFinalEnviado = enviado;
             terminado = i.estado === "aprobado";
           }
         }
-        if (c) etapas.push({ nombre: "Visita del asesor", limite: String(c.visitaAsesorFin).slice(0, 10), cumplida: r.visitaCompletada, quien: "asesor" });
+        // D5: la visita con la ventana del hito de la ficha, desde el inicio de la pasantía (ya no la de la cohorte).
+        if (r.visitaLimite) etapas.push({ nombre: "Visita del asesor", limite: r.visitaLimite, cumplida: r.visitaCompletada, quien: "asesor" });
         comun.avanceEsperado = r.avanceEsperado;
       }
     } else {
@@ -331,23 +337,19 @@ async function armarProcesos(ids: number[], carreraDe: Map<number, number | null
         comun.periodoTexto = cr.periodoTexto;
         actividades = cr.actividades;
       }
-      // SC2: un informe por período con las fechas de la cohorte (igual que el seguimiento de cohortes) y, si la ficha
-      // lo pide, el informe final.
+      // F2 (FECHAS_CRITICAS_COHORTE.md): un informe por período, con su fecha máxima hacia atrás desde el fin técnico y la
+      // forma de la ficha. El del último período es el informe final; si la ficha tiene la etapa «Informe final», ese
+      // documento lo reemplaza (D3, aclarado el 6-dic-2026).
       if (c && cr) {
-        const limites = limitesInformes({
-          maxPrimerInforme: String(c.maxPrimerInforme),
-          maxSegundoInforme: String(c.maxSegundoInforme),
-          maxTercerInforme: String(c.maxTercerInforme),
-          maxCuartoInforme: String(c.maxCuartoInforme),
-          maxInformeFinal: String(c.maxInformeFinal),
-        });
-        for (let i = 1; i <= cr.totalPeriodos; i++) {
+        const limites = fechasMaximasInformes(String(c.maxAprobacionFinal), cr.forma).map((x) => x.limite);
+        const hasta = cr.conInformeFinal ? cr.totalPeriodos - 1 : cr.totalPeriodos;
+        for (let i = 1; i <= hasta; i++) {
           const envios = delPlan.filter((x) => x.propuestaId === p.id && x.periodo === i);
-          etapas.push({ nombre: `Informe del período ${i}`, limite: limites[Math.min(i - 1, 4)].slice(0, 10), cumplida: envios.length > 0, quien: "egresado" });
+          etapas.push({ clave: "informe", nombre: i === cr.totalPeriodos ? "Informe final" : `Informe del período ${i}`, limite: limites[i - 1], cumplida: envios.length > 0, quien: "egresado" });
         }
         const fin = finales.find((x) => x.propuestaId === p.id);
         if (cr.conInformeFinal) {
-          etapas.push({ nombre: "Informe final", limite: String(c.maxInformeFinal).slice(0, 10), cumplida: !!fin && fin.estado !== "redactando", quien: "egresado" });
+          etapas.push({ clave: "informe", nombre: "Informe final", limite: limites[cr.totalPeriodos - 1], cumplida: !!fin && fin.estado !== "redactando", quien: "egresado" });
           informeFinalEnviado = !!fin && fin.estado !== "redactando";
           terminado = fin?.estado === "aprobado";
         } else {
@@ -368,7 +370,8 @@ async function armarProcesos(ids: number[], carreraDe: Map<number, number | null
       periodos: periodosCohorte,
       informeFinalEnviado,
       terminado,
-      finEstimado: null,
+      // F2: el retraso de los informes se arrastra al final; si pasa del fin técnico, retraso técnico previsto.
+      finEstimado: finProyectado(etapas, hoy),
       preEjecucion: null,
       avance: comun.avance !== null && comun.avanceEsperado !== null ? { real: comun.avance, esperado: comun.avanceEsperado } : null,
     });

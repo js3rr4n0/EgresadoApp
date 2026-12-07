@@ -1,59 +1,101 @@
 "use server";
 
 import { db } from "@/lib/db";
-import { periodos, usuarios, propuestas } from "@/lib/schema";
+import { cohorteConfigBitacora, periodos, usuarios, propuestas } from "@/lib/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { getSession } from "@/lib/session";
+import { cambiosDeFechas, fechasInformesCohorte, revisarFechasCohorte, type FechasCriticas } from "@/lib/fechasCohorte";
+import { MINIMO_JUSTIFICACION, cohorteIniciada } from "@/lib/configCohorte";
+import { isoDia } from "@/lib/seguimientoCohortes";
 
-export type PeriodoData = {
-  nombre: string;
-  inicioRecepcion: string;
-  finRecepcion: string;
-  maxAprobacionPropuesta: string;
-  maxInicioProceso: string;
-  maxPrimerInforme: string;
-  maxSegundoInforme: string;
-  maxTercerInforme: string;
-  maxCuartoInforme: string;
-  visitaAsesorInicio: string;
-  visitaAsesorFin: string;
-  maxInformeFinal: string;
-  maxAprobacionFinal: string;
-};
+/**
+ * Lo que llega del formulario de la cohorte (specs/FECHAS_CRITICAS_COHORTE.md, F1): el nombre y las seis fechas
+ * críticas. Las fechas máximas de los informes (fecha 7) no llegan: las calcula el servidor desde la finalización del
+ * período técnico. La visita del asesor sale de la ficha (D5); sus columnas se llenan solo porque son obligatorias.
+ */
+export type PeriodoData = FechasCriticas & { nombre: string };
 
-export async function createPeriodo(data: PeriodoData) {
+export type ResultadoPeriodo =
+  | { success: true; avisos: string[] }
+  | { success: false; error: string; pideJustificacion?: boolean };
+
+const limpiar = (d: PeriodoData): PeriodoData => ({
+  nombre: (d.nombre ?? "").trim(),
+  inicioRecepcion: d.inicioRecepcion,
+  finRecepcion: d.finRecepcion,
+  maxAprobacionPropuesta: d.maxAprobacionPropuesta,
+  maxInicioProceso: d.maxInicioProceso,
+  maxAprobacionFinal: d.maxAprobacionFinal,
+  finPeriodoAdministrativo: d.finPeriodoAdministrativo,
+});
+
+/** Valida y arma la fila: las seis fechas y las de los informes calculadas. */
+function armar(d: PeriodoData): { error: string } | { fila: typeof periodos.$inferInsert; avisos: string[] } {
+  if (!d.nombre) return { error: "Escribe el nombre de la cohorte." };
+  const { errores, avisos } = revisarFechasCohorte(d);
+  if (errores.length) return { error: errores.join(" ") };
+  return { fila: { ...d, ...fechasInformesCohorte(d.maxAprobacionFinal) }, avisos };
+}
+
+async function exigirSuperadmin() {
+  const s = await getSession();
+  return s && s.rol === "admin" ? s : null;
+}
+
+export async function createPeriodo(data: PeriodoData): Promise<ResultadoPeriodo> {
   try {
-    await db.insert(periodos).values({
-      ...data,
-      activo: true,
-    });
+    if (!(await exigirSuperadmin())) return { success: false, error: "Solo el superadministrador puede crear cohortes." };
+    const r = armar(limpiar(data));
+    if ("error" in r) return { success: false, error: r.error };
+    await db.insert(periodos).values({ ...r.fila, activo: true });
     revalidatePath("/admin/periodos");
-    return { success: true };
+    return { success: true, avisos: r.avisos };
   } catch (error: any) {
     console.error("Error creating periodo:", error);
-    return { success: false, error: error.message };
+    return { success: false, error: error.code === "23505" ? "Ya existe una cohorte con ese nombre." : "No se pudo crear la cohorte." };
   }
 }
 
-export async function updatePeriodo(id: number, data: PeriodoData) {
+/**
+ * Desde el inicio de la recepción, cambiar las fechas pide justificación y queda en la bitácora de la cohorte (igual que
+ * la configuración de participantes, CONFIGURACION_COHORTE.md respuesta 6).
+ */
+export async function updatePeriodo(id: number, data: PeriodoData, justificacion?: string | null): Promise<ResultadoPeriodo> {
   try {
-    await db
-      .update(periodos)
-      .set({
-        ...data,
-      })
-      .where(eq(periodos.id, id));
+    const s = await exigirSuperadmin();
+    if (!s) return { success: false, error: "Solo el superadministrador puede editar cohortes." };
+    const [actual] = await db.select().from(periodos).where(eq(periodos.id, id)).limit(1);
+    if (!actual) return { success: false, error: "La cohorte no existe." };
+    const r = armar(limpiar(data));
+    if ("error" in r) return { success: false, error: r.error };
+
+    const cambios = cambiosDeFechas(actual, { ...r.fila } as FechasCriticas & { nombre: string });
+    if (actual.maxInformeFinal !== r.fila.maxInformeFinal || actual.maxPrimerInforme !== r.fila.maxPrimerInforme) {
+      cambios.push("Fechas máximas de los informes recalculadas desde la finalización del período técnico");
+    }
+    if (cambios.length === 0) return { success: true, avisos: r.avisos };
+
+    const texto = (justificacion ?? "").trim();
+    if (cohorteIniciada(actual.inicioRecepcion, isoDia(new Date())) && texto.length < MINIMO_JUSTIFICACION) {
+      return { success: false, pideJustificacion: true, error: `La recepción de esta cohorte ya inició: justifica el cambio (al menos ${MINIMO_JUSTIFICACION} caracteres).` };
+    }
+
+    await db.update(periodos).set(r.fila).where(eq(periodos.id, id));
+    await db.insert(cohorteConfigBitacora).values({ periodoId: id, facultadId: null, adminId: s.userId, cambios, justificacion: texto || null });
 
     revalidatePath("/admin/periodos");
-    return { success: true };
+    revalidatePath(`/admin/periodos/${id}/configuracion`);
+    return { success: true, avisos: r.avisos };
   } catch (error: any) {
     console.error("Error updating periodo:", error);
-    return { success: false, error: error.message };
+    return { success: false, error: error.code === "23505" ? "Ya existe una cohorte con ese nombre." : "No se pudo guardar la cohorte." };
   }
 }
 
 export async function togglePeriodoActivo(id: number, current: boolean) {
   try {
+    if (!(await exigirSuperadmin())) return { success: false, error: "Solo el superadministrador puede abrir o cerrar cohortes." };
     await db
       .update(periodos)
       .set({ activo: !current })
@@ -67,6 +109,7 @@ export async function togglePeriodoActivo(id: number, current: boolean) {
 
 export async function deletePeriodo(id: number) {
   try {
+    if (!(await exigirSuperadmin())) return { success: false, error: "Solo el superadministrador puede eliminar cohortes." };
     const [periodo] = await db.select().from(periodos).where(eq(periodos.id, id)).limit(1);
     if (!periodo) {
       return { success: false, error: "El ciclo académico no existe." };

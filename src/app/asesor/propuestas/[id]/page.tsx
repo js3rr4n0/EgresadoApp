@@ -19,6 +19,9 @@ import EncabezadoProgreso from "./EncabezadoProgreso";
 import { getPlanTrabajo } from "@/app/actions/planTrabajo";
 import ProtocoloYPlan from "@/components/proyecto/ProtocoloYPlan";
 import { PestanasProgreso, SubpestanasDatos } from "./PestanasProgreso";
+import { iniciarSiCorresponde } from "@/lib/inicioEjecucionServidor";
+import InicioEjecucion from "@/components/inicioEjecucion/InicioEjecucion";
+import AvisoCierre from "@/components/cierre/AvisoCierre";
 
 function NoDisponible({ titulo, texto }: { titulo: string; texto: string }) {
   return (
@@ -47,6 +50,8 @@ export default async function AsesorPropuestaProgresoPage({
   const consulta = await searchParams;
   const pId = parseInt(p.id, 10);
   if (isNaN(pId)) return <NoDisponible titulo="Propuesta no válida" texto="La propuesta no existe o el enlace es incorrecto." />;
+  // F3b: la ejecución inicia sola si ya le corresponde.
+  await iniciarSiCorresponde([pId]).catch((e) => console.error("Inicio automático:", e));
 
   const res = await getDetallePropuestaAsesor(pId);
   if (!res || !res.success || !res.data) {
@@ -121,6 +126,11 @@ export default async function AsesorPropuestaProgresoPage({
         enEjecucion={prop.estado === "en_ejecucion"}
         cambio={cambioPosible && sesion ? { asesorActual: sesion.nombreCompleto, ultimo } : null}
       />
+
+      {/* F4: retraso técnico o fuera de proceso */}
+      <AvisoCierre propuestaId={pId} />
+      {/* F3b: cuándo inicia sola la ejecución y qué falta */}
+      <InicioEjecucion propuestaId={pId} />
 
       <section aria-label="Detalle del proceso" className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
         <PestanasProgreso propuestaId={pId} tipo={prop.tipo} vista={vista} pendientes={pendientes} />

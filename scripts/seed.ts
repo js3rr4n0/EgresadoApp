@@ -204,6 +204,7 @@ async function seed() {
       visitaAsesorFin: addDays(addDays(finRec, 21), 100),
       maxInformeFinal: addDays(addDays(finRec, 21), 150),
       maxAprobacionFinal: addDays(addDays(finRec, 21), 165),
+      finPeriodoAdministrativo: addDays(addDays(finRec, 21), 180),
       activo: true,
     })
     .returning();

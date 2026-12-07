@@ -9,6 +9,7 @@ import { CLASES_TONO } from "@/lib/tonos";
 import TarjetaSeguimiento from "@/components/coordinador/TarjetaSeguimiento";
 import Etiqueta from "@/components/ui/Etiqueta";
 import { seguimientoCoordinacion, type ProcesoSeguimiento } from "@/lib/seguimientoCoordinacionServidor";
+import { iniciarEjecucionesPendientes } from "@/lib/inicioEjecucionServidor";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Seguimiento de procesos | Coordinación" };
@@ -47,6 +48,8 @@ export default async function SeguimientoCoordinadorPage({ searchParams }: { sea
   const session = await getSession();
   if (!session || (session.rol !== "coordinador" && session.rol !== "admin" && session.rol !== "decanato")) redirect("/login");
 
+  // F3b: las ejecuciones a las que ya les toca iniciar, inician solas.
+  await iniciarEjecucionesPendientes();
   const sp = await searchParams;
   const cohorteTexto = uno(sp.cohorte);
   const { cohortes, procesos, diasPlazo } = await seguimientoCoordinacion({ id: session.userId, rol: session.rol }, Number(cohorteTexto) || null);

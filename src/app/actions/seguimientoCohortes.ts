@@ -5,14 +5,16 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { avisosPorPropuesta, textoAvisos } from "@/lib/recordatoriosServidor";
+import { FORMA_COMUN, fechasMaximasInformes, formaDeEjecucion, NOMBRE_AUTORIZACION, type SituacionCierre, type TipoAutorizacion } from "@/lib/fechasCohorte";
+import { autorizacionesDePropuesta, cierreDePropuesta } from "@/lib/reglasCohorteServidor";
 import { alcanceAdmin, type Alcance } from "@/lib/permisos";
 import {
   carreras, empresas, facultades, fichasVersiones, historialEstados, informesFinalesFicha, informesMensuales,
-  informesPlan, integrantesProyecto, periodos, planesTrabajo, propuestas, usuarios,
+  informesPlan, integrantesProyecto, periodos, planesTrabajo, propuestas, usuarios, autorizacionesCohorte,
 } from "@/lib/schema";
 import {
-  calcularPreEjecucion, calcularSeguimiento, corteAutomatico, cumplimientoPorDia, disponibilidadAsesor, faseCohorte, grupoFase,
-  isoDia, limitesInformes, NOMBRE_FASE,
+  calcularPreEjecucion, calcularSeguimiento, corteAutomatico, cumplimientoPorDia, disponibilidadAsesor, estadoInformeCierre, faseCohorte, grupoFase,
+  isoDia, NOMBRE_FASE,
   type CalculoPreEjecucion, type CalculoSeguimiento, type EntregaSeguimiento, type ClaveRequisito, type EstadoRequisito, type FaseCohorte,
 } from "@/lib/seguimientoCohortes";
 
@@ -32,7 +34,7 @@ export interface CohorteActiva {
   fase: FaseCohorte;
   nombreFase: string;
   grupo: "comenzando" | "finalizando" | null;
-  fechas: { inicioRecepcion: string; finRecepcion: string; maxInicioProceso: string; maxInformeFinal: string; maxAprobacionFinal: string };
+  fechas: { inicioRecepcion: string; finRecepcion: string; maxInicioProceso: string; maxInformeFinal: string; maxAprobacionFinal: string; finPeriodoAdministrativo: string };
   potenciales: number;
   propuestas: number;
   enEjecucion: number;
@@ -62,21 +64,22 @@ async function personas(ids?: number[]) {
 const enAlcance = (p: { facultadId: number | null; carreraId: number | null }, f: FiltroInforme) =>
   (!f.carreraId || p.carreraId === f.carreraId) && (!f.facultadId || p.facultadId === f.facultadId);
 
-export async function getOpcionesSeguimiento(): Promise<Resultado<{ cohortes: CohorteActiva[]; facultades: { id: number; nombre: string }[]; carreras: { id: number; nombre: string; facultadId: number }[] }>> {
+export async function getOpcionesSeguimiento(): Promise<Resultado<{ cohortes: CohorteActiva[]; historico: CohorteActiva[]; facultades: { id: number; nombre: string }[]; carreras: { id: number; nombre: string; facultadId: number }[] }>> {
   const alc = await soloAdmin();
   if (!alc) return { success: false, error: "No autorizado" };
   const hoy = hoyIso();
-  const lista = await db.select().from(periodos).where(eq(periodos.activo, true)).orderBy(asc(periodos.inicioRecepcion));
+  // F5 (FECHAS_CRITICAS_COHORTE.md): también las cohortes cerradas a mano o ya finalizadas, para el histórico.
+  const lista = await db.select().from(periodos).orderBy(asc(periodos.inicioRecepcion));
   const egresados = (await personas()).filter((e) => alc.superadmin || e.facultadId === alc.facultadId);
   const idsEgresados = new Set(egresados.map((e) => e.id));
   const props = (lista.length ? await db.select({ periodoId: propuestas.periodoId, estado: propuestas.estado, egresadoId: propuestas.egresadoId }).from(propuestas).where(inArray(propuestas.periodoId, lista.map((p) => p.id))) : [])
     .filter((p) => alc.superadmin || idsEgresados.has(p.egresadoId));
-  const cohortes: CohorteActiva[] = lista.map((p) => {
-    const fechas = { inicioRecepcion: p.inicioRecepcion, finRecepcion: p.finRecepcion, maxInicioProceso: p.maxInicioProceso, maxInformeFinal: p.maxInformeFinal, maxAprobacionFinal: p.maxAprobacionFinal };
+  const todas: (CohorteActiva & { activo: boolean })[] = lista.map((p) => {
+    const fechas = { inicioRecepcion: p.inicioRecepcion, finRecepcion: p.finRecepcion, maxInicioProceso: p.maxInicioProceso, maxInformeFinal: p.maxInformeFinal, maxAprobacionFinal: p.maxAprobacionFinal, finPeriodoAdministrativo: p.finPeriodoAdministrativo };
     const fase = faseCohorte(fechas, hoy);
     const deCohorte = props.filter((x) => x.periodoId === p.id && x.estado !== "anulada");
     return {
-      id: p.id, nombre: p.nombre, fase, nombreFase: NOMBRE_FASE[fase], grupo: grupoFase(fase), fechas,
+      id: p.id, nombre: p.nombre, fase, nombreFase: NOMBRE_FASE[fase], grupo: grupoFase(fase), fechas, activo: p.activo,
       potenciales: egresados.filter((e) => e.cohorte === p.nombre && e.activo).length,
       propuestas: deCohorte.length,
       enEjecucion: deCohorte.filter((x) => x.estado === "en_ejecucion").length,
@@ -86,7 +89,15 @@ export async function getOpcionesSeguimiento(): Promise<Resultado<{ cohortes: Co
     .filter((x) => alc.superadmin || x.id === alc.facultadId);
   const cars = (await db.select({ id: carreras.id, nombre: carreras.nombre, facultadId: carreras.facultadId }).from(carreras).where(eq(carreras.activo, true)).orderBy(asc(carreras.nombre)))
     .filter((x) => alc.superadmin || x.facultadId === alc.facultadId);
-  return { success: true, datos: { cohortes, facultades: facs, carreras: cars } };
+  // Activas: las que el administrador tiene activas y no han finalizado. Histórico: las finalizadas y las cerradas a mano
+  // que llegaron a recibir propuestas o ya pasaron su cierre administrativo (las que nunca se usaron no aparecen).
+  const sinActivo = ({ activo: _a, ...c }: CohorteActiva & { activo: boolean }): CohorteActiva => c;
+  const cohortes = todas.filter((c) => c.activo && c.fase !== "finalizada").map(sinActivo);
+  const historico = todas
+    .filter((c) => !(c.activo && c.fase !== "finalizada") && (c.propuestas > 0 || hoy > c.fechas.finPeriodoAdministrativo))
+    .reverse()
+    .map(sinActivo);
+  return { success: true, datos: { cohortes, historico, facultades: facs, carreras: cars } };
 }
 
 // ── Informe 1 de la cohorte que comienza: recepción de propuestas ──
@@ -318,7 +329,8 @@ export async function getInformeFinalizando(periodoId: number, filtro: FiltroInf
   ]);
   const gente = await personas([...new Set([...props.flatMap((p) => [p.egresadoId, p.asesorId]), ...miembros.map((m) => m.egresadoId)].filter((x): x is number => !!x))]);
   const persona = (id: number | null) => gente.find((g) => g.id === id);
-  const limites = limitesInformes(periodo);
+  // F2 (FECHAS_CRITICAS_COHORTE.md): fechas máximas hacia atrás desde el fin técnico, con la forma de cada ficha.
+  const limites = fechasMaximasInformes(periodo.maxAprobacionFinal, FORMA_COMUN).map((i) => i.limite);
   const idsEmpresas = [...new Set(props.map((p) => p.empresaId).filter((x): x is number => !!x))];
   const listaEmpresas = idsEmpresas.length
     ? await db.select({ id: empresas.id, nombre: empresas.nombre, habilitada: empresas.habilitada }).from(empresas).where(inArray(empresas.id, idsEmpresas))
@@ -328,10 +340,13 @@ export async function getInformeFinalizando(periodoId: number, filtro: FiltroInf
     return !!d?.etapas?.some((e) => e.tipo === "informe_final");
   };
   // Períodos de la ejecución según la ficha (columnas del plan son subperíodos; un informe por período).
-  const periodosDe = (versionId: number | null) => {
-    const d = defs.find((x) => x.id === versionId)?.definicion as { etapas?: { tipo: string; periodos?: number }[] } | undefined;
-    const n = Number(d?.etapas?.find((e) => e.tipo === "ejecucion")?.periodos);
-    return Number.isInteger(n) && n > 0 ? Math.min(n, 36) : 5;
+  const formaDe = (versionId: number | null) => {
+    const d = defs.find((x) => x.id === versionId)?.definicion as { etapas?: { tipo: string; periodos?: number; duracionPeriodo?: number; unidad?: "dias" | "meses" }[] } | undefined;
+    const e = d?.etapas?.find((x) => x.tipo === "ejecucion");
+    const n = Number(e?.periodos);
+    const dur = Number(e?.duracionPeriodo);
+    if (!e || !Number.isInteger(n) || n < 1 || !Number.isInteger(dur) || dur < 1) return FORMA_COMUN;
+    return formaDeEjecucion({ periodos: Math.min(n, 36), duracionPeriodo: dur, unidad: e.unidad === "meses" ? "meses" : "dias" });
   };
 
   const filas: FilaSeguimiento[] = [];
@@ -352,16 +367,20 @@ export async function getInformeFinalizando(periodoId: number, filtro: FiltroInf
       const quinto = mensuales.find((m) => m.propuestaId === p.id && m.numero === 5);
       informeFinal = quinto?.estado === "aprobado" ? "aprobado" : quinto && quinto.estado !== "redactando" ? "entregado" : "pendiente";
     } else {
-      // Proyecto e investigación: un informe por período del plan y, si la ficha lo pide, el informe final por capítulos.
-      const nPeriodos = periodosDe(p.fichaVersionId);
-      entregas = Array.from({ length: nPeriodos }, (_, i) => {
+      // Proyecto e investigación: un informe por período del plan. F2 (D3, 6-dic-2026): el del último período es el informe
+      // final; si la ficha tiene la etapa «Informe final», ese documento lo reemplaza.
+      const forma = formaDe(p.fichaVersionId);
+      const nPeriodos = forma.periodos;
+      const limitesFicha = fechasMaximasInformes(periodo.maxAprobacionFinal, forma).map((i) => i.limite);
+      const conFinal = conInformeFinal(p.fichaVersionId);
+      entregas = Array.from({ length: conFinal ? nPeriodos - 1 : nPeriodos }, (_, i) => {
         const envios = delPlan.filter((x) => x.propuestaId === p.id && x.periodo === i + 1);
         const primero = envios.map((x) => dia(x.enviadoEn)!).sort()[0] ?? null;
-        return { nombre: `Informe del período ${i + 1}`, limite: limites[Math.min(i, 4)], enviado: primero, observado: envios.some((x) => x.estado === "observado") };
+        return { nombre: i + 1 === nPeriodos ? "Informe final" : `Informe del período ${i + 1}`, limite: limitesFicha[i], enviado: primero, observado: envios.some((x) => x.estado === "observado") };
       });
       const fin = finales.find((x) => x.propuestaId === p.id);
-      if (conInformeFinal(p.fichaVersionId)) {
-        entregas.push({ nombre: "Informe final", limite: periodo.maxInformeFinal, enviado: fin && fin.estado !== "redactando" ? dia(fin.entregadoEn) : null, observado: false });
+      if (conFinal) {
+        entregas.push({ nombre: "Informe final", limite: limitesFicha[nPeriodos - 1], enviado: fin && fin.estado !== "redactando" ? dia(fin.entregadoEn) : null, observado: false });
         informeFinal = fin?.estado === "aprobado" ? "aprobado" : fin?.estado === "entregado" ? "entregado" : "pendiente";
       } else {
         const ultimo = delPlan.filter((x) => x.propuestaId === p.id && x.periodo === nPeriodos);
@@ -404,6 +423,11 @@ export async function getInformeFinalizando(periodoId: number, filtro: FiltroInf
 
 export interface ResumenCierre {
   corte: string;
+  /** F5: preliminar antes de la fecha 6; «Informe de cierre» los 10 días siguientes; después, histórico. */
+  disponibilidad: ReturnType<typeof estadoInformeCierre>;
+  fechaCierre: string;
+  /** F5: casos especiales para el decanato (los mismos de la pestaña «Casos especiales»). */
+  casos: FilaCasoEspecial[];
   trabajos: number;
   egresados: number;
   finalizaron: number;
@@ -418,8 +442,14 @@ export interface ResumenCierre {
  */
 export async function getResumenCierre(periodoId: number, filtro: FiltroInforme): Promise<Resultado<ResumenCierre>> {
   const hoy = hoyIso();
-  const r = await getInformeFinalizando(periodoId, { ...filtro, hasta: filtro.hasta || hoy });
+  const [periodo] = await db.select({ f6: periodos.finPeriodoAdministrativo }).from(periodos).where(eq(periodos.id, periodoId));
+  if (!periodo) return { success: false, error: "La cohorte no existe." };
+  // F5: la fecha 6 es el cierre: después de ella, el corte automático es la fecha 6 (no hoy).
+  const disponibilidad = estadoInformeCierre({ finPeriodoAdministrativo: String(periodo.f6) }, hoy);
+  const r = await getInformeFinalizando(periodoId, { ...filtro, hasta: filtro.hasta || disponibilidad.corte });
   if (!r.success) return r;
+  const casos = await getCasosEspeciales(periodoId, filtro);
+  if (!casos.success) return casos;
   const filas = r.datos.filas;
   const personasDe = (f: FilaSeguimiento) => 1 + f.integrantes.length;
   const fin = (f: FilaSeguimiento) => f.estado === "terminado";
@@ -431,6 +461,9 @@ export async function getResumenCierre(periodoId: number, filtro: FiltroInforme)
     success: true,
     datos: {
       corte: r.datos.corte,
+      disponibilidad,
+      fechaCierre: String(periodo.f6),
+      casos: casos.datos.filas,
       trabajos: filas.length,
       egresados: suma(filas, personasDe),
       finalizaron: suma(filas.filter(fin), personasDe),
@@ -446,4 +479,109 @@ export async function getResumenCierre(periodoId: number, filtro: FiltroInforme)
       })).sort((a, b) => Number(a.sigue) - Number(b.sigue) || a.empresa.localeCompare(b.empresa, "es")),
     },
   };
+}
+
+// ── F4 (FECHAS_CRITICAS_COHORTE.md): casos especiales de la cohorte ───────────────────────────────────────────────
+
+export interface FilaCasoEspecial {
+  propuestaId: number;
+  numero: number;
+  titulo: string;
+  modalidad: string;
+  egresado: string;
+  carrera: string;
+  asesor: string;
+  /** null: la propuesta ya no está en proceso (por ejemplo, tiene solo una aprobación fuera de fecha y se rechazó). */
+  situacion: SituacionCierre | null;
+  /** Sigue con autorización vigente. */
+  autorizada: boolean;
+  /** Días desde la fecha 5 (retraso técnico) o la 6 (fuera de proceso). */
+  dias: number | null;
+  /**
+   * F5: días de retraso técnico del trabajo: hasta la aprobación del informe final si terminó tarde; si no terminó, hasta
+   * hoy (o hasta la fecha 6, si quedó fuera de proceso sin autorización). null si no tuvo retraso técnico.
+   */
+  diasRetrasoTecnico: number | null;
+  informeFinal: "aprobado" | "enviado" | "sin_enviar";
+  /** Fecha en que se aprobó el informe final (cierre del período técnico del trabajo) y si fue dentro de la fecha 5. */
+  cierreTecnico: string | null;
+  cierreATiempo: boolean | null;
+  autorizaciones: { tipo: TipoAutorizacion; nombre: string; vigente: boolean; motivo: string; referenciaAval: string | null; otorgadaPor: string | null; otorgadaEn: string; revocadaEn: string | null }[];
+}
+
+/** Día en El Salvador (UTC−6) de un instante ISO. */
+const diaSV = (iso: string) => new Date(Date.parse(iso) - 6 * 3_600_000).toISOString().slice(0, 10);
+
+const ESTADOS_CIERRE = ["aprobada", "primer_contacto_completado", "en_ejecucion", "finalizada"];
+
+/**
+ * Trabajos de la cohorte en retraso técnico o fuera de proceso, los que terminaron después de la fecha 5 y los que
+ * tienen alguna autorización, con el resumen de cómo cerró cada trabajo su período técnico (base de los pagos).
+ */
+export async function getCasosEspeciales(periodoId: number, filtro: FiltroInforme): Promise<Resultado<{
+  hoy: string; finTecnico: string; finAdministrativo: string; filas: FilaCasoEspecial[];
+  resumen: { trabajos: number; aTiempo: number; despues: number; retraso: number; fuera: number; autorizados: number };
+}>> {
+  const alc = await soloAdmin();
+  if (!alc) return { success: false, error: "No autorizado" };
+  filtro = conAlcance(alc, filtro);
+  const [periodo] = await db.select().from(periodos).where(eq(periodos.id, periodoId));
+  if (!periodo) return { success: false, error: "La cohorte no existe." };
+  const hoy = hoyIso();
+  const finTecnico = String(periodo.maxAprobacionFinal);
+  const finAdministrativo = String(periodo.finPeriodoAdministrativo ?? periodo.maxAprobacionFinal);
+
+  const deCohorte = await db.select().from(propuestas).where(eq(propuestas.periodoId, periodoId));
+  const ids = deCohorte.length ? deCohorte.map((p) => p.id) : [-1];
+  const conAutorizacion = new Set((await db.select({ propuestaId: autorizacionesCohorte.propuestaId }).from(autorizacionesCohorte).where(inArray(autorizacionesCohorte.propuestaId, ids))).map((a) => a.propuestaId));
+  const props = deCohorte.filter((p) => ESTADOS_CIERRE.includes(p.estado) || conAutorizacion.has(p.id));
+  const gente = await personas([...new Set(props.flatMap((p) => [p.egresadoId, p.asesorId]).filter((x): x is number => !!x))]);
+  const persona = (id: number | null) => gente.find((g) => g.id === id);
+
+  const resumen = { trabajos: 0, aTiempo: 0, despues: 0, retraso: 0, fuera: 0, autorizados: 0 };
+  const filas: FilaCasoEspecial[] = [];
+  for (const p of props) {
+    const eg = persona(p.egresadoId);
+    if (!enAlcance({ facultadId: eg?.facultadId ?? null, carreraId: eg?.carreraId ?? null }, filtro)) continue;
+    const c = ESTADOS_CIERRE.includes(p.estado) ? await cierreDePropuesta(p.id) : null;
+    const auts = conAutorizacion.has(p.id) ? await autorizacionesDePropuesta(p.id) : [];
+    const cierreTecnico = c?.informe.aprobadoEn ?? null;
+    const cierreATiempo = cierreTecnico ? cierreTecnico <= finTecnico : null;
+    if (c) {
+      resumen.trabajos++;
+      if (c.situacion === "terminado") resumen[cierreATiempo === false ? "despues" : "aTiempo"]++;
+      if (c.situacion === "retraso_tecnico") resumen.retraso++;
+      if (c.situacion === "fuera_proceso") resumen.fuera++;
+      if (c.autorizada) resumen.autorizados++;
+    }
+    const especial = (c && (c.situacion === "retraso_tecnico" || c.situacion === "fuera_proceso")) || auts.length > 0 || cierreATiempo === false;
+    if (!especial) continue;
+    const dias = !c ? null
+      : c.situacion === "fuera_proceso" ? Math.round((Date.parse(hoy) - Date.parse(finAdministrativo)) / 86_400_000)
+      : c.situacion === "retraso_tecnico" ? Math.round((Date.parse(hoy) - Date.parse(finTecnico)) / 86_400_000)
+      : null;
+    const hastaRetraso = cierreATiempo === false ? cierreTecnico!
+      : c && (c.situacion === "retraso_tecnico" || c.situacion === "fuera_proceso") ? (c.situacion === "fuera_proceso" && !c.autorizada ? finAdministrativo : hoy)
+      : null;
+    filas.push({
+      propuestaId: p.id,
+      diasRetrasoTecnico: hastaRetraso ? Math.round((Date.parse(hastaRetraso) - Date.parse(finTecnico)) / 86_400_000) : null,
+      numero: p.numero,
+      titulo: p.titulo ?? "Sin título",
+      modalidad: p.tipo,
+      egresado: eg?.nombre ?? "—",
+      carrera: eg?.carrera ?? "—",
+      asesor: persona(p.asesorId)?.nombre ?? "Sin asesor",
+      situacion: c?.situacion ?? null,
+      autorizada: c?.autorizada ?? false,
+      dias,
+      informeFinal: c?.informe.terminado ? "aprobado" : c?.informe.finalEnviado ? "enviado" : "sin_enviar",
+      cierreTecnico,
+      cierreATiempo,
+      autorizaciones: auts.map((a) => ({ tipo: a.tipo, nombre: NOMBRE_AUTORIZACION[a.tipo], vigente: a.vigente, motivo: a.motivo, referenciaAval: a.referenciaAval, otorgadaPor: a.otorgadaPor, otorgadaEn: diaSV(a.otorgadaEn), revocadaEn: a.revocadaEn ? diaSV(a.revocadaEn) : null })),
+    });
+  }
+  const orden: Record<string, number> = { fuera_proceso: 0, retraso_tecnico: 1, terminado: 2, en_plazo: 3 };
+  filas.sort((a, b) => (orden[a.situacion ?? ""] ?? 4) - (orden[b.situacion ?? ""] ?? 4) || (b.dias ?? 0) - (a.dias ?? 0));
+  return { success: true, datos: { hoy, finTecnico, finAdministrativo, filas, resumen } };
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { trabajoHabilitado } from "@/lib/reglasCohorteServidor";
 import { db } from "@/lib/db";
 import { propuestas, documentosPropuesta } from "@/lib/schema";
 import { eq, and } from "drizzle-orm";
@@ -108,6 +109,9 @@ export async function uploadDocumentoPropuesta(
     if (isNaN(propuestaId) || !propuestaId || !tipo || !archivo) {
       return { success: false, error: "Faltan datos requeridos o el archivo es inválido para subir el documento." };
     }
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId);
+    if (bloqueoF4) return { success: false, error: bloqueoF4 };
 
     const arrayBuffer = await archivo.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
@@ -145,6 +149,10 @@ export async function uploadDocumentoPropuesta(
       });
     }
 
+    // F3b: si era lo último que faltaba (y ya pasaron los 21 días), la ejecución inicia sola.
+    const { iniciarSiCorresponde } = await import("@/lib/inicioEjecucionServidor");
+    await iniciarSiCorresponde([propuestaId]).catch((e) => console.error("Inicio automático:", e));
+
     revalidatePath(`/coordinador/propuestas/${propuestaId}`);
     revalidatePath("/coordinador");
 
@@ -164,6 +172,8 @@ export async function deleteDocumentoPropuesta(propuestaIdOrDocId: number, tipoO
 
     if (typeof tipoOrPropId === "string") {
       const propuestaId = propuestaIdOrDocId;
+      const bloqueoF4 = await trabajoHabilitado(propuestaId);
+      if (bloqueoF4) return { success: false, error: bloqueoF4 };
       const targetTipo = tipoOrPropId.trim().toLowerCase();
 
       const allPropDocs = await db

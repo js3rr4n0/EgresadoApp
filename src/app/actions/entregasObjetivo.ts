@@ -3,6 +3,7 @@
 // Productos por objetivo específico (notas del 13-nov-2026). Cuando todas las actividades de un objetivo llegan al
 // 100 %, quien lo tiene a cargo entrega los productos prometidos en el plan y la conclusión del objetivo; el asesor
 // revisa todo junto (aprueba o pide correcciones). Las reglas puras están en lib/fichas/entregasObjetivo.ts.
+import { trabajoHabilitado } from "@/lib/reglasCohorteServidor";
 import { db } from "@/lib/db";
 import { entregasObjetivo, notificaciones, productosObjetivo, propuestas } from "@/lib/schema";
 import { getSession } from "@/lib/session";
@@ -68,6 +69,9 @@ export async function guardarEntregaObjetivo(
   modificacion: { tipo: string | null; texto: string } = { tipo: null, texto: "" }
 ): Promise<Resultado> {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId, "informe_final");
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const res = await getEjecucionProyecto(propuestaId);
     if (!res.success) return res;
     const { plan, periodoActual } = res.datos;
@@ -118,6 +122,9 @@ export async function guardarEntregaObjetivo(
 
 export async function subirProductoObjetivo(propuestaId: number, objetivoId: string, producto: number, formData: FormData): Promise<Resultado> {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId, "informe_final");
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const res = await getEjecucionProyecto(propuestaId);
     if (!res.success) return res;
     const { plan } = res.datos;
@@ -147,6 +154,9 @@ export async function subirProductoObjetivo(propuestaId: number, objetivoId: str
 
 export async function eliminarProductoObjetivo(propuestaId: number, objetivoId: string, archivoId: number): Promise<Resultado> {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId, "informe_final");
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const res = await getEjecucionProyecto(propuestaId);
     if (!res.success) return res;
     const ctx = contexto(res.datos, objetivoId);
@@ -174,6 +184,9 @@ export async function revisarEntregaObjetivo(
   // Revisión del asesor R3: comentarios por producto, sobre frases y casillas, con el nombre de cada apartado.
   estructurados?: { comentarios: ComentariosRevision; etiquetas: Record<string, string> }
 ): Promise<Resultado> {
+  // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+  const bloqueoF4 = await trabajoHabilitado(propuestaId, "informe_final");
+  if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
   const session = await getSession();
   if (!session || session.rol !== "asesor") return { success: false, error: "No autorizado" };
   const res = await getEjecucionProyecto(propuestaId);

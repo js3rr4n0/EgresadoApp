@@ -82,6 +82,11 @@ import type { Espacio as EspacioR7 } from "../../src/lib/fichas/tipos";
 import { actividadesCambiadas, codigoActividad, comentariosPorActividad, etiquetasCronograma, leerRevisionCronograma, leerVersionCronograma, seccionActividad, seccionesCronograma, versionCronograma } from "../../src/lib/revision/revisionCronograma";
 import { diasPorColumna, diasRango, problemaTopeAvance, referenciaAvance, referenciaRegistro } from "../../src/lib/fichas/avanceReferencia";
 import { capitulosCambiados, etiquetasPlan, leerRevisionPlan, leerVersionPlan, nodosCambiados, seccionCapitulo, seccionesPlan, textosCapitulos, versionPlan } from "../../src/lib/revision/revisionPlan";
+import { fechaTexto, reglaAprobacion, reglaRecepcion, reglaTrabajo, situacionCierre } from "../../src/lib/fechasCohorte";
+import { avisosFichaEnCohorte, formaDeEjecucion, limiteInforme, FORMA_COMUN, cambiosDeFechas, fechasInformesCohorte, fechasMaximasInformes, revisarFechasCohorte } from "../../src/lib/fechasCohorte";
+import { finProyectado } from "../../src/lib/seguimientoCoordinacion";
+import { estadoInformeCierre, inicioPrevisto } from "../../src/lib/seguimientoCohortes";
+import { fechasPeriodos } from "../../src/lib/seguimientoCoordinacion";
 import { adelantable, periodosPlanificados, ganttPlan, responsables, actividadesDelPeriodo, arrastradasAlPeriodo, avancePorNodo, validarRegistroProyecto, faltaParaAvance, aplanar, cambioNoPermitido, cargaPorIntegrante, numerar, planEjemplo, planIndividual, productosDe, totalesNodo, validarPlanEquipo, type NodoPlan } from "../../src/lib/fichas/planTrabajo";
 
 let fallas = 0;
@@ -1875,20 +1880,25 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
 
 // 44. Seguimiento de cohortes (K1, specs/SEGUIMIENTO_COHORTES.md)
 {
-  const c = { inicioRecepcion: "2026-11-01", finRecepcion: "2026-11-30", maxInicioProceso: "2026-12-21", maxInformeFinal: "2027-05-21", maxAprobacionFinal: "2027-06-21" };
+  // F1 (FECHAS_CRITICAS_COHORTE.md): último mes del período técnico (fecha 5), cierre hasta la fecha 6 e informe de cierre 10 días
+  const c = { inicioRecepcion: "2026-11-01", finRecepcion: "2026-11-30", maxInicioProceso: "2026-12-21", maxInformeFinal: "2027-05-21", maxAprobacionFinal: "2027-06-21", finPeriodoAdministrativo: "2027-07-06" };
   comprobar("Fases de la cohorte según la fecha",
-    faseCohorte(c, "2026-11-10") === "recepcion" && faseCohorte(c, "2026-12-10") === "pre_ejecucion" && faseCohorte(c, "2027-02-01") === "ejecucion"
-    && faseCohorte(c, "2027-05-01") === "ultimo_mes" && faseCohorte(c, "2027-06-01") === "cierre" && faseCohorte(c, "2027-07-01") === "finalizada");
+    faseCohorte(c, "2026-11-10") === "recepcion" && faseCohorte(c, "2026-12-10") === "pre_ejecucion" && faseCohorte(c, "2027-05-01") === "ejecucion"
+    && faseCohorte(c, "2027-06-01") === "ultimo_mes" && faseCohorte(c, "2027-07-01") === "cierre" && faseCohorte(c, "2027-07-10") === "informe_cierre"
+    && faseCohorte(c, "2027-07-17") === "finalizada");
   comprobar("Comenzando y finalizando", grupoFase("pre_ejecucion") === "comenzando" && grupoFase("ultimo_mes") === "finalizando" && grupoFase("finalizada") === null);
   const base = { fechaAprobacion: "2026-12-01", inicioEjecucion: null, cohorte: c };
-  const pendiente = calcularPreEjecucion({ ...base, requisitos: { plan: "2026-12-05", dictamen_propuesta: null, dictamen_plan: null, primer_contacto: "no_aplica" } }, "2026-12-11");
+  const pendiente = calcularPreEjecucion({ ...base, requisitos: { propuesta_aceptada: "no_aplica", plan: "2026-12-05", dictamen_propuesta: null, dictamen_plan: null, primer_contacto: "no_aplica" } }, "2026-12-11");
   comprobar("Pre-ejecución: días, faltantes y requisitos (sin contar los que no aplican)",
     pendiente.diasTranscurridos === 10 && pendiente.diasRestantes === 11 && pendiente.entregados.join() === "plan" && pendiente.pendientes.length === 2 && pendiente.diaCompleto === null);
-  const tarde = calcularPreEjecucion({ ...base, requisitos: { plan: "2026-12-05", dictamen_propuesta: null, dictamen_plan: null, primer_contacto: null } }, "2026-12-31");
+  const tarde = calcularPreEjecucion({ ...base, requisitos: { propuesta_aceptada: "no_aplica", plan: "2026-12-05", dictamen_propuesta: null, dictamen_plan: null, primer_contacto: null } }, "2026-12-31");
   comprobar("Pasados los 21 días: retraso y el fin estimado se corre", tarde.diasRetraso === 9 && tarde.finEstimado > pendiente.finEstimado);
-  const lejos = calcularPreEjecucion({ ...base, requisitos: { plan: null, dictamen_propuesta: null, dictamen_plan: null, primer_contacto: null } }, "2027-03-01");
-  comprobar("Si el fin estimado pasa del período técnico, riesgo de baja", lejos.riesgoBaja && !pendiente.riesgoBaja);
-  const rapido = calcularPreEjecucion({ ...base, requisitos: { plan: "2026-12-03", dictamen_propuesta: "2026-12-06", dictamen_plan: "2026-12-06", primer_contacto: "2026-12-07" } }, "2026-12-20");
+  const lejos = calcularPreEjecucion({ ...base, requisitos: { propuesta_aceptada: "no_aplica", plan: null, dictamen_propuesta: null, dictamen_plan: null, primer_contacto: null } }, "2027-03-01");
+  comprobar("Fin estimado después del período técnico: retraso técnico previsto; después del administrativo: riesgo de baja",
+    lejos.retrasoTecnico && lejos.riesgoBaja && !pendiente.retrasoTecnico && !pendiente.riesgoBaja);
+  const medio = calcularPreEjecucion({ ...base, requisitos: { propuesta_aceptada: "no_aplica", plan: null, dictamen_propuesta: null, dictamen_plan: null, primer_contacto: null } }, "2027-01-25");
+  comprobar("Retraso técnico previsto sin pasar del cierre administrativo", medio.finEstimado === "2027-06-24" && medio.retrasoTecnico && !medio.riesgoBaja);
+  const rapido = calcularPreEjecucion({ ...base, requisitos: { propuesta_aceptada: "no_aplica", plan: "2026-12-03", dictamen_propuesta: "2026-12-06", dictamen_plan: "2026-12-06", primer_contacto: "2026-12-07" } }, "2026-12-20");
   const cumpl = cumplimientoPorDia([rapido, pendiente, tarde]);
   comprobar("Cumplimiento al día 7, 14 y pasados de 21", rapido.diaCompleto === 6 && cumpl.dia7 === 1 && cumpl.dia14 === 1 && cumpl.pasaron21 === 1);
   comprobar("CSV para Excel: BOM, punto y coma y comillas", aCsv([["a;b", 'di "x"'], [1, null]]) === String.fromCharCode(0xfeff) + '"a;b";"di ""x"""' + String.fromCharCode(13, 10) + "1;");
@@ -1907,10 +1917,10 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   comprobar("Seguimiento: retrasado con días y en qué; entregados tarde y observados",
     tarde.estado === "retrasado" && tarde.diasRetraso === 10 && tarde.atrasadoEn.join() === "Informe 3 (10 días)" && tarde.entregadosTarde === 1 && tarde.observados === 1);
   comprobar("Un trabajo terminado no cuenta retraso", calcularSeguimiento(entregas, true, "2026-12-20").estado === "terminado");
-  const c = { inicioRecepcion: "2026-07-01", finRecepcion: "2026-08-01", maxInicioProceso: "2026-09-10", maxInformeFinal: "2027-02-10", maxAprobacionFinal: "2027-03-10" };
+  const c = { inicioRecepcion: "2026-07-01", finRecepcion: "2026-08-01", maxInicioProceso: "2026-09-10", maxInformeFinal: "2027-02-10", maxAprobacionFinal: "2027-03-10", finPeriodoAdministrativo: "2027-03-25" };
   const a = corteAutomatico(c, "2026-11-23");
   comprobar("Corte automático cada 30 días desde el inicio del proceso", a.corte === "2026-11-09" && a.proximo === "2026-12-09" && !a.diario);
-  comprobar("En el último mes el corte es diario", corteAutomatico(c, "2027-01-20").diario && corteAutomatico(c, "2027-01-20").corte === "2027-01-20");
+  comprobar("En el último mes el corte es diario", corteAutomatico(c, "2027-02-20").diario && corteAutomatico(c, "2027-02-20").corte === "2027-02-20" && !corteAutomatico(c, "2027-01-20").diario);
   comprobar("Asesor disponible, terminando u ocupado",
     disponibilidadAsesor([{ estado: "terminado", soloFalta: "mas" }]) === "disponible"
     && disponibilidadAsesor([{ estado: "terminado", soloFalta: "mas" }, { estado: "al_dia", soloFalta: "final" }]) === "terminando"
@@ -2217,12 +2227,12 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
 
 // Panel del asesor (27-nov-2026, S1): etapa, responsables de los 21 días y orden por urgencia
 {
-  const req = { plan: null, dictamen_propuesta: "2026-12-01", dictamen_plan: null, primer_contacto: "no_aplica" } as const;
+  const req = { propuesta_aceptada: "no_aplica", plan: null, dictamen_propuesta: "2026-12-01", dictamen_plan: null, primer_contacto: "no_aplica" } as const;
   comprobar("S1: etapa según el estado", etapaDe("coordinador_asignado") === "revision" && etapaDe("redactando") === "ajustes" && etapaDe("aprobada") === "pre_ejecucion" && etapaDe("en_ejecucion") === "ejecucion" && etapaDe("anulada") === "cerrado");
   comprobar("S1: los cerrados no van a ninguna pestaña", pestanaDe("cerrado") === null && pestanaDe("ajustes") === "propuesta" && pestanaDe("ejecucion") === "ejecucion");
   const rp = requisitosProceso("proyecto", req, "redactando");
   const re = requisitosProceso("proyecto", req, "enviado");
-  comprobar("S1: el plan es del equipo hasta que lo envía; luego le toca al asesor", rp[0].responsable === "equipo" && re[0].responsable === "asesor" && rp[1].responsable === "asesor");
+  comprobar("S1: el plan es del equipo hasta que lo envía; luego le toca al asesor", rp.find((x) => x.clave === "plan")!.responsable === "equipo" && re.find((x) => x.clave === "plan")!.responsable === "asesor" && rp.find((x) => x.clave === "dictamen_propuesta")!.responsable === "asesor");
   comprobar("S1: pendientes del asesor (solo los suyos y no los «no aplica»)", pendientesAsesor("pre_ejecucion", rp) === 1 && pendientesAsesor("pre_ejecucion", re) === 2 && pendientesAsesor("revision", rp) === 1 && pendientesAsesor("ejecucion", rp) === 0);
   const orden = [{ pendientesAsesor: 0, diasRestantes: 2, numero: 1 }, { pendientesAsesor: 1, diasRestantes: 10, numero: 2 }, { pendientesAsesor: 1, diasRestantes: -3, numero: 3 }].sort(compararUrgencia).map((x) => x.numero).join(",");
   comprobar("S1: primero lo que espera al asesor y con menos días", orden === "3,2,1");
@@ -2230,8 +2240,8 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
 
 // Seguimiento del coordinador (30-nov-2026, G1 y G2): semáforo y a quién le toca
 {
-  const req = requisitosProceso("proyecto", { plan: null, dictamen_propuesta: "2026-12-01", dictamen_plan: null, primer_contacto: "no_aplica" }, "redactando");
-  const completos = requisitosProceso("proyecto", { plan: "2026-12-01", dictamen_propuesta: "2026-12-01", dictamen_plan: "2026-12-02", primer_contacto: "no_aplica" }, "aprobado");
+  const req = requisitosProceso("proyecto", { propuesta_aceptada: "no_aplica", plan: null, dictamen_propuesta: "2026-12-01", dictamen_plan: null, primer_contacto: "no_aplica" }, "redactando");
+  const completos = requisitosProceso("proyecto", { propuesta_aceptada: "no_aplica", plan: "2026-12-01", dictamen_propuesta: "2026-12-01", dictamen_plan: "2026-12-02", primer_contacto: "no_aplica" }, "aprobado");
   const a1 = turnosAntes("pre_ejecucion", req);
   comprobar("G2: cada requisito pendiente dice a quién le toca", a1.filter((t) => t.quien === "egresado").length === 1 && a1.filter((t) => t.quien === "asesor").length === 1);
   comprobar("G2: con los requisitos completos le toca a coordinación dar inicio", turnosAntes("pre_ejecucion", completos).map((t) => t.quien).join() === "coordinacion");
@@ -2303,7 +2313,7 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   comprobar("SC2: pre-ejecución desde el día 15 con requisitos pendientes = en riesgo", r({ preEjecucion: { dia: 15, faltan: 2 } }).semaforo === "riesgo" && r({ preEjecucion: { dia: 14, faltan: 2 } }).semaforo === "a_tiempo" && r({ preEjecucion: { dia: 18, faltan: 0 } }).semaforo === "a_tiempo");
   comprobar("SC2: avance 15 puntos o más por debajo de lo esperado = en riesgo", r({ avance: { real: 30, esperado: 45 } }).semaforo === "riesgo" && r({ avance: { real: 31, esperado: 45 } }).semaforo === "a_tiempo");
   comprobar("SC2: último mes del período técnico sin informe final = atrasado; con informe enviado, no", r({ hoy: "2027-06-05" }).semaforo === "atrasado" && r({ hoy: "2027-06-05", informeFinalEnviado: true }).semaforo === "a_tiempo" && r({ hoy: "2027-05-30" }).semaforo === "a_tiempo");
-  comprobar("SC2: fin estimado después del cierre administrativo = fuera de proceso", r({ finEstimado: "2027-08-02" }).semaforo === "fuera" && r({ finEstimado: "2027-07-31" }).semaforo === "a_tiempo");
+  comprobar("SC2: fin estimado después del cierre administrativo = fuera de proceso", r({ finEstimado: "2027-08-02" }).semaforo === "fuera" && r({ finEstimado: "2027-07-31" }).semaforo === "atrasado" && r({ finEstimado: "2027-06-30" }).semaforo === "a_tiempo");
   comprobar("SC2: pasó el cierre administrativo sin informe final aprobado = fuera de proceso", r({ hoy: "2027-08-01", informeFinalEnviado: true }).semaforo === "fuera");
   comprobar("SC2: informe final aprobado = a tiempo aunque haya etapas vencidas", r({ terminado: true, hoy: "2027-08-01", etapas: [et("Visita", "2027-01-01")] }).semaforo === "a_tiempo");
   comprobar("SC2: fuera de proceso pesa más que atrasado", r({ finEstimado: "2027-09-01", etapas: [et("Informe #1", "2027-01-01")] }).semaforo === "fuera");
@@ -2356,7 +2366,7 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
 
 // 57. Correcciones al plan (notas del 3-dic-2026, punto 5): el plan enviado se destaca para el asesor (VP3: el acceso lleva a la pestaña «Plan de trabajo»)
 {
-  const req = { plan: null, dictamen_propuesta: null, dictamen_plan: null, primer_contacto: "no_aplica" } as const;
+  const req = { propuesta_aceptada: "no_aplica", plan: null, dictamen_propuesta: null, dictamen_plan: null, primer_contacto: "no_aplica" } as const;
   const nuevo = requisitosProceso("proyecto", { ...req }, "enviado", { propuestaId: 70 }).find((r) => r.clave === "plan")!;
   const reenv = requisitosProceso("investigacion", { ...req }, "enviado", { propuestaId: 71, reenviado: true }).find((r) => r.clave === "plan")!;
   const obs = requisitosProceso("proyecto", { ...req }, "observado", { propuestaId: 70 }).find((r) => r.clave === "plan")!;
@@ -2434,9 +2444,106 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
 // 61. Plan de trabajo firmado también en proyecto e investigación (6-dic-2026, specs/VER_PROGRESO_ASESOR.md §11)
 {
   comprobar("Plan firmado: en proyecto e investigación el requisito pide el plan aprobado y el firmado, con la fecha del último", planConFicha("2026-12-01", null) === null && planConFicha(null, "2026-12-01") === null && planConFicha("2026-12-01", "2026-12-03") === "2026-12-03" && planConFicha("2026-12-05", "2026-12-03") === "2026-12-05");
-  const req = { plan: null, dictamen_propuesta: null, dictamen_plan: null, primer_contacto: "no_aplica" } as const;
+  const req = { propuesta_aceptada: "no_aplica", plan: null, dictamen_propuesta: null, dictamen_plan: null, primer_contacto: "no_aplica" } as const;
   const aprobado = requisitosProceso("investigacion", { ...req }, "aprobado").find((r) => r.clave === "plan")!;
   comprobar("Plan firmado: con el plan aprobado, le toca al asesor subir el firmado", aprobado.responsable === "asesor" && aprobado.accion === "Sube el plan de trabajo firmado." && !aprobado.destacar);
+}
+
+// 62. Fechas críticas de la cohorte (F1, specs/FECHAS_CRITICAS_COHORTE.md)
+{
+  const fin = "2027-08-21";
+  const comun = fechasMaximasInformes(fin, FORMA_COMUN);
+  comprobar("F1: forma común (5 × 30): hacia atrás desde el fin técnico, el quinto es el final consolidado",
+    comun.map((i) => i.limite).join() === "2027-04-23,2027-05-23,2027-06-22,2027-07-22,2027-08-21" && comun[4].final && !comun[3].final);
+  const otra = fechasMaximasInformes(fin, formaDeEjecucion({ periodos: 3, duracionPeriodo: 2, unidad: "meses" }));
+  comprobar("F2: ficha de 3 períodos de 2 meses (60 días): el tercero es el final, en el fin técnico; los demás cada 60 días hacia atrás",
+    otra.length === 3 && otra[2].final && otra[2].limite === fin && otra[1].limite === "2027-06-22" && otra[0].limite === "2027-04-23" && !otra[1].final);
+  comprobar("F2: límite de un informe por número (fuera de rango, el más cercano)", limiteInforme(fin, FORMA_COMUN, 5) === fin && limiteInforme(fin, FORMA_COMUN, 9) === fin && limiteInforme(fin, FORMA_COMUN, 1) === "2027-04-23");
+  const cohorte = fechasInformesCohorte(fin);
+  comprobar("F1: la cohorte guarda las cinco fechas de la forma común y la visita entre los informes 2 y 3",
+    cohorte.maxInformeFinal === fin && cohorte.maxPrimerInforme === "2027-04-23" && cohorte.visitaAsesorInicio === cohorte.maxSegundoInforme && cohorte.visitaAsesorFin === cohorte.maxTercerInforme);
+  const ok = { inicioRecepcion: "2026-12-10", finRecepcion: "2027-01-31", maxAprobacionPropuesta: "2027-02-21", maxInicioProceso: "2027-02-21", maxAprobacionFinal: "2027-08-21", finPeriodoAdministrativo: "2027-09-05" };
+  const r = revisarFechasCohorte(ok);
+  comprobar("F1: fechas en orden, 15 días de cierre y 181 días de ejecución: sin errores ni avisos", r.errores.length === 0 && r.avisos.length === 0);
+  comprobar("F1: falta la fecha 6: error que la nombra", revisarFechasCohorte({ ...ok, finPeriodoAdministrativo: "" }).errores[0]?.includes("período administrativo") === true);
+  comprobar("F1: el cierre administrativo antes del técnico es error", revisarFechasCohorte({ ...ok, finPeriodoAdministrativo: "2027-08-20" }).errores.length === 1);
+  comprobar("F1: aprobación antes del fin de recepción es error", revisarFechasCohorte({ ...ok, maxAprobacionPropuesta: "2027-01-20" }).errores.length === 1);
+  const largo = revisarFechasCohorte({ ...ok, finPeriodoAdministrativo: "2027-09-20" });
+  comprobar("F1: 30 días entre los cierres es aviso, no error", largo.errores.length === 0 && largo.avisos.length === 1 && largo.avisos[0].includes("30 días"));
+  comprobar("F1: si la forma común no cabe entre el inicio mínimo y el fin técnico, aviso", revisarFechasCohorte({ ...ok, maxAprobacionFinal: "2027-06-21", finPeriodoAdministrativo: "2027-07-06" }).avisos.some((a) => a.includes("necesita 150")));
+  comprobar("F1: bitácora con las fechas que cambiaron", cambiosDeFechas(ok, { ...ok, finPeriodoAdministrativo: "2027-09-04" }).join() === "Finalización del período administrativo: 2027-09-05 → 2027-09-04");
+  comprobar("F1: fin técnico = fecha 5 y fin administrativo = fecha 6 en el seguimiento del coordinador",
+    JSON.stringify(fechasPeriodos({ maxAprobacionFinal: "2027-08-21", finPeriodoAdministrativo: "2027-09-05" })) === JSON.stringify({ finTecnico: "2027-08-21", finAdministrativo: "2027-09-05" }));
+
+  // F2: aviso al habilitar (D4), final proyectado, retraso técnico previsto y visita desde el hito (D5).
+  const coh = { nombre: "C1", maxInicioProceso: "2027-02-21", maxAprobacionFinal: "2027-08-21" };
+  const ejec = (periodos: number, duracionPeriodo: number, unidad: "dias" | "meses", hitos: unknown[] = []) => ({ tipo: "ejecucion", periodos, duracionPeriodo, unidad, hitos });
+  comprobar("F2: ficha de 5 × 30 en una cohorte de 181 días: sin avisos", avisosFichaEnCohorte({ etapas: [ejec(5, 30, "dias")] }, coh).length === 0);
+  comprobar("F2: ficha de 7 meses no cabe: aviso con los días", avisosFichaEnCohorte({ etapas: [ejec(7, 1, "meses")] }, coh)[0]?.includes("210 días") === true);
+  comprobar("F2: hito que termina después de la ejecución: aviso; los de «antes» no cuentan",
+    avisosFichaEnCohorte({ etapas: [ejec(5, 30, "dias", [{ nombre: "Visita", momento: "durante", desde: 90, hasta: 160 }, { nombre: "Carta", momento: "antes", desde: 1, hasta: 400 }])] }, coh).length === 1);
+  comprobar("F2: dos etapas de ejecución: aviso", avisosFichaEnCohorte({ etapas: [ejec(5, 30, "dias"), ejec(2, 30, "dias")] }, coh).some((a) => a.includes("2 etapas")));
+  const inf = (nombre: string, limite: string, cumplida = false) => ({ clave: "informe", nombre, limite, cumplida, quien: "egresado" as const });
+  const etapasF = [inf("Informe #1", "2027-04-23", true), inf("Informe #2", "2027-05-23"), inf("Informe final", "2027-08-21")];
+  comprobar("F2: sin retraso, el final proyectado es la fecha del informe final", finProyectado(etapasF, "2027-05-20") === "2027-08-21");
+  comprobar("F2: 10 días de retraso en un informe corren el final 10 días", finProyectado(etapasF, "2027-06-02") === "2027-08-31");
+  comprobar("F2: sin informes no hay final proyectado", finProyectado([], "2027-06-02") === null);
+  const est = estadoTrabajo({ hoy: "2027-06-02", etapas: etapasF, periodos: { finTecnico: "2027-08-21", finAdministrativo: "2027-09-05" }, informeFinalEnviado: false, terminado: false, finEstimado: "2027-08-31", preEjecucion: null, avance: null });
+  comprobar("F2: final proyectado después del fin técnico = atrasado, «Retraso técnico previsto»", est.semaforo === "atrasado" && est.motivo.startsWith("Retraso técnico previsto"));
+  comprobar("F2: visita desde el hito de la ficha (en meses, 30 días); sin hito, la de la fase 1",
+    JSON.stringify(reglasDeDefinicion({ etapas: [{ ...ejec(5, 1, "meses", [{ tipo: "visita", desde: 2, hasta: 3 }]) }] }).visita) === JSON.stringify({ desde: 60, hasta: 90 }) &&
+    JSON.stringify(reglasDeDefinicion({ etapas: [ejec(5, 30, "dias")] }).visita) === JSON.stringify(REGLAS_FASE1.visita));
+
+  // F3: reglas de entrada (recepción, aprobación e inicio).
+  const c3 = { ...ok, nombre: "C1-2027" };
+  comprobar("F3: fecha en texto", fechaTexto("2027-02-21") === "21 de febrero de 2027");
+  comprobar("F3: antes de la fecha 1 no se inicia ni se envía por primera vez; el mensaje dice cuándo abre",
+    reglaRecepcion(c3, "2026-12-09", "iniciar")?.includes("abre el 10 de diciembre de 2026") === true && reglaRecepcion(c3, "2026-12-09", "primer_envio") !== null);
+  comprobar("F3: la recepción incluye las fechas 1 y 2", reglaRecepcion(c3, "2026-12-10", "iniciar") === null && reglaRecepcion(c3, "2027-01-31", "primer_envio") === null);
+  comprobar("F3: después de la fecha 2 no hay primer envío", reglaRecepcion(c3, "2027-02-01", "primer_envio")?.includes("cerró el 31 de enero de 2027") === true);
+  comprobar("F3 / D2: los reenvíos siguen hasta la fecha 3; después, solo con autorización",
+    reglaRecepcion(c3, "2027-02-21", "reenvio") === null && reglaRecepcion(c3, "2027-02-22", "reenvio") !== null && reglaRecepcion(c3, "2027-02-22", "reenvio", true) === null);
+  comprobar("F3: aprobar hasta la fecha 3; después, solo con aprobación fuera de fecha",
+    reglaAprobacion(c3, "2027-02-21", false) === null && reglaAprobacion(c3, "2027-02-22", false)?.includes("superadministrador") === true && reglaAprobacion(c3, "2027-02-22", true) === null);
+  // F3b: inicio automático de la ejecución.
+  const todo = { propuesta_aceptada: "2027-01-05", plan: "2027-01-06", dictamen_propuesta: "2027-01-06", dictamen_plan: "2027-01-07", primer_contacto: "no_aplica" } as const;
+  const i1 = inicioPrevisto({ presentacion: "2027-01-01", requisitos: todo, fechaCohorte: "2027-01-10" }, "2027-01-15");
+  comprobar("F3b / I-a: todo listo antes del día 21: inicia el día 21, no antes", i1.dia21 === "2027-01-22" && i1.fecha === "2027-01-22" && !i1.corresponde && i1.diaActual === 14 && !i1.mandaCohorte);
+  comprobar("F3b: el día 21 ya corresponde iniciar", inicioPrevisto({ presentacion: "2027-01-01", requisitos: todo, fechaCohorte: "2027-01-10" }, "2027-01-22").corresponde);
+  const i2 = inicioPrevisto({ presentacion: "2027-01-01", requisitos: todo, fechaCohorte: "2027-02-21" }, "2027-01-25");
+  comprobar("F3b: si la fecha 4 de la cohorte es posterior al día 21, manda la cohorte", i2.mandaCohorte && i2.fecha === "2027-02-21" && !i2.corresponde);
+  const i3 = inicioPrevisto({ presentacion: "2027-01-01", requisitos: { ...todo, primer_contacto: "2027-01-30" }, fechaCohorte: null }, "2027-02-01");
+  comprobar("F3b: un requisito que llega después del día 21: inicia el día en que llega", i3.fecha === "2027-01-30" && i3.corresponde);
+  const i4 = inicioPrevisto({ presentacion: "2027-01-01", requisitos: { ...todo, propuesta_aceptada: null }, fechaCohorte: null }, "2027-02-01");
+  comprobar("F3b / I-b: falta la propuesta aceptada: no inicia y la nombra", i4.fecha === null && !i4.corresponde && i4.pendientes.join() === "propuesta_aceptada");
+  // F4: retraso técnico y fuera de proceso (D8, D9 y las respuestas del 6-dic-2026).
+  const f4 = { finTecnico: "2027-06-30", finAdministrativo: "2027-07-15" };
+  const base4 = { ...f4, terminado: false, finalEnviado: false, autorizaRetraso: false, autorizaFuera: false };
+  const s1 = situacionCierre({ ...base4, hoy: "2027-06-30" });
+  comprobar("F4: hasta la fecha 5 inclusive el trabajo está en plazo y se puede todo", s1.situacion === "en_plazo" && reglaTrabajo(s1, "trabajo", f4) === null);
+  const s2 = situacionCierre({ ...base4, hoy: "2027-07-01" });
+  comprobar("F4 / D9: retraso técnico sin autorización bloquea al egresado y al asesor",
+    s2.situacion === "retraso_tecnico" && s2.permiso === "nada" && reglaTrabajo(s2, "informe_final", f4)?.includes("30 de junio de 2027") === true);
+  const s3 = situacionCierre({ ...base4, hoy: "2027-07-01", finalEnviado: true });
+  comprobar("F4: con el informe final enviado a tiempo, solo se sigue con él", s3.permiso === "informe_final" && reglaTrabajo(s3, "informe_final", f4) === null && reglaTrabajo(s3, "trabajo", f4) !== null);
+  const s4 = situacionCierre({ ...base4, hoy: "2027-07-01", autorizaRetraso: true });
+  comprobar("F4: con «continuar con retraso técnico» se sigue normal", s4.autorizada && s4.permiso === "todo" && reglaTrabajo(s4, "trabajo", f4) === null);
+  const s5 = situacionCierre({ ...base4, hoy: "2027-07-16", autorizaRetraso: true, finalEnviado: true });
+  comprobar("F4 / D8: después de la fecha 6 no basta el retraso autorizado ni el informe enviado: solo lectura",
+    s5.situacion === "fuera_proceso" && s5.permiso === "nada" && reglaTrabajo(s5, "informe_final", f4)?.includes("aval de la universidad") === true);
+  const s6 = situacionCierre({ ...base4, hoy: "2027-07-16", autorizaFuera: true });
+  comprobar("F4 / D8: con el aval («continuar después del cierre») sigue", s6.autorizada && s6.permiso === "todo");
+  comprobar("F4: un trabajo terminado no se bloquea", situacionCierre({ ...base4, hoy: "2027-08-01", terminado: true }).situacion === "terminado");
+  // F5: el informe de cierre con corte en la fecha 6, los 10 días y el histórico.
+  const c5 = { finPeriodoAdministrativo: "2027-07-15" };
+  const e1 = estadoInformeCierre(c5, "2027-07-15");
+  comprobar("F5: hasta la fecha 6 inclusive el resumen es preliminar, al día de hoy", e1.estado === "preliminar" && e1.corte === "2027-07-15" && estadoInformeCierre(c5, "2027-06-01").corte === "2027-06-01");
+  const e2 = estadoInformeCierre(c5, "2027-07-16");
+  comprobar("F5: el día siguiente a la fecha 6 abre el informe de cierre, con corte en la fecha 6", e2.estado === "disponible" && e2.corte === "2027-07-15" && e2.diasRestantes === 9 && e2.hasta === "2027-07-25");
+  comprobar("F5: el décimo día es el último del informe de cierre", estadoInformeCierre(c5, "2027-07-25").estado === "disponible" && estadoInformeCierre(c5, "2027-07-25").diasRestantes === 0);
+  const e3 = estadoInformeCierre(c5, "2027-07-26");
+  comprobar("F5: después pasa al histórico y sigue con corte en la fecha 6", e3.estado === "historico" && e3.corte === "2027-07-15");
+  comprobar("F4: sin fechas en la cohorte no hay bloqueo", situacionCierre({ ...base4, finTecnico: null, finAdministrativo: null, hoy: "2030-01-01" }).situacion === "en_plazo");
 }
 
 console.log(fallas === 0 ? "\nTodo en orden." : `\n${fallas} comprobación(es) fallaron.`);

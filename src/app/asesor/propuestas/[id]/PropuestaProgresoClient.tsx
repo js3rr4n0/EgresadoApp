@@ -161,7 +161,7 @@ export default function PropuestaProgresoClient({
           <p className="text-xs text-muted">
             Los cuatro documentos oficiales: la propuesta aceptada o modificada, el plan de trabajo firmado y los dictámenes del plan y de la propuesta. Lo que subas lo ve también la coordinación.
           </p>
-          <DocumentosPropuestaSection propuestaId={propuesta.id} propuestaEstado={propuesta.estado} propuestaTipo={propuesta.tipo} canUpload={true} canStartPlan={false} />
+          <DocumentosPropuestaSection propuestaId={propuesta.id} propuestaEstado={propuesta.estado} propuestaTipo={propuesta.tipo} canUpload={true} />
         </div>
       )}
     </div>

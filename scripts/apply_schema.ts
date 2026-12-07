@@ -18,6 +18,7 @@ async function run() {
       "visita_asesor_fin" date NOT NULL,
       "max_informe_final" date NOT NULL,
       "max_aprobacion_final" date NOT NULL,
+      "fin_periodo_administrativo" date NOT NULL,
       "activo" boolean DEFAULT true NOT NULL
     );
   `);

@@ -1,5 +1,6 @@
 "use server";
 
+import { trabajoHabilitadoInformeMensual } from "@/lib/reglasCohorteServidor";
 import { contarPalabras } from "@/lib/reglasRegistroActividad";
 import { db } from "@/lib/db";
 import {
@@ -35,7 +36,7 @@ import { leerComentariosSecciones } from "@/lib/comentariosRevision";
 const NUMERO_INFORME_VISITA = 3;
 import { hoyISOElSalvador, formatearFechaLarga, esInformeFinal, nombreInforme, sumarDiasISO } from "@/lib/periodosPasantia";
 import { reglasPasantiaDePropuesta } from "@/lib/reglasPasantiaPropuesta";
-import { calendarioFase1 } from "@/lib/reglasPasantia";
+import { fechasMaximasInformes } from "@/lib/fechasCohorte";
 import { esCapituloExtra, leerApartadosExtra, problemasCapituloExtra } from "@/lib/fichas/documentoFinalPasantia";
 import { leerCartaFinalizacion, validarAgradecimientos, leerIntroduccion, validarIntroduccion, introduccionCompleta } from "@/lib/informeFinal";
 import { balanceDe, rubricaFinal, rubricaPeriodo, type PuntoRubrica } from "@/lib/revision/rubricaPasantia";
@@ -64,7 +65,7 @@ async function assertAccesoPropuesta(propuestaId: number) {
 
 /**
  * Asegura que exista el "contenedor" de informe (numero 1-5) para cada período de 30 días de la pasantía.
- * fechaLimite guarda el límite máximo de la cohorte (periodos.max*Informe; el quinto usa maxInformeFinal): al vencer, el período
+ * fechaLimite guarda la fecha máxima de aprobación (F2: hacia atrás desde el fin técnico de la cohorte): al vencer, el período
  * se cierra. La fecha de entrega esperada es el último día de cada período (día 30, y día 150 para el quinto); ver fechaEntregaInforme.
  */
 export async function ensureInformesMensuales(propuestaId: number) {
@@ -78,12 +79,10 @@ export async function ensureInformesMensuales(propuestaId: number) {
   const [periodo] = await db.select().from(periodos).where(eq(periodos.id, prop.periodoId)).limit(1);
   if (!periodo) return { error: "Periodo académico no encontrado." as const };
 
-  // Entrega W2: un informe por período de la ficha. Con la forma de la fase 1 (5 períodos de 30 días), los límites
-  // de la cohorte; en una pasantía especial, el inicio del proceso de la cohorte más los días de cada período.
+  // Un informe por período de la ficha. F2 (FECHAS_CRITICAS_COHORTE.md): su fecha máxima se calcula hacia atrás desde
+  // la finalización del período técnico de la cohorte, con los períodos y días de la ficha; el último es el final.
   const reglas = await reglasPasantiaDePropuesta(propuestaId);
-  const deadlines = calendarioFase1(reglas)
-    ? [periodo.maxPrimerInforme, periodo.maxSegundoInforme, periodo.maxTercerInforme, periodo.maxCuartoInforme, periodo.maxInformeFinal]
-    : Array.from({ length: reglas.periodos }, (_, i) => sumarDiasISO(periodo.maxInicioProceso, (i + 1) * reglas.diasPorPeriodo));
+  const deadlines = fechasMaximasInformes(periodo.maxAprobacionFinal, reglas).map((i) => i.limite);
 
   let existentes = await db
     .select()
@@ -575,6 +574,9 @@ function leerCasillasAsesor(v: unknown, ids: string[]): string[] {
  */
 export async function guardarCasillasInformeFinal(informeId: number, ids: string[]) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoInformeMensual(informeId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const session = await getSession();
     if (!session || !session.userId || session.rol !== "asesor") return { success: false, error: "No autorizado" };
     const [informe] = await db.select().from(informesMensuales).where(eq(informesMensuales.id, informeId)).limit(1);
@@ -629,6 +631,9 @@ export async function getEnvioInformeMensual(informeId: number) {
 
 export async function enviarInformeMensual(informeId: number) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoInformeMensual(informeId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const session = await getSession();
     if (!session || !session.userId || session.rol !== "egresado") {
       return { success: false, error: "No autorizado" };
@@ -768,6 +773,9 @@ async function requisitosAprobacionAsesor(informe: InformeMensual) {
 
 export async function aprobarInformeMensual(informeId: number, comentario?: string) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoInformeMensual(informeId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const ctx = await cargarInformeParaAsesor(informeId);
     if ("error" in ctx) return { success: false, error: ctx.error };
     const { session, informe, prop } = ctx;
@@ -826,6 +834,9 @@ export async function aprobarInformeMensual(informeId: number, comentario?: stri
  */
 export async function solicitarCorreccionInformeMensual(informeId: number, comentario: string) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoInformeMensual(informeId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     if (!comentario || comentario.trim().length < 5) {
       return { success: false, error: "Debe escribir las observaciones para el estudiante." };
     }

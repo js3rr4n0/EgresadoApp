@@ -1,5 +1,6 @@
 "use server";
 
+import { trabajoHabilitado, trabajoHabilitadoSolicitudCambio } from "@/lib/reglasCohorteServidor";
 import { db } from "@/lib/db";
 import { actividades, registrosActividad, solicitudesCambioActividad, propuestas, notificaciones } from "@/lib/schema";
 import { getSession } from "@/lib/session";
@@ -313,6 +314,9 @@ export async function crearSolicitudCambioActividad(
   datos: DatosSolicitud & { justificacion: string; documentoSupervisor?: DocumentoSupervisor | null }
 ) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const session = await getSession();
     if (!session || !session.userId || session.rol !== "egresado") {
       return { success: false, error: "No autorizado" };
@@ -503,6 +507,9 @@ export async function responderSolicitudCambioActividad(
   respuesta?: string
 ) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoSolicitudCambio(solicitudId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const session = await getSession();
     if (!session || !session.userId || session.rol !== "asesor") {
       return { success: false, error: "No autorizado" };

@@ -510,20 +510,27 @@ export interface AutorizacionVisita {
  * Cuenta regresiva de la visita: debe realizarse entre los días 90 y 100 después del inicio de la pasantía.
  * Devuelve la ventana y el estado respecto de hoy (fechas ISO).
  */
-export function cuentaRegresivaVisita(inicioPasantia: string | null, hoy: string, completada: boolean) {
+export function cuentaRegresivaVisita(
+  inicioPasantia: string | null,
+  hoy: string,
+  completada: boolean,
+  /** Días de la ventana desde el inicio (hito «Visita» de la ficha, D5 de FECHAS_CRITICAS_COHORTE.md). */
+  ventana: { desde: number; hasta: number } = { desde: DIA_INICIO_VISITA, hasta: DIA_FIN_VISITA },
+) {
   if (!inicioPasantia) return null;
   const sumar = (iso: string, dias: number) => {
     const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
     const f = new Date(Date.UTC(y, m - 1, d + dias));
     return f.toISOString().slice(0, 10);
   };
-  const desde = sumar(inicioPasantia, DIA_INICIO_VISITA);
-  const hasta = sumar(inicioPasantia, DIA_FIN_VISITA);
+  const desde = sumar(inicioPasantia, ventana.desde);
+  const hasta = sumar(inicioPasantia, ventana.hasta);
   const diferencia = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000);
-  if (completada) return { desde, hasta, estado: "completada" as const, dias: 0 };
-  if (hoy < desde) return { desde, hasta, estado: "faltan" as const, dias: diferencia(desde, hoy) };
-  if (hoy <= hasta) return { desde, hasta, estado: "en_curso" as const, dias: diferencia(hasta, hoy) };
-  return { desde, hasta, estado: "vencida" as const, dias: diferencia(hoy, hasta) };
+  const base = { desde, hasta, diaDesde: ventana.desde, diaHasta: ventana.hasta };
+  if (completada) return { ...base, estado: "completada" as const, dias: 0 };
+  if (hoy < desde) return { ...base, estado: "faltan" as const, dias: diferencia(desde, hoy) };
+  if (hoy <= hasta) return { ...base, estado: "en_curso" as const, dias: diferencia(hasta, hoy) };
+  return { ...base, estado: "vencida" as const, dias: diferencia(hoy, hasta) };
 }
 
 export function seccionVisible(s: SeccionVisita, r: Respuestas) {

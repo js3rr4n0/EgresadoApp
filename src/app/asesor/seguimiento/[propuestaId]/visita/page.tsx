@@ -31,7 +31,8 @@ export default async function InformeVisitaPage({ params }: { params: Promise<{ 
       cuentaRegresiva={cuentaRegresivaVisita(
         res.ventanaVisita?.inicioPasantia ?? null,
         hoyISOElSalvador(),
-        res.visita.estado === "completado"
+        res.visita.estado === "completado",
+        res.ventanaVisita?.dias
       )}
       autorizacion={res.autorizacion ?? null}
       estado={res.visita.estado}

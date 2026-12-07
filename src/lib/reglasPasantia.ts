@@ -7,6 +7,7 @@ import { DIAS_POR_PERIODO, DURACION_PASANTIA_DIAS, SEMANAS_POR_PERIODO } from ".
 import { CONCLUSION_MAX_PALABRAS, CONCLUSION_MIN_PALABRAS, DESCRIPTOR_MAX_PALABRAS, DESCRIPTOR_MIN_PALABRAS } from "./reglasRegistroActividad";
 import { PAGINAS_MINIMAS_INFORME } from "./metricaPaginas";
 import { MAX_IMAGENES_ACTIVIDAD } from "./fuenteImagen";
+import { DIA_FIN_VISITA, DIA_INICIO_VISITA } from "./formularioVisita";
 import { configRevisionPorDefecto, leerConfigRevision, type ConfigRevision } from "./revision/configRevision";
 import { configFinalFase1, configPeriodoFase1, leerConfigFinal, leerConfigPeriodo, type ConfigDocumentoFinal, type ConfigInformePeriodo } from "./fichas/documentoFinalPasantia";
 
@@ -30,6 +31,11 @@ export interface ReglasPasantia {
   informePeriodo: ConfigInformePeriodo;
   /** Revisión del asesor (R1): casillas de la rúbrica y límite de revisión. */
   revision: ConfigRevision;
+  /**
+   * Ventana de la visita del asesor, en días desde el inicio de la pasantía: la del hito «Visita» de la ficha (D5 de
+   * FECHAS_CRITICAS_COHORTE.md; ya no sale de la cohorte). Sin hito, los días 90 a 100 de la documentación oficial.
+   */
+  visita: { desde: number; hasta: number };
 }
 
 export const REGLAS_FASE1: ReglasPasantia = {
@@ -45,6 +51,7 @@ export const REGLAS_FASE1: ReglasPasantia = {
   documentoFinal: configFinalFase1(),
   informePeriodo: configPeriodoFase1(),
   revision: configRevisionPorDefecto("pasantia"),
+  visita: { desde: DIA_INICIO_VISITA, hasta: DIA_FIN_VISITA },
 };
 
 interface EjecucionLeida {
@@ -55,6 +62,7 @@ interface EjecucionLeida {
   subperiodos?: number;
   registro?: { descripcion?: { min: number; max: number }; conclusion?: { min: number; max: number }; imagenes?: number };
   informe?: { paginasMinimas?: number; documentoFinal?: unknown; periodo?: unknown };
+  hitos?: { tipo?: string; desde?: number; hasta?: number }[];
 }
 
 const entero = (v: unknown, min: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min;
@@ -81,7 +89,15 @@ export function reglasDeDefinicion(def: { etapas?: unknown[] } | null | undefine
     documentoFinal: leerConfigFinal(ejec.informe?.documentoFinal),
     informePeriodo: leerConfigPeriodo(ejec.informe?.periodo),
     revision: leerConfigRevision((ejec as { revisionAsesor?: unknown }).revisionAsesor, "pasantia"),
+    visita: visitaDeHitos(ejec.hitos, ejec.unidad === "meses" ? 30 : 1),
   };
+}
+
+/** Ventana del hito «Visita» en días (los meses cuentan 30 días); sin hito válido, la de la fase 1. */
+function visitaDeHitos(hitos: EjecucionLeida["hitos"], diasUnidad: number): { desde: number; hasta: number } {
+  const h = (hitos ?? []).find((x) => x?.tipo === "visita");
+  if (!h || !entero(h.desde, 0) || !entero(h.hasta, 0) || h.hasta < h.desde) return REGLAS_FASE1.visita;
+  return { desde: h.desde * diasUnidad, hasta: h.hasta * diasUnidad };
 }
 
 /** La forma del calendario es la de la fase 1 (cinco períodos de 30 días): se usan las fechas límite de la cohorte. */

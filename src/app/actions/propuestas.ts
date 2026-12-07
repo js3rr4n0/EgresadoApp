@@ -6,6 +6,9 @@ import { eq, asc, desc, and, inArray } from "drizzle-orm";
 import { getSession } from "@/lib/session";
 import { periodoDelEgresado, primerPeriodoActivo } from "@/lib/cohortes";
 import { versionParaNuevaPropuesta } from "@/lib/fichas/fichaDePropuesta";
+import { reglaRecepcion } from "@/lib/fechasCohorte";
+import { hoyISOElSalvador } from "@/lib/periodosPasantia";
+import { reglaEnvioPropuesta } from "@/lib/reglasCohorteServidor";
 import type { Modalidad } from "@/lib/fichas/tipos";
 import { revalidatePath } from "next/cache";
 
@@ -156,10 +159,9 @@ export async function initPropuesta(tipo: string) {
     const periodo = await periodoDelEgresado(session.userId);
     if (!periodo) return { success: false, error: "No hay periodo activo actualmente." };
 
-    const isRecepcionAbierta = new Date() <= new Date(periodo.finRecepcion + 'T23:59:59');
-    if (!isRecepcionAbierta) {
-      return { success: false, error: `La recepción de nuevas propuestas para el ciclo ${periodo.nombre} ha finalizado.` };
-    }
+    // F3 (FECHAS_CRITICAS_COHORTE.md): solo entre la fecha 1 y la 2 de la cohorte, en la hora de El Salvador.
+    const fueraDeRecepcion = reglaRecepcion(periodo, hoyISOElSalvador(), "iniciar");
+    if (fueraDeRecepcion) return { success: false, error: fueraDeRecepcion };
 
     const props = await db
       .select()
@@ -357,6 +359,9 @@ export async function enviarPropuesta(id: number) {
   if (otrasEnCurso.some((p) => p.id !== id)) {
     return { success: false, error: "Ya tienes otra propuesta enviada o en curso; las demás quedan bloqueadas." };
   }
+  // F3 / D2: el primer envío, dentro de la recepción; un reenvío (después de un rechazo), hasta la fecha 3.
+  const fueraDeFecha = await reglaEnvioPropuesta(id);
+  if (fueraDeFecha) return { success: false, error: fueraDeFecha };
 
   // Pasos nuevos de la ficha (texto, imagen, archivo, enlace, lista): el asistente no deja avanzar sin ellos, pero el
   // envío lo valida otra vez por si la ficha o la respuesta cambiaron.
@@ -439,6 +444,10 @@ export async function reenviarPropuestaAjustada(id: number) {
 
   const [prop] = await db.select().from(propuestas).where(and(eq(propuestas.id, id), eq(propuestas.egresadoId, session.userId))).limit(1);
   if (!prop) return { success: false, error: "Propuesta no encontrada." };
+
+  // F3 / D2: los reenvíos con ajustes siguen hasta la fecha 3 (o con una aprobación fuera de fecha autorizada).
+  const fueraDeFecha = await reglaEnvioPropuesta(id, true);
+  if (fueraDeFecha) return { success: false, error: fueraDeFecha };
 
   // R3/R4: también al reenviar con ajustes, cada apartado y el total necesitan al menos 75 % de fortaleza
   const { fortalezaDePropuesta } = await import("@/lib/fortalezaServidor");

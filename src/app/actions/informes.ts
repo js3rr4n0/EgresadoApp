@@ -1,5 +1,6 @@
 "use server";
 
+import { trabajoHabilitadoPrimerContacto } from "@/lib/reglasCohorteServidor";
 import { db } from "@/lib/db";
 import {
   informesPrimerContacto,
@@ -172,6 +173,9 @@ export async function guardarBorradorInforme(
   }
 ) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoPrimerContacto(informeId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const session = await getSession();
     if (!session || !session.userId) {
       return { success: false, error: "No autenticado" };
@@ -231,6 +235,9 @@ export async function enviarInformePrimerContacto(
   }
 ) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoPrimerContacto(informeId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const session = await getSession();
     if (!session || !session.userId) {
       return { success: false, error: "No autenticado" };
@@ -384,6 +391,10 @@ export async function enviarInformePrimerContacto(
       }
     }
 
+    // F3b: si era lo último que faltaba (y ya pasaron los 21 días), la ejecución inicia sola.
+    const { iniciarSiCorresponde } = await import("@/lib/inicioEjecucionServidor");
+    await iniciarSiCorresponde([informe.propuestaId]).catch((e) => console.error("Inicio automático:", e));
+
     revalidatePath(`/asesor/propuestas/${informe.propuestaId}`);
     return { success: true };
   } catch (err: any) {
@@ -430,6 +441,9 @@ export async function uploadEvidenciaInformePrimerContacto(
   formData: FormData
 ) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoPrimerContacto(informeId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const session = await getSession();
     if (!session || !session.userId) {
       return { success: false, error: "No autenticado" };
@@ -494,6 +508,9 @@ export async function deleteEvidenciaInformePrimerContacto(
   informeId: number
 ) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoPrimerContacto(informeId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const session = await getSession();
     if (!session || !session.userId) {
       return { success: false, error: "No autenticado" };

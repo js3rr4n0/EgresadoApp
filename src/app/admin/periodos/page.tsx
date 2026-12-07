@@ -4,9 +4,10 @@ import { db } from "@/lib/db";
 import { periodos } from "@/lib/schema";
 import PeriodosManager from "@/components/PeriodosManager";
 import { desc } from "drizzle-orm";
+import { hoyISOElSalvador } from "@/lib/periodosPasantia";
 
 export const metadata = {
-  title: "Gestión de Ciclos Académicos | Admin",
+  title: "Cohortes y sus fechas | Admin",
 };
 
 export default async function PeriodosPage() {
@@ -24,7 +25,7 @@ export default async function PeriodosPage() {
 
   return (
     <div className="w-full">
-      <PeriodosManager initialPeriodos={periodosData} />
+      <PeriodosManager initialPeriodos={periodosData} hoy={hoyISOElSalvador()} />
     </div>
   );
 }

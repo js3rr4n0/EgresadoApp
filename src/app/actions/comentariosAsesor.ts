@@ -1,5 +1,6 @@
 "use server";
 
+import { trabajoHabilitadoInformeMensual } from "@/lib/reglasCohorteServidor";
 import { db } from "@/lib/db";
 import { informesMensuales, propuestas, notasSeguimientoAsesor } from "@/lib/schema";
 import { getSession } from "@/lib/session";
@@ -27,6 +28,9 @@ async function propuestaDelAsesor(propuestaId: number) {
 /** Guarda (como borrador o completos) los comentarios del asesor para el decanato de un informe aún no aprobado. */
 export async function guardarComentariosInforme(informeId: number, datos: ComentariosDecanato) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoInformeMensual(informeId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const [informe] = await db.select().from(informesMensuales).where(eq(informesMensuales.id, informeId)).limit(1);
     if (!informe) return { success: false, error: "Informe no encontrado" };
 

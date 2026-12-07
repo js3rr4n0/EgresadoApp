@@ -1,5 +1,6 @@
 "use server";
 
+import { trabajoHabilitado, trabajoHabilitadoActividad } from "@/lib/reglasCohorteServidor";
 import { db } from "@/lib/db";
 import {
   actividades,
@@ -34,8 +35,9 @@ import {
   lotesRevisionPasantia,
 } from "@/lib/habilitacionActividades";
 import { nombreSemanas } from "@/lib/revision/lotesSemanas";
-import { hoyISOElSalvador, rangoSemanaISO, nombreInforme } from "@/lib/periodosPasantia";
+import { hoyISOElSalvador, rangoSemanaISO, nombreInforme, sumarDiasISO } from "@/lib/periodosPasantia";
 import { reglasPasantiaDePropuesta } from "@/lib/reglasPasantiaPropuesta";
+import { limiteInforme } from "@/lib/fechasCohorte";
 import { registrarEvento } from "@/lib/bitacora";
 import { avanceEsperadoPasantia } from "@/lib/seguimientoCoordinacion";
 import { normalizarTexto, mencionaPasante, MAX_CARACTERES_LEYENDA } from "@/lib/reglasRegistroActividad";
@@ -130,14 +132,9 @@ export async function getSeguimientoEgresado(propuestaId: number) {
     const grupoActual = grupoActualDe(grupos);
 
     const [periodo] = await db.select().from(periodos).where(eq(periodos.id, prop.periodoId)).limit(1);
-    const deadlineFields = [
-      periodo?.maxPrimerInforme,
-      periodo?.maxSegundoInforme,
-      periodo?.maxTercerInforme,
-      periodo?.maxCuartoInforme,
-      periodo?.maxInformeFinal,
-    ];
-    const fechaLimiteMesActual = grupoActual ? deadlineFields[Math.min(grupoActual.periodo - 1, deadlineFields.length - 1)] : null;
+    // F2 (FECHAS_CRITICAS_COHORTE.md): fecha máxima del informe del período, desde el fin técnico y la forma de la ficha.
+    const reglasFicha = await reglasPasantiaDePropuesta(propuestaId);
+    const fechaLimiteMesActual = grupoActual && periodo ? limiteInforme(periodo.maxAprobacionFinal, reglasFicha, grupoActual.periodo) : null;
     // Entrega esperada: último día del período de 30 días; el límite de la cohorte es el máximo permitido.
     const periodoActual = grupoActual ? (await getPeriodosPropuesta(propuestaId)).find((p) => p.num === grupoActual.periodo) : undefined;
     const fechaEntregaMesActual = periodoActual?.fin ?? fechaLimiteMesActual ?? null;
@@ -263,6 +260,9 @@ export async function guardarRegistroActividad(
   }
 ) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoActividad(actividadId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const session = await getSession();
     if (!session || !session.userId || session.rol !== "egresado") {
       return { success: false, error: "No autorizado" };
@@ -344,6 +344,9 @@ export async function guardarRegistroActividad(
  */
 export async function enviarSemanaActividades(propuestaId: number, declaraAutoria: boolean) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const session = await getSession();
     if (!session || !session.userId || session.rol !== "egresado") {
       return { success: false, error: "No autorizado" };
@@ -439,6 +442,9 @@ export async function enviarSemanaActividades(propuestaId: number, declaraAutori
 
 export async function uploadImagenRegistroActividad(actividadId: number, formData: FormData) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoActividad(actividadId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const session = await getSession();
     if (!session || !session.userId || session.rol !== "egresado") {
       return { success: false, error: "No autorizado" };
@@ -522,6 +528,9 @@ export async function uploadImagenRegistroActividad(actividadId: number, formDat
 
 export async function deleteImagenRegistroActividad(actividadId: number) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoActividad(actividadId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const session = await getSession();
     if (!session || !session.userId || session.rol !== "egresado") {
       return { success: false, error: "No autorizado" };
@@ -556,6 +565,9 @@ export async function deleteImagenRegistroActividad(actividadId: number) {
  */
 export async function subirImagenAdicional(actividadId: number, formData: FormData) {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitadoActividad(actividadId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const session = await getSession();
     if (!session || !session.userId || session.rol !== "egresado") {
       return { success: false, error: "No autorizado" };
@@ -650,6 +662,9 @@ export async function eliminarImagenAdicional(imagenId: number) {
     if (!fila) return { success: false, error: "Imagen no encontrada" };
     const [prop] = await db.select().from(propuestas).where(eq(propuestas.id, fila.propuestaId)).limit(1);
     if (!prop || prop.egresadoId !== session.userId) return { success: false, error: "No tiene permisos sobre esta imagen." };
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(prop.id);
+    if (bloqueoF4) return { success: false, error: bloqueoF4 };
     if (fila.registro.estado === "enviado" || fila.registro.estado === "aprobado") {
       return { success: false, error: "Esta actividad ya fue enviada y no admite cambios." };
     }
@@ -792,6 +807,8 @@ async function resumenPasantia(prop: typeof propuestas.$inferSelect) {
     // SC2 (specs/SEGUIMIENTO_COORDINADOR_AJUSTES.md): fecha límite de cada informe y avance esperado a la fecha.
     entregasInformes: informes.map((i) => ({ numero: i.numero, limite: periodosProp.find((p) => p.num === i.numero)?.fin ?? i.fechaLimite, estado: i.estado })),
     totalInformes,
+    // D5 (FECHAS_CRITICAS_COHORTE.md): último día de la visita del asesor, desde el inicio de la pasantía y el hito de la ficha.
+    visitaLimite: periodosProp[0]?.inicio ? sumarDiasISO(periodosProp[0].inicio, (await reglasPasantiaDePropuesta(prop.id)).visita.hasta) : null,
     avanceEsperado: avanceEsperadoPasantia(acts, periodosProp, hoy),
   };
 }
@@ -1090,6 +1107,9 @@ export async function revisarSemanaActividades(
   decision: "aprobar" | "corregir",
   observaciones: { actividadId: number; comentarios: ComentariosSecciones }[]
 ) {
+  // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+  const bloqueoF4 = await trabajoHabilitado(propuestaId);
+  if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
   // Revisión del asesor R1: casillas de la rúbrica de la ficha (sin ficha, las de la fase 1).
   const idsObservaciones = (await reglasPasantiaDePropuesta(propuestaId)).revision.observaciones.map((o) => o.id);
   try {
@@ -1209,6 +1229,9 @@ export async function guardarBorradorRevision(
   semana: number,
   datos: { comentarios: Record<number, ComentariosSecciones>; vistas: number[] }
 ) {
+  // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+  const bloqueoF4 = await trabajoHabilitado(propuestaId);
+  if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
   // Revisión del asesor R1: casillas de la rúbrica de la ficha (sin ficha, las de la fase 1).
   const idsObservaciones = (await reglasPasantiaDePropuesta(propuestaId)).revision.observaciones.map((o) => o.id);
   try {

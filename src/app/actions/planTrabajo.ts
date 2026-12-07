@@ -3,6 +3,7 @@
 // Plan de trabajo del equipo (entrega P3, proyecto). Se elabora después de aprobada la propuesta, con las reglas
 // de la etapa "Plan de trabajo" de su ficha. El líder estructura y asigna responsables; cada integrante completa
 // lo que está a su cargo; el líder lo envía y el asesor lo aprueba u observa.
+import { trabajoHabilitado } from "@/lib/reglasCohorteServidor";
 import { db } from "@/lib/db";
 import { borradoresRevisionFicha, detallesProyecto, integrantesProyecto, notificaciones, planesTrabajo, propuestas, usuarios } from "@/lib/schema";
 import { comentariosVacios, leerComentariosRevision, problemasComentarios, resumenComentariosRevision, SECCION_GENERAL, type ComentariosRevision } from "@/lib/revision/comentarios";
@@ -253,6 +254,9 @@ async function metodologiaDelProtocolo(propuestaId: number, espacios: Espacio[])
 
 export async function guardarPlanTrabajo(propuestaId: number, arbol: unknown, version: number): Promise<Resultado<{ version: number }>> {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const res = await getPlanTrabajo(propuestaId);
     if (!res.success) return res;
     const { datos } = res;
@@ -287,6 +291,9 @@ export async function guardarPlanTrabajo(propuestaId: number, arbol: unknown, ve
 }
 
 export async function enviarPlanTrabajo(propuestaId: number): Promise<Resultado> {
+  // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+  const bloqueoF4 = await trabajoHabilitado(propuestaId);
+  if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
   const res = await getPlanTrabajo(propuestaId);
   if (!res.success) return res;
   const { datos } = res;
@@ -335,6 +342,9 @@ const SECCION_VALIDA = /^(general|cap:[A-Za-z0-9_-]{1,80}|[A-Za-z0-9_-]{1,64})$/
  * guarda en el borrador al momento; la revisión se registra con revisarPlanTrabajo.
  */
 export async function guardarComentarioPlan(propuestaId: number, seccion: string, texto: string): Promise<Resultado<{ guardadoEn: string }>> {
+  // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+  const bloqueoF4 = await trabajoHabilitado(propuestaId);
+  if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
   const session = await getSession();
   if (!session || session.rol !== "asesor") return { success: false, error: "No autorizado" };
   if (!SECCION_VALIDA.test(seccion)) return { success: false, error: "Sección no válida." };
@@ -359,6 +369,9 @@ export async function guardarComentarioPlan(propuestaId: number, seccion: string
  * elemento y por capítulo salen del borrador (R6).
  */
 export async function revisarPlanTrabajo(propuestaId: number, decision: "aprobar" | "observar", comentario: string, porElementoCliente: Record<string, string> = {}): Promise<Resultado> {
+  // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+  const bloqueoF4 = await trabajoHabilitado(propuestaId);
+  if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
   const res = await getPlanTrabajo(propuestaId);
   if (!res.success) return res;
   const { datos } = res;
@@ -399,6 +412,11 @@ export async function revisarPlanTrabajo(propuestaId: number, decision: "aprobar
     .set({ estado: decision === "aprobar" ? "aprobado" : "observado", comentarioAsesor: texto || null, comentariosRevision: guardar, revisadoPor: datos.miId, revisadoEn: new Date() })
     .where(eq(planesTrabajo.propuestaId, propuestaId));
   await db.delete(borradoresRevisionFicha).where(and(eq(borradoresRevisionFicha.propuestaId, propuestaId), eq(borradoresRevisionFicha.ambito, AMBITO_PLAN)));
+  if (decision === "aprobar") {
+    // F3b: si era lo último que faltaba (y ya pasaron los 21 días), la ejecución inicia sola.
+    const { iniciarSiCorresponde } = await import("@/lib/inicioEjecucionServidor");
+    await iniciarSiCorresponde([propuestaId]).catch((e) => console.error("Inicio automático:", e));
+  }
   await registrarEvento({
     propuestaId,
     actorId: datos.miId,
@@ -425,6 +443,9 @@ export async function revisarPlanTrabajo(propuestaId: number, decision: "aprobar
  * se guarda en la propuesta y el plan se sincroniza en el mismo momento. Devuelve la versión nueva del plan.
  */
 export async function ajustarObjetivoPlan(propuestaId: number, nodoId: string, titulo: string, descripcion: string, version: number): Promise<Resultado<{ version: number }>> {
+  // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+  const bloqueoF4 = await trabajoHabilitado(propuestaId);
+  if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
   const res = await getPlanTrabajo(propuestaId);
   if (!res.success) return res;
   const { datos } = res;

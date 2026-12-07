@@ -22,6 +22,8 @@ import { aISOLocal, fechaLocalDesdeISO, sumarDiasISO } from "@/lib/periodosPasan
 import { getPlanTrabajo, type DatosPlan } from "./planTrabajo";
 import { diasPorColumna, problemaTopeAvance, referenciaRegistro } from "@/lib/fichas/avanceReferencia";
 import { armarInformePeriodo } from "@/lib/fichas/informePeriodo";
+import { formaDeEjecucion, type AmbitoTrabajo } from "@/lib/fechasCohorte";
+import { trabajoHabilitado } from "@/lib/reglasCohorteServidor";
 import { notificarEquipo } from "@/lib/notificarEquipo";
 import { leerComentarios, validarComentariosCompletos } from "@/lib/comentariosAsesor";
 import { elementoDe, TEXTOS_ELEMENTO } from "@/lib/fichas/elementosEjecucion";
@@ -82,6 +84,11 @@ export interface DatosEjecucion {
   informe: "unico" | "individual_y_general";
   periodos: { numero: number; desde: string | null; hasta: string | null }[];
   periodoActual: number;
+  /**
+   * F2 (FECHAS_CRITICAS_COHORTE.md, D3): número del período cuyo informe va dentro del informe final (el último), cuando
+   * la ficha tiene la etapa «Informe final»; null si el informe del último período es el final.
+   */
+  periodoEnFinal: number | null;
   registros: RegistroPlan[];
   /** Informes del período ya entregados. egresadoId null = informe general del equipo. */
   informes: { periodo: number; egresadoId: number | null; estado: string; comentarioAsesor: string | null }[];
@@ -101,6 +108,15 @@ export interface DatosEjecucion {
 type Resultado<T = object> = ({ success: true } & T) | { success: false; error: string; problemas?: string[] };
 
 const hoyISO = () => aISOLocal(new Date());
+
+/** F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización bloquean al equipo y al asesor. */
+async function bloqueoCierre(propuestaId: number, ambito: AmbitoTrabajo = "trabajo"): Promise<{ success: false; error: string } | null> {
+  const motivo = await trabajoHabilitado(propuestaId, ambito);
+  return motivo ? { success: false, error: motivo } : null;
+}
+
+/** El informe del último período es el informe final cuando la ficha no tiene la etapa «Informe final» (D3). */
+const ambitoInforme = (d: DatosEjecucion, periodo: number): AmbitoTrabajo => (d.periodoEnFinal === null && periodo === d.periodos.length ? "informe_final" : "trabajo");
 
 /**
  * La actividad se puede registrar en el período: está en él (planificada, arrastrada o ya con registro) o, si la ficha lo
@@ -138,7 +154,7 @@ export async function getEjecucionProyecto(propuestaId: number): Promise<Resulta
   const res = await getPlanTrabajo(propuestaId);
   if (!res.success) return { success: false, error: res.error };
   const plan = res.datos;
-  if (plan.propuesta.estado !== "en_ejecucion") return { success: false, error: "La ejecución empieza cuando coordinación da inicio al plan de trabajo." };
+  if (plan.propuesta.estado !== "en_ejecucion") return { success: false, error: "La ejecución inicia sola al cumplirse los 21 días y los requisitos (documentos, dictámenes y primer contacto)." };
   if (plan.plan.estado !== "aprobado") return { success: false, error: "El plan de trabajo todavía no está aprobado." };
 
   const ficha = await fichaDePropuesta(propuestaId);
@@ -150,15 +166,17 @@ export async function getEjecucionProyecto(propuestaId: number): Promise<Resulta
   // Fechas de cada período desde el inicio de la carta (en días). Sin carta: el período 1 queda abierto.
   const [carta] = await db.select({ inicio: cartasAceptacion.fechaInicio }).from(cartasAceptacion).where(eq(cartasAceptacion.propuestaId, propuestaId));
   const inicio = carta?.inicio ? String(carta.inicio).slice(0, 10) : null;
+  // F2: la unidad «meses» cuenta 30 días por mes, igual que la pasantía (antes quedaba sin fechas).
+  const dias = formaDeEjecucion(ejec).diasPorPeriodo;
   const periodos = Array.from({ length: Math.min(ejec.periodos, 36) }, (_, i) => ({
     numero: i + 1,
-    desde: inicio && ejec.unidad === "dias" ? sumarDiasISO(inicio, i * ejec.duracionPeriodo) : null,
-    hasta: inicio && ejec.unidad === "dias" ? sumarDiasISO(inicio, (i + 1) * ejec.duracionPeriodo - 1) : null,
+    desde: inicio ? sumarDiasISO(inicio, i * dias) : null,
+    hasta: inicio ? sumarDiasISO(inicio, (i + 1) * dias - 1) : null,
   }));
   const hoy = hoyISO();
   const transcurridos = inicio ? Math.floor((fechaLocalDesdeISO(hoy).getTime() - fechaLocalDesdeISO(inicio).getTime()) / 86_400_000) : 0;
-  // El período 1 está abierto desde que coordinación da inicio, aunque la fecha de la carta sea posterior.
-  const periodoActual = Math.min(periodos.length, Math.max(1, Math.floor(transcurridos / ejec.duracionPeriodo) + 1));
+  // El período 1 está abierto desde que inicia la ejecución, aunque la fecha de la carta sea posterior.
+  const periodoActual = Math.min(periodos.length, Math.max(1, Math.floor(transcurridos / dias) + 1));
 
   const filas = await db.select().from(registrosPlan).where(eq(registrosPlan.propuestaId, propuestaId));
   const configRevision = await configRevisionDePropuesta(propuestaId);
@@ -190,6 +208,7 @@ export async function getEjecucionProyecto(propuestaId: number): Promise<Resulta
       informe: plan.equipo.length === 1 ? "unico" : op.informe,
       periodos,
       periodoActual,
+      periodoEnFinal: plan.informeFinal ? periodos.length : null,
       informes: informes.map((i) => ({ periodo: i.periodo, egresadoId: i.egresadoId, estado: i.estado, comentarioAsesor: i.comentarioAsesor })),
       exigirAprobadas: ejec.informe.exigirActividadesAprobadas,
       productos: productosObjetivo(plan.etapa),
@@ -228,6 +247,8 @@ export async function guardarRegistroPlan(
     if (!res.success) return res;
     const { plan, reglas, periodoActual, registros, evidencias } = res.datos;
     if (plan.rol !== "lider" && plan.rol !== "integrante") return { success: false, error: "Solo los integrantes registran actividades." };
+    const bloqueo = await bloqueoCierre(propuestaId);
+    if (bloqueo) return bloqueo;
     if (!Number.isInteger(periodo) || periodo < 1 || periodo > periodoActual) return { success: false, error: "Ese período todavía no está abierto." };
 
     const nodo = aplanar(plan.plan.arbol).find((n) => n.id === nodoId);
@@ -318,6 +339,8 @@ export async function revisarRegistroPlan(
   const res = await getEjecucionProyecto(propuestaId);
   if (!res.success) return res;
   if (res.datos.plan.rol !== "asesor") return { success: false, error: "Solo el asesor asignado revisa los registros." };
+  const bloqueo = await bloqueoCierre(propuestaId);
+  if (bloqueo) return bloqueo;
   const reg = res.datos.registros.find((r) => r.id === registroId);
   if (!reg) return { success: false, error: "El registro no existe." };
   if (reg.estado !== "enviado") return { success: false, error: "El registro no está pendiente de revisión." };
@@ -382,6 +405,8 @@ export async function revisarLoteRegistros(
   const res = await getEjecucionProyecto(propuestaId);
   if (!res.success) return res;
   if (res.datos.plan.rol !== "asesor") return { success: false, error: "Solo el asesor asignado revisa los registros." };
+  const bloqueo = await bloqueoCierre(propuestaId);
+  if (bloqueo) return bloqueo;
   const nodos = new Map(aplanar(res.datos.plan.plan.arbol).map((n) => [n.id, n]));
   const lote = lotesDeRevision(res.datos.registros, nodos, res.datos.plan.columnas, res.datos.revision.limite).find((l) => l.clave === clave);
   if (!lote) return { success: false, error: "Este lote ya no tiene registros por revisar." };
@@ -399,6 +424,9 @@ export async function revisarLoteRegistros(
 
 // ─────────────── Informes del período (entrega P5) ───────────────
 
+/** F2 (D3): el último período no tiene informe propio cuando la ficha tiene la etapa «Informe final». */
+const MENSAJE_PERIODO_EN_FINAL = "Lo trabajado en el último período va dentro del informe final: este período no tiene informe propio.";
+
 async function guardarInforme(propuestaId: number, periodo: number, egresadoId: number | null) {
   const cond = and(eq(informesPlan.propuestaId, propuestaId), eq(informesPlan.periodo, periodo), egresadoId === null ? isNull(informesPlan.egresadoId) : eq(informesPlan.egresadoId, egresadoId));
   const [previo] = await db.select().from(informesPlan).where(cond);
@@ -413,8 +441,11 @@ async function guardarInforme(propuestaId: number, periodo: number, egresadoId: 
 export async function enviarInformeIndividual(propuestaId: number, periodo: number): Promise<Resultado> {
   const res = await getEjecucionProyecto(propuestaId);
   if (!res.success) return res;
-  const { plan, registros, periodoActual, informes, exigirAprobadas, reglas } = res.datos;
+  const { plan, registros, periodoActual, informes, exigirAprobadas, reglas, periodoEnFinal } = res.datos;
   if (plan.rol !== "lider" && plan.rol !== "integrante") return { success: false, error: "Solo los integrantes entregan informes." };
+  const bloqueo = await bloqueoCierre(propuestaId, ambitoInforme(res.datos, periodo));
+  if (bloqueo) return bloqueo;
+  if (periodo === periodoEnFinal) return { success: false, error: MENSAJE_PERIODO_EN_FINAL };
   if (periodo < 1 || periodo > periodoActual) return { success: false, error: "Ese período todavía no está abierto." };
   const previo = informes.find((i) => i.periodo === periodo && i.egresadoId === plan.miId);
   if (previo && previo.estado !== "observado") return { success: false, error: "Ya entregaste tu informe de este período." };
@@ -437,8 +468,11 @@ export async function enviarInformeIndividual(propuestaId: number, periodo: numb
 export async function enviarInformeGeneral(propuestaId: number, periodo: number): Promise<Resultado> {
   const res = await getEjecucionProyecto(propuestaId);
   if (!res.success) return res;
-  const { plan, registros, informes, informe: modoInforme, reglas } = res.datos;
+  const { plan, registros, informes, informe: modoInforme, reglas, periodoEnFinal } = res.datos;
   if (plan.rol !== "lider") return { success: false, error: "Solo el líder envía el informe general." };
+  const bloqueo = await bloqueoCierre(propuestaId, ambitoInforme(res.datos, periodo));
+  if (bloqueo) return bloqueo;
+  if (periodo === periodoEnFinal) return { success: false, error: MENSAJE_PERIODO_EN_FINAL };
   const general = informes.find((i) => i.periodo === periodo && i.egresadoId === null);
   if (general && general.estado !== "observado") return { success: false, error: "El informe general ya fue enviado." };
   // Con informe "unico" no hay informes individuales: el líder envía directamente el del trabajo.
@@ -466,6 +500,8 @@ export async function revisarInformeGeneral(propuestaId: number, periodo: number
   if (!res.success) return res;
   const { plan, informes } = res.datos;
   if (plan.rol !== "asesor") return { success: false, error: "Solo el asesor asignado revisa el informe." };
+  const bloqueo = await bloqueoCierre(propuestaId, ambitoInforme(res.datos, periodo));
+  if (bloqueo) return bloqueo;
   const general = informes.find((i) => i.periodo === periodo && i.egresadoId === null);
   if (!general || general.estado !== "enviado") return { success: false, error: "El informe general no está pendiente de revisión." };
   const texto = comentario.trim();

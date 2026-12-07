@@ -7,6 +7,7 @@
 //   - lo enviado, aprobado o entregado no se modifica; la versión entregada queda con su huella.
 // Participa todo el equipo (respuesta del 12-nov-2026): cualquier integrante redacta y envía capítulos; el líder entrega
 // la versión final después de que todos la ratifican. El asesor revisa por capítulo y aprueba el documento completo.
+import { trabajoHabilitado } from "@/lib/reglasCohorteServidor";
 import crypto from "crypto";
 import { db } from "@/lib/db";
 import {
@@ -441,6 +442,9 @@ async function insertarVersion(propuestaId: number, espacioId: string, contenido
 /** Guarda una versión nueva del capítulo (a mano o automática). `base`: número de la versión sobre la que se escribió. */
 export async function guardarCapitulo(propuestaId: number, espacioId: string, contenido: string, base: number | null, automatica = false): Promise<ResultadoGuardado> {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId, "informe_final");
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const r = await contexto(propuestaId);
     if (!r.success) return r;
     const { ctx } = r;
@@ -489,6 +493,9 @@ export async function getVersionesCapitulo(propuestaId: number, espacioId: strin
 
 /** Vuelve a una versión anterior creando una versión nueva con su contenido (el historial no se pierde). */
 export async function restaurarVersion(propuestaId: number, espacioId: string, numero: number, base: number | null): Promise<ResultadoGuardado> {
+  // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+  const bloqueoF4 = await trabajoHabilitado(propuestaId, "informe_final");
+  if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
   const r = await contexto(propuestaId);
   if (!r.success) return r;
   const { ctx } = r;
@@ -503,6 +510,9 @@ export async function restaurarVersion(propuestaId: number, espacioId: string, n
 /** Adjunta un archivo a un capítulo de anexos (crea una versión nueva con la lista completa). */
 export async function agregarArchivoCapitulo(propuestaId: number, espacioId: string, base: number | null, formData: FormData): Promise<ResultadoGuardado> {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId, "informe_final");
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const r = await contexto(propuestaId);
     if (!r.success) return r;
     const { ctx } = r;
@@ -530,6 +540,9 @@ export async function agregarArchivoCapitulo(propuestaId: number, espacioId: str
 }
 
 export async function quitarArchivoCapitulo(propuestaId: number, espacioId: string, indice: number, base: number | null): Promise<ResultadoGuardado> {
+  // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+  const bloqueoF4 = await trabajoHabilitado(propuestaId, "informe_final");
+  if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
   const r = await contexto(propuestaId);
   if (!r.success) return r;
   const { ctx } = r;
@@ -548,6 +561,9 @@ async function avisarAsesor(propuestaId: number, mensaje: string) {
 
 /** Cualquier integrante envía un capítulo completo a revisión (revisión por capítulo). */
 export async function enviarCapitulo(propuestaId: number, espacioId: string): Promise<Resultado> {
+  // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+  const bloqueoF4 = await trabajoHabilitado(propuestaId, "informe_final");
+  if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
   const r = await contexto(propuestaId);
   if (!r.success) return r;
   const { ctx } = r;
@@ -571,6 +587,9 @@ export async function enviarCapitulo(propuestaId: number, espacioId: string): Pr
 
 /** Sin revisión por capítulo: el equipo envía todos los capítulos juntos. */
 export async function enviarDocumentoCompleto(propuestaId: number): Promise<Resultado> {
+  // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+  const bloqueoF4 = await trabajoHabilitado(propuestaId, "informe_final");
+  if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
   const r = await contexto(propuestaId);
   if (!r.success) return r;
   const { ctx } = r;
@@ -592,6 +611,9 @@ export async function enviarDocumentoCompleto(propuestaId: number): Promise<Resu
 
 /** El asesor aprueba u observa un capítulo enviado. */
 export async function revisarCapitulo(propuestaId: number, espacioId: string, decision: "aprobar" | "observar", comentario: string): Promise<Resultado> {
+  // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+  const bloqueoF4 = await trabajoHabilitado(propuestaId, "informe_final");
+  if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
   const r = await contexto(propuestaId);
   if (!r.success) return r;
   const { ctx } = r;
@@ -619,6 +641,9 @@ export async function revisarCapitulo(propuestaId: number, espacioId: string, de
 
 /** Cada integrante firma la versión completa (todos los capítulos aprobados). */
 export async function ratificarInformeFinal(propuestaId: number): Promise<Resultado> {
+  // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+  const bloqueoF4 = await trabajoHabilitado(propuestaId, "informe_final");
+  if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
   const r = await contexto(propuestaId);
   if (!r.success) return r;
   const { ctx } = r;
@@ -637,6 +662,9 @@ export async function ratificarInformeFinal(propuestaId: number): Promise<Result
 
 /** El líder entrega la versión final: queda congelada con su huella y pasa a la revisión final del asesor. */
 export async function entregarInformeFinal(propuestaId: number): Promise<Resultado> {
+  // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+  const bloqueoF4 = await trabajoHabilitado(propuestaId, "informe_final");
+  if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
   const res = await getInformeFinal(propuestaId);
   if (!res.success) return res;
   const d = res.datos;
@@ -654,6 +682,9 @@ export async function entregarInformeFinal(propuestaId: number): Promise<Resulta
 
 /** El asesor aprueba la versión entregada (queda definitiva) o la devuelve: todos los capítulos vuelven a "con observaciones". */
 export async function revisarInformeFinal(propuestaId: number, decision: "aprobar" | "devolver", comentario: string): Promise<Resultado> {
+  // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+  const bloqueoF4 = await trabajoHabilitado(propuestaId, "informe_final");
+  if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
   const r = await contexto(propuestaId);
   if (!r.success) return r;
   const { ctx } = r;
@@ -923,6 +954,9 @@ export async function getRubricaInformeFinalFicha(propuestaId: number): Promise<
 /** Guarda las casillas del informe final que marcó el asesor (solo mientras la versión final está entregada). */
 export async function guardarCasillasInformeFinalFicha(propuestaId: number, ids: string[]): Promise<Resultado<{ casillas: string[] }>> {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId, "informe_final");
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const r = await contexto(propuestaId);
     if (!r.success) return r;
     const { ctx } = r;

@@ -89,6 +89,7 @@ export async function datosPreEjecucion(props: PropuestaPreEjecucion[], hoy: str
       requisitos: {
         // Pasantía: el plan firmado (fase 1). Proyecto e investigación: el plan aprobado por el asesor y, desde el
         // 6-dic-2026, también el plan firmado subido (se cumple el día del último de los dos).
+        propuesta_aceptada: doc("propuesta_aceptada"),
         plan: p.tipo === "pasantia" ? doc("plan_trabajo_firmado") : planConFicha(plan?.estado === "aprobado" ? dia(plan.revisadoEn) ?? hoy : null, doc("plan_trabajo_firmado")),
         dictamen_propuesta: doc("dictamen_propuesta"),
         dictamen_plan: doc("dictamen_plan_trabajo"),

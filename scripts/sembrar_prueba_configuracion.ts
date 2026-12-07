@@ -69,6 +69,7 @@ async function run() {
       visitaAsesorFin: "2027-08-06",
       maxInformeFinal: "2027-10-06",
       maxAprobacionFinal: "2027-11-06",
+      finPeriodoAdministrativo: "2027-11-21",
       activo: true,
     })
     .returning({ id: periodos.id });

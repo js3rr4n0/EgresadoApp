@@ -3,6 +3,7 @@
 // Evidencias de cada actividad en la ejecución del proyecto (reunión 6-nov-2026): imágenes, documentos PDF o enlaces
 // (por ejemplo, a un video) que respaldan su resultado. Las sube el responsable de la actividad mientras el registro
 // no esté enviado; se numeran en el informe del período. Las imágenes piden su pie y su origen, como en pasantía.
+import { trabajoHabilitado } from "@/lib/reglasCohorteServidor";
 import { db } from "@/lib/db";
 import { evidenciasPlan, registrosPlan } from "@/lib/schema";
 import { and, asc, eq, inArray } from "drizzle-orm";
@@ -33,6 +34,9 @@ export interface EvidenciaCompleta {
 
 export async function subirEvidenciaPlan(propuestaId: number, nodoId: string, periodo: number, formData: FormData): Promise<Resultado> {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const res = await getEjecucionProyecto(propuestaId);
     if (!res.success) return res;
     const { plan, periodoActual, registros, evidencias } = res.datos;
@@ -78,6 +82,9 @@ export async function subirEvidenciaPlan(propuestaId: number, nodoId: string, pe
 
 export async function eliminarEvidenciaPlan(propuestaId: number, evidenciaId: number): Promise<Resultado> {
   try {
+    // F4 (FECHAS_CRITICAS_COHORTE.md): retraso técnico o fuera de proceso sin autorización.
+    const bloqueoF4 = await trabajoHabilitado(propuestaId);
+    if (bloqueoF4) return { success: false as const, error: bloqueoF4 };
     const res = await getEjecucionProyecto(propuestaId);
     if (!res.success) return res;
     const { plan, registros } = res.datos;

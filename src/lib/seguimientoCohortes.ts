@@ -1,6 +1,8 @@
 // Seguimiento de cohortes del administrador (specs/SEGUIMIENTO_COHORTES.md, entrega K1). Módulo puro: fases de la
 // cohorte, cálculo de la pre-ejecución de 21 días y armado del CSV.
 
+import { DIAS_INFORME_CIERRE } from "./fechasCohorte";
+
 export const DIAS_PREEJECUCION = 21;
 
 export interface FechasCohorte {
@@ -8,18 +10,22 @@ export interface FechasCohorte {
   finRecepcion: string;
   maxInicioProceso: string;
   maxInformeFinal: string;
+  /** Fecha 5: finalización del período técnico (specs/FECHAS_CRITICAS_COHORTE.md). */
   maxAprobacionFinal: string;
+  /** Fecha 6: finalización del período administrativo, cierre de la cohorte. */
+  finPeriodoAdministrativo: string;
 }
 
-export type FaseCohorte = "por_iniciar" | "recepcion" | "pre_ejecucion" | "ejecucion" | "ultimo_mes" | "cierre" | "finalizada";
+export type FaseCohorte = "por_iniciar" | "recepcion" | "pre_ejecucion" | "ejecucion" | "ultimo_mes" | "cierre" | "informe_cierre" | "finalizada";
 
 export const NOMBRE_FASE: Record<FaseCohorte, string> = {
   por_iniciar: "Por iniciar",
   recepcion: "Recepción de propuestas",
   pre_ejecucion: "Pre-ejecución",
   ejecucion: "Ejecución",
-  ultimo_mes: "Último mes",
+  ultimo_mes: "Último mes del período técnico",
   cierre: "Cierre administrativo",
+  informe_cierre: "Informe de cierre",
   finalizada: "Finalizada",
 };
 
@@ -43,9 +49,12 @@ export function faseCohorte(c: FechasCohorte, hoy: string): FaseCohorte {
   if (hoy < c.inicioRecepcion) return "por_iniciar";
   if (hoy <= c.finRecepcion) return "recepcion";
   if (hoy <= c.maxInicioProceso) return "pre_ejecucion";
-  if (hoy < sumarDias(c.maxInformeFinal, -30)) return "ejecucion";
-  if (hoy <= c.maxInformeFinal) return "ultimo_mes";
-  if (hoy <= c.maxAprobacionFinal) return "cierre";
+  // F1 (FECHAS_CRITICAS_COHORTE.md): el último mes es el del período técnico (fecha 5), el cierre administrativo llega
+  // hasta la fecha 6 y el informe de cierre corre los 10 días siguientes.
+  if (hoy < sumarDias(c.maxAprobacionFinal, -30)) return "ejecucion";
+  if (hoy <= c.maxAprobacionFinal) return "ultimo_mes";
+  if (hoy <= c.finPeriodoAdministrativo) return "cierre";
+  if (hoy <= sumarDias(c.finPeriodoAdministrativo, DIAS_INFORME_CIERRE)) return "informe_cierre";
   return "finalizada";
 }
 
@@ -55,9 +64,11 @@ export const grupoFase = (f: FaseCohorte): "comenzando" | "finalizando" | null =
 
 // ── Pre-ejecución (21 días) ──
 
-export type ClaveRequisito = "plan" | "dictamen_propuesta" | "dictamen_plan" | "primer_contacto";
+export type ClaveRequisito = "propuesta_aceptada" | "plan" | "dictamen_propuesta" | "dictamen_plan" | "primer_contacto";
 
 export const NOMBRE_REQUISITO: Record<ClaveRequisito, string> = {
+  // F3b (FECHAS_CRITICAS_COHORTE.md, I-b): también es requisito para iniciar la ejecución.
+  propuesta_aceptada: "Propuesta aceptada o modificada",
   plan: "Plan de trabajo",
   dictamen_propuesta: "Dictamen de propuesta",
   dictamen_plan: "Dictamen de plan de trabajo",
@@ -75,7 +86,7 @@ export interface EntradaPreEjecucion {
   /** Fecha del inicio oficial de la ejecución, si ya inició. */
   inicioEjecucion: string | null;
   requisitos: Record<ClaveRequisito, EstadoRequisito>;
-  cohorte: Pick<FechasCohorte, "maxInformeFinal" | "maxAprobacionFinal">;
+  cohorte: Pick<FechasCohorte, "maxInformeFinal" | "maxAprobacionFinal" | "finPeriodoAdministrativo">;
 }
 
 export interface CalculoPreEjecucion {
@@ -89,7 +100,9 @@ export interface CalculoPreEjecucion {
   diaCompleto: number | null;
   /** Fin estimado del trabajo: el límite del informe final de la cohorte, corrido los días de retraso. */
   finEstimado: string;
-  /** El fin estimado pasa del cierre administrativo de la cohorte (fin del período técnico): ya no alcanza. */
+  /** El fin estimado pasa del fin del período técnico (fecha 5): retraso técnico previsto. */
+  retrasoTecnico: boolean;
+  /** El fin estimado pasa del cierre administrativo (fecha 6): ya no alcanza y quedaría fuera de proceso. */
   riesgoBaja: boolean;
 }
 
@@ -110,7 +123,45 @@ export function calcularPreEjecucion(e: EntradaPreEjecucion, hoy: string): Calcu
   // Notas del 23-nov-2026: lo que pasa de los 21 días corre la fecha de finalización del trabajo; si pasa del período
   // técnico (cierre administrativo de la cohorte), ya no alcanza a terminar y se le debe dar de baja.
   const finEstimado = sumarDias(e.cohorte.maxInformeFinal, diasRetraso);
-  return { diasTranscurridos, diasRestantes, diasRetraso, entregados, pendientes, diaCompleto, finEstimado, riesgoBaja: finEstimado > e.cohorte.maxAprobacionFinal };
+  return { diasTranscurridos, diasRestantes, diasRetraso, entregados, pendientes, diaCompleto, finEstimado,
+    retrasoTecnico: finEstimado > e.cohorte.maxAprobacionFinal, riesgoBaja: finEstimado > e.cohorte.finPeriodoAdministrativo };
+}
+
+/** F3b (FECHAS_CRITICAS_COHORTE.md): cuándo inicia sola la ejecución. */
+export interface InicioPrevisto {
+  /** Día 21 desde la presentación (AAAA-MM-DD). */
+  dia21: string;
+  /** Días desde la presentación hasta hoy. */
+  diaActual: number;
+  /** Fecha 4 de la cohorte (fecha mínima para iniciar), o null. */
+  fechaCohorte: string | null;
+  /** La fecha 4 es posterior al día 21: manda la cohorte. */
+  mandaCohorte: boolean;
+  /** Lo más temprano que puede iniciar: el día 21 o la fecha 4, la que sea más tarde. */
+  fechaMinima: string;
+  /** Requisitos que faltan (los que no aplican no cuentan). */
+  pendientes: ClaveRequisito[];
+  /** Fecha en que inicia, si ya no falta ningún requisito: la mínima o el día en que se cumplió el último. */
+  fecha: string | null;
+  /** Ya corresponde pasar a ejecución (la fecha llegó). */
+  corresponde: boolean;
+}
+
+/**
+ * F3b: la ejecución inicia sola el día en que se cumple lo último de esto: los 21 días desde la presentación (I-a: si todo
+ * está listo antes, espera al día 21), los requisitos (documentos, dictámenes y primer contacto) y la fecha 4 de la
+ * cohorte.
+ */
+export function inicioPrevisto(e: { presentacion: string; requisitos: Record<ClaveRequisito, EstadoRequisito>; fechaCohorte: string | null }, hoy: string): InicioPrevisto {
+  const dia21 = sumarDias(e.presentacion, DIAS_PREEJECUCION);
+  const mandaCohorte = !!e.fechaCohorte && e.fechaCohorte > dia21;
+  const fechaMinima = mandaCohorte ? e.fechaCohorte! : dia21;
+  const claves = Object.keys(NOMBRE_REQUISITO) as ClaveRequisito[];
+  const aplican = claves.filter((k) => e.requisitos[k] !== "no_aplica");
+  const pendientes = aplican.filter((k) => !e.requisitos[k]);
+  const ultimo = aplican.map((k) => e.requisitos[k] as string).filter(Boolean).sort().at(-1) ?? null;
+  const fecha = pendientes.length ? null : ultimo && ultimo > fechaMinima ? ultimo : fechaMinima;
+  return { dia21, diaActual: Math.max(0, diasEntre(e.presentacion, hoy)), fechaCohorte: e.fechaCohorte, mandaCohorte, fechaMinima, pendientes, fecha, corresponde: !!fecha && fecha <= hoy };
 }
 
 /** Cuántos completaron los requisitos al día 7, al 14 y cuántos pasaron de los 21 (acumulado). */
@@ -193,12 +244,31 @@ export function calcularSeguimiento(entregas: EntregaSeguimiento[], terminado: b
  */
 export function corteAutomatico(c: FechasCohorte, hoy: string): { corte: string; diario: boolean; proximo: string | null } {
   const fase = faseCohorte(c, hoy);
-  if (fase === "ultimo_mes" || fase === "cierre" || fase === "finalizada") return { corte: hoy, diario: true, proximo: null };
+  if (fase === "ultimo_mes" || fase === "cierre" || fase === "informe_cierre" || fase === "finalizada") return { corte: hoy, diario: true, proximo: null };
   const desde = c.maxInicioProceso;
   if (hoy <= desde) return { corte: hoy, diario: false, proximo: sumarDias(desde, 30) };
   const n = Math.floor(diasEntre(desde, hoy) / 30);
   const corte = n === 0 ? hoy : sumarDias(desde, n * 30);
   return { corte, diario: false, proximo: sumarDias(desde, (n + 1) * 30) };
+}
+
+/**
+ * F5 (FECHAS_CRITICAS_COHORTE.md): el resumen del cierre toma la fecha 6 como cierre. Antes de ella es preliminar (al
+ * día de hoy); los 10 días corridos siguientes es el «Informe de cierre»; después queda en el histórico, siempre con
+ * corte en la fecha 6.
+ */
+export function estadoInformeCierre(c: Pick<FechasCohorte, "finPeriodoAdministrativo">, hoy: string): {
+  estado: "preliminar" | "disponible" | "historico";
+  corte: string;
+  /** Último día de la fase «Informe de cierre». */
+  hasta: string;
+  diasRestantes: number | null;
+} {
+  const f6 = c.finPeriodoAdministrativo;
+  const hasta = sumarDias(f6, DIAS_INFORME_CIERRE);
+  if (hoy <= f6) return { estado: "preliminar", corte: hoy, hasta, diasRestantes: null };
+  if (hoy <= hasta) return { estado: "disponible", corte: f6, hasta, diasRestantes: diasEntre(hoy, hasta) };
+  return { estado: "historico", corte: f6, hasta, diasRestantes: null };
 }
 
 /** Asesor disponible para la nueva cohorte: ya no tiene trabajos sin terminar; «terminando»: solo le falta el cierre. */

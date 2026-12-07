@@ -630,9 +630,11 @@ export default function EjecucionProyecto({ datos }: { datos: DatosEjecucion }) 
 /** Informes del período: una tarjeta por período, como en pasantía, y las acciones del período elegido (P5). */
 export function InformesDelPeriodo({ datos }: { datos: DatosEjecucion }) {
   const router = useRouter();
-  const { plan, informes, informe: modo, periodos, periodoActual } = datos;
+  const { plan, informes, informe: modo, periodos: todos, periodoActual, periodoEnFinal } = datos;
+  // F2 (FECHAS_CRITICAS_COHORTE.md, D3): con etapa «Informe final», el último período no tiene informe propio.
+  const periodos = todos.filter((x) => x.numero !== periodoEnFinal);
   const solo = plan.equipo.length === 1;
-  const [periodo, setPeriodo] = useState(periodoActual);
+  const [periodo, setPeriodo] = useState(Math.max(1, periodoEnFinal && periodoActual >= periodoEnFinal ? periodoEnFinal - 1 : periodoActual));
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
   const [pendiente, iniciar] = useTransition();
   const esAsesor = plan.rol === "asesor";
@@ -695,8 +697,17 @@ export function InformesDelPeriodo({ datos }: { datos: DatosEjecucion }) {
             </div>
           );
         })}
+        {periodoEnFinal && (
+          <div className="p-4 bg-white border border-dashed border-slate-300 rounded-xl flex flex-col gap-2">
+            <span className="text-xs font-extrabold text-slate-800">Período {periodoEnFinal}</span>
+            <p className="text-[11px] text-slate-500 font-semibold">
+              No tiene informe propio: lo trabajado en este período va dentro del informe final.
+            </p>
+          </div>
+        )}
       </div>
 
+      {periodos.length > 0 && (
       <div className="rounded-xl border border-slate-200 p-4 space-y-3">
         <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">Informe {periodo}{solo ? "" : ": entregas del equipo"}</h3>
         <ul className="divide-y divide-slate-100 text-xs">
@@ -751,6 +762,7 @@ export function InformesDelPeriodo({ datos }: { datos: DatosEjecucion }) {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

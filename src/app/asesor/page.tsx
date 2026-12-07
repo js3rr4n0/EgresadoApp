@@ -5,12 +5,15 @@ import { getBandejaFichasAsesor } from "@/app/actions/bandejaFichas";
 import { getSession } from "@/lib/session";
 import AvisoValoraciones from "@/components/valoraciones/AvisoValoraciones";
 import { procesosAsesor } from "@/lib/procesosAsesorServidor";
+import { iniciarEjecucionesPendientes } from "@/lib/inicioEjecucionServidor";
 import type { PestanaAsesor } from "./ProcesosAsesor";
 
 export const dynamic = "force-dynamic";
 
 export default async function AsesorPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await getSession();
+  // F3b: las ejecuciones a las que ya les toca iniciar, inician solas.
+  await iniciarEjecucionesPendientes();
   const [solicitudesRes, seguimientoRes, fichas, procesos, sp] = await Promise.all([
     getSolicitudesAsesor(),
     getResumenSeguimientoAsesor(),

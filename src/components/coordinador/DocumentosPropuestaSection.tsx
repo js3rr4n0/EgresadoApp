@@ -12,7 +12,6 @@ import Aviso from "@/components/ui/Aviso";
 import { clasesBoton } from "@/components/ui/Boton";
 
 import { getRequiredDocsForTipo } from "@/lib/proposalUtils";
-import { estadoPlanDePropuesta } from "@/app/actions/planTrabajo";
 
 export const TIPOS_DOCUMENTOS_REQUERIDOS = [
   { tipo: "propuesta_aceptada", label: "Propuesta Aceptada / Modificada" },
@@ -27,7 +26,6 @@ interface Props {
   propuestaTipo?: string;
   onStatusChange?: (allUploaded: boolean) => void;
   canUpload?: boolean;
-  canStartPlan?: boolean;
 }
 
 export default function DocumentosPropuestaSection({
@@ -36,26 +34,11 @@ export default function DocumentosPropuestaSection({
   propuestaTipo,
   onStatusChange,
   canUpload = true,
-  canStartPlan = false,
 }: Props) {
   const [currentEstado, setCurrentEstado] = useState<string | undefined>(propuestaEstado);
-  const [startingPlan, setStartingPlan] = useState(false);
-  // Proyecto e investigación (H17): el inicio también espera que el asesor apruebe el plan de trabajo (y el protocolo),
-  // que se elaboran en el sistema después de aprobada la propuesta. null = la ficha no tiene plan (pasantía).
+  // F3b (FECHAS_CRITICAS_COHORTE.md): sin botón de inicio; la ejecución inicia sola (contador en InicioEjecucion).
   const conFicha = !!propuestaTipo && propuestaTipo !== "pasantia";
   const queSigue = propuestaTipo === "investigacion" ? "el protocolo y el plan de trabajo" : "el plan de trabajo";
-  const [estadoPlan, setEstadoPlan] = useState<string | null>(null);
-  useEffect(() => {
-    if (!conFicha) return;
-    estadoPlanDePropuesta(Number(propuestaId)).then(setEstadoPlan).catch(() => setEstadoPlan(null));
-  }, [conFicha, propuestaId]);
-  const TEXTO_PLAN: Record<string, string> = {
-    sin_plan: "el equipo todavía no lo empieza",
-    redactando: "el equipo lo está elaborando",
-    enviado: "está en revisión del asesor",
-    observado: "el asesor pidió ajustes",
-  };
-  const planPendiente = conFicha && estadoPlan !== null && estadoPlan !== "aprobado";
 
   // Si cambia el estado que llega de afuera, manda ese (se ajusta durante el render, sin efecto)
   const [estadoRecibido, setEstadoRecibido] = useState(propuestaEstado);
@@ -83,29 +66,6 @@ export default function DocumentosPropuestaSection({
   const [uploadingType, setUploadingType] = useState<string | null>(null);
   const [deletingType, setDeletingType] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
-
-  const handleDarInicioPlan = async () => {
-    if (!confirm("¿Está seguro de dar inicio oficial al Plan de Trabajo? El estado cambiará a 'En ejecución'.")) return;
-    setStartingPlan(true);
-    setMessage(null);
-    try {
-      const { darInicioPlanTrabajo } = await import("@/app/actions/coordinador");
-      const res = await darInicioPlanTrabajo(Number(propuestaId));
-      if (res && res.success) {
-        setMessage({ type: "success", text: res.message || "Plan de Trabajo iniciado correctamente." });
-        setCurrentEstado("en_ejecucion");
-        if (typeof window !== "undefined") {
-          window.location.reload();
-        }
-      } else {
-        setMessage({ type: "error", text: res?.error || "Error al iniciar el Plan de Trabajo." });
-      }
-    } catch (err) {
-      setMessage({ type: "error", text: (err instanceof Error && err.message) || "Error al procesar la solicitud." });
-    } finally {
-      setStartingPlan(false);
-    }
-  };
 
   const idValido = !!propuestaId && !isNaN(Number(propuestaId));
   // Lee los documentos y aplica el resultado. El efecto solo cambia estado en el callback de la promesa; el compilador
@@ -207,7 +167,6 @@ export default function DocumentosPropuestaSection({
   // subirlo; para los demás está en espera. Lo completo va en verde y el botón principal de cada tarjeta, en granate.
   const tonoFalta = canUpload ? "accion" : "espera";
   const iconoCheck = <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>;
-  const iconoReloj = <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>;
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5 shadow-xs">
@@ -221,7 +180,7 @@ export default function DocumentosPropuestaSection({
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             {conFicha
-              ? `Los sube el asesor cuando aprueba ${queSigue}. La coordinación los necesita para dar inicio a la ejecución.`
+              ? `Los sube el asesor cuando aprueba ${queSigue}. Con ellos, el primer contacto y los 21 días, la ejecución inicia sola.`
               : `Se requiere que los ${totalRequiredCount} documentos estén subidos y verificados para habilitar la aprobación final del expediente.`}
           </p>
         </div>
@@ -349,47 +308,7 @@ export default function DocumentosPropuestaSection({
           </div>
           <Etiqueta tono="hecho">En ejecución</Etiqueta>
         </div>
-      ) : canStartPlan ? (
-        <div className="bg-slate-50 border border-border p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div>
-            <h4 className="font-bold text-slate-900 text-sm">Dar inicio al plan de trabajo</h4>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Al hacer clic en este botón, el estado de la propuesta cambiará a <strong className="text-gray-900 font-bold">En ejecución</strong> para el egresado y el asesor.
-            </p>
-            {planPendiente && (
-              <p className="text-[11px] text-estado-espera font-bold mt-1.5">
-                Falta que el asesor apruebe {queSigue}: {TEXTO_PLAN[estadoPlan ?? ""] ?? estadoPlan}.
-              </p>
-            )}
-            {!docsData.allRequiredUploaded && (
-              <p className="text-[11px] text-estado-espera font-bold mt-1.5">
-                Se requiere subir todos los documentos obligatorios ({totalRequiredCount}/{totalRequiredCount}) para habilitar el inicio del plan.
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={handleDarInicioPlan}
-            disabled={!docsData.allRequiredUploaded || planPendiente || startingPlan}
-            className="w-full sm:w-auto px-5 py-2.5 rounded-lg bg-identidad hover:bg-identidad-hover disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs shadow-sm transition-colors shrink-0"
-          >
-            {startingPlan ? "Procesando…" : "Dar inicio al plan de trabajo"}
-          </button>
-        </div>
-      ) : (
-        <div className="border border-estado-espera-borde bg-estado-espera-fondo p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-estado-espera-solido text-white">{iconoReloj}</span>
-            <div>
-              <h4 className="font-bold text-gray-900 text-sm">Estado del plan de trabajo</h4>
-              <p className="text-xs text-gray-700 mt-0.5">
-                El plan de trabajo aún no está en ejecución. El <strong>coordinador</strong> le dará inicio cuando estén validados los dictámenes y la documentación requerida.
-              </p>
-            </div>
-          </div>
-          <Etiqueta tono="espera">Pendiente de inicio (coordinador)</Etiqueta>
-        </div>
-      )}
+      ) : null}
     </div>
   );
 }

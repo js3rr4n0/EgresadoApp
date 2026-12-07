@@ -3,13 +3,17 @@
 
 import { useEffect, useState, useTransition } from "react";
 import {
-  getInformeFinalizando, getInformePreEjecucion, getInformeRecepcion, getResumenCierre, type ResumenCierre,
+  getCasosEspeciales, getInformeFinalizando, getInformePreEjecucion, getInformeRecepcion, getResumenCierre, type ResumenCierre,
   type CohorteActiva, type FiltroInforme, type FilaAsesor, type FilaPreEjecucion, type FilaRecepcion, type FilaSeguimiento,
 } from "@/app/actions/seguimientoCohortes";
 import { aCsv, DIAS_PREEJECUCION, NOMBRE_REQUISITO, type ClaveRequisito } from "@/lib/seguimientoCohortes";
+import Link from "next/link";
+import Etiqueta from "@/components/ui/Etiqueta";
+import type { Tono } from "@/lib/tonos";
 
-type Informe = "recepcion" | "preejecucion" | "seguimiento" | "asesores" | "terminados" | "cierre";
+type Informe = "recepcion" | "preejecucion" | "seguimiento" | "asesores" | "terminados" | "cierre" | "casos";
 type DatosFinalizando = Extract<Awaited<ReturnType<typeof getInformeFinalizando>>, { success: true }>["datos"];
+type DatosCasos = Extract<Awaited<ReturnType<typeof getCasosEspeciales>>, { success: true }>["datos"];
 const DE_FINALIZANDO: Informe[] = ["seguimiento", "asesores", "terminados"];
 const MODALIDAD: Record<string, string> = { pasantia: "Pasantía", proyecto: "Proyecto", investigacion: "Investigación" };
 const CLAVES = Object.keys(NOMBRE_REQUISITO) as ClaveRequisito[];
@@ -22,12 +26,13 @@ function descargar(nombre: string, filas: (string | number | null)[][]) {
   URL.revokeObjectURL(url);
 }
 
-export default function SeguimientoCohortes({ cohortes, facultades, carreras }: {
-  cohortes: CohorteActiva[]; facultades: { id: number; nombre: string }[]; carreras: { id: number; nombre: string; facultadId: number }[];
+export default function SeguimientoCohortes({ cohortes, historico = [], facultades, carreras }: {
+  cohortes: CohorteActiva[]; historico?: CohorteActiva[]; facultades: { id: number; nombre: string }[]; carreras: { id: number; nombre: string; facultadId: number }[];
 }) {
   const inicial = cohortes.find((c) => c.grupo === "comenzando") ?? cohortes[0];
   const [fin, setFin] = useState<DatosFinalizando | null>(null);
   const [cierre, setCierre] = useState<ResumenCierre | null>(null);
+  const [casos, setCasos] = useState<DatosCasos | null>(null);
   const [cohorteId, setCohorteId] = useState<number | null>(inicial?.id ?? null);
   const [informe, setInforme] = useState<Informe>("recepcion");
   const [alcance, setAlcance] = useState<{ tipo: "general" | "facultad" | "carrera"; id: number | null }>({ tipo: "general", id: null });
@@ -38,7 +43,13 @@ export default function SeguimientoCohortes({ cohortes, facultades, carreras }: 
   const [error, setError] = useState<string | null>(null);
   const [cargando, iniciar] = useTransition();
 
-  const cohorte = cohortes.find((c) => c.id === cohorteId) ?? null;
+  const cohorte = [...cohortes, ...historico].find((c) => c.id === cohorteId) ?? null;
+  // F5: de una cohorte del histórico solo quedan los informes del cierre.
+  const delHistorico = !!cohorte && historico.some((c) => c.id === cohorte.id);
+  const elegirHistorico = (id: number) => {
+    setCohorteId(id);
+    if (informe !== "cierre" && informe !== "casos") setInforme("cierre");
+  };
   const filtro: FiltroInforme = {
     facultadId: alcance.tipo === "facultad" ? alcance.id : null,
     carreraId: alcance.tipo === "carrera" ? alcance.id : null,
@@ -63,6 +74,9 @@ export default function SeguimientoCohortes({ cohortes, facultades, carreras }: 
       } else if (informe === "cierre") {
         const r = await getResumenCierre(cohorteId, filtro);
         if (r.success) setCierre(r.datos); else setError(r.error);
+      } else if (informe === "casos") {
+        const r = await getCasosEspeciales(cohorteId, filtro);
+        if (r.success) setCasos(r.datos); else setError(r.error);
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -80,6 +94,7 @@ export default function SeguimientoCohortes({ cohortes, facultades, carreras }: 
     { id: "asesores", texto: "Asesores disponibles", grupo: "Cohorte que finaliza", listo: true },
     { id: "terminados", texto: "Procesos terminados y pendientes", grupo: "Cohorte que finaliza", listo: true },
     { id: "cierre", texto: "Resumen del cierre administrativo", grupo: "Cierre", listo: true },
+    { id: "casos", texto: "Casos especiales", grupo: "Cierre", listo: true },
   ];
 
   return (
@@ -104,6 +119,10 @@ export default function SeguimientoCohortes({ cohortes, facultades, carreras }: 
               </span>
             </div>
             <div className="text-xs text-muted mt-1">{c.nombreFase}</div>
+            {/* F5: los 10 días del informe de cierre, con su etiqueta */}
+            {c.fase === "informe_cierre" && (
+              <div className="mt-1"><Etiqueta tono="atencion">Informe de cierre disponible</Etiqueta></div>
+            )}
             <div className="grid grid-cols-3 gap-2 mt-3 text-center">
               <div><div className="text-lg font-bold text-card-dark">{c.potenciales}</div><div className="text-[10px] text-muted">Egresados</div></div>
               <div><div className="text-lg font-bold text-card-dark">{c.propuestas}</div><div className="text-[10px] text-muted">Propuestas</div></div>
@@ -116,12 +135,29 @@ export default function SeguimientoCohortes({ cohortes, facultades, carreras }: 
         ))}
       </section>
 
+      {/* F5: cohortes finalizadas o cerradas a mano; su resumen del cierre sigue disponible */}
+      {historico.length > 0 && (
+        <section className="space-y-2 print:hidden" aria-labelledby="historico-cohortes">
+          <h2 id="historico-cohortes" className="text-sm font-bold uppercase tracking-wide text-gray-600">Histórico</h2>
+          <p className="text-xs text-muted">Cohortes que ya terminaron o se cerraron. Conservan el resumen del cierre administrativo y los casos especiales.</p>
+          <div className="flex flex-wrap gap-2">
+            {historico.map((c) => (
+              <button key={c.id} type="button" onClick={() => elegirHistorico(c.id)} aria-pressed={c.id === cohorteId}
+                className={`text-left rounded-lg border px-3 py-2 text-xs ${c.id === cohorteId ? "border-card-dark bg-gray-50 ring-2 ring-card-dark/10" : "border-border bg-white hover:border-gray-300"}`}>
+                <span className="block font-bold text-card-dark">{c.nombre}</span>
+                <span className="text-muted">Cierre {fechaCorta(c.fechas.finPeriodoAdministrativo)} · {c.propuestas} propuestas</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {cohorte && (
         <>
           {/* Informes y filtros */}
           <section className="bg-white border border-border rounded-xl p-4 space-y-4 print:hidden">
             <div className="flex flex-wrap gap-2" role="tablist" aria-label="Informes">
-              {informes.map((i) => (
+              {informes.filter((i) => !delHistorico || i.grupo === "Cierre").map((i) => (
                 <button key={i.id} type="button" role="tab" aria-selected={informe === i.id} onClick={() => setInforme(i.id)}
                   className={`text-xs font-bold rounded-lg px-3 py-2 border ${informe === i.id ? "bg-card-dark text-white border-card-dark" : "bg-white text-card-dark border-border hover:bg-gray-50"}`}>
                   <span className="block text-[9px] font-bold uppercase tracking-wider opacity-70">{i.grupo}</span>
@@ -179,6 +215,7 @@ export default function SeguimientoCohortes({ cohortes, facultades, carreras }: 
           {informe === "asesores" && fin && <InformeAsesores datos={fin} base={base} />}
           {informe === "terminados" && fin && <InformeTerminados datos={fin} base={base} />}
           {informe === "cierre" && cierre && <InformeCierre datos={cierre} base={base} />}
+          {informe === "casos" && casos && <InformeCasosEspeciales datos={casos} base={base} />}
         </>
       )}
     </div>
@@ -609,6 +646,8 @@ function InformeCierre({ datos, base }: { datos: ResumenCierre; base: string }) 
     [],
     ["Calificación de asesores (ejemplo)", "Promedio", "Nivel"],
     ...CALIFICACION_EJEMPLO.map((c) => [c.asesor, c.promedio, c.nivel]),
+    [],
+    ...csvDecanato(datos.casos),
   ]);
   const tabla = (titulo: string, cols: string[], filas: (string | number)[][], vacio: string) => (
     <div className="bg-white border border-border rounded-xl overflow-x-auto">
@@ -627,10 +666,14 @@ function InformeCierre({ datos, base }: { datos: ResumenCierre; base: string }) 
     <section className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-card-dark">Resumen del cierre administrativo</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-bold text-card-dark">Resumen del cierre administrativo</h2>
+            <EtiquetaCierre d={datos.disponibilidad} />
+          </div>
           <p className="text-xs text-muted max-w-3xl">
-            Resumen de la cohorte al {fechaCorta(datos.corte)}: quiénes finalizaron, qué empresas participaron y con qué asesores. Úsalo al terminar la fecha
-            administrativa; con «Elegir fechas», el resumen es a la fecha «hasta». El alcance (general, facultad o carrera) se elige arriba.
+            Resumen de la cohorte al {fechaCorta(datos.corte)}: quiénes finalizaron, qué empresas participaron y con qué asesores. El cierre es la fecha del
+            cierre administrativo ({fechaCorta(datos.fechaCierre)}); antes de ella el resumen es preliminar, al día de hoy. Con «Elegir fechas», el resumen es a
+            la fecha «hasta». El alcance (general, facultad o carrera) se elige arriba.
           </p>
         </div>
         <Acciones onCsv={csv} />
@@ -654,6 +697,194 @@ function InformeCierre({ datos, base }: { datos: ResumenCierre; base: string }) 
       <p className="text-[11px] text-muted">
         «Finalizaron»: el informe final está aprobado. Cuenta personas (líder e integrantes). «Dada de baja»: la empresa está deshabilitada en el catálogo de empresas.
       </p>
+      <CasosDecanato casos={datos.casos} />
+    </section>
+  );
+}
+
+// ── F5 (FECHAS_CRITICAS_COHORTE.md): disponibilidad del informe y casos especiales para el decanato ─────────────────
+
+function EtiquetaCierre({ d }: { d: ResumenCierre["disponibilidad"] }) {
+  if (d.estado === "preliminar") return <Etiqueta tono="espera">Preliminar</Etiqueta>;
+  if (d.estado === "historico") return <Etiqueta tono="cerrado">Histórico</Etiqueta>;
+  const n = d.diasRestantes ?? 0;
+  return (
+    <Etiqueta tono="atencion" title={`Fase «Informe de cierre» hasta el ${fechaCorta(d.hasta)}`}>
+      Informe de cierre · {n === 0 ? "último día" : `${n} ${n === 1 ? "día" : "días"} más`}
+    </Etiqueta>
+  );
+}
+
+type Caso = ResumenCierre["casos"][number];
+const nombreTrabajo = (f: Caso) => `#${f.numero} · ${f.egresado} · ${f.carrera}`;
+const autorizacionTexto = (a: Caso["autorizaciones"][number]) =>
+  `${a.motivo} — ${a.otorgadaPor ?? "—"}, ${fechaCorta(a.otorgadaEn)}${a.vigente ? "" : ` (revocada el ${fechaCorta(a.revocadaEn)})`}`;
+const deTipo = (f: Caso, tipo: string) => f.autorizaciones.filter((a) => a.tipo === tipo);
+
+/** Las cuatro listas para el decanato (F5): cada fila con su motivo, quién autorizó y cuándo. */
+function listasDecanato(casos: Caso[]) {
+  const aprobaciones = casos.flatMap((f) => deTipo(f, "aprobacion_tardia").map((a) => [nombreTrabajo(f), f.asesor, autorizacionTexto(a)]));
+  const retraso = casos.filter((f) => f.diasRetrasoTecnico !== null).map((f) => {
+    const aut = [...deTipo(f, "continuar_retraso_tecnico"), ...deTipo(f, "continuar_fuera_proceso")];
+    const estado = f.cierreATiempo === false ? `Terminó el ${fechaCorta(f.cierreTecnico)}` : f.situacion === "fuera_proceso" ? (f.autorizada ? "Sigue después del cierre, con aval" : "Quedó fuera de proceso") : f.autorizada ? "Sigue, autorizado" : "Sigue en retraso";
+    return [nombreTrabajo(f), f.asesor, f.diasRetrasoTecnico ?? 0, estado, aut.length ? aut.map(autorizacionTexto).join(" | ") : "Sin autorización"];
+  });
+  const fuera = casos.filter((f) => f.situacion === "fuera_proceso").map((f) => [nombreTrabajo(f), f.asesor, f.dias ?? 0, f.autorizada ? "Sigue con aval" : "Solo lectura"]);
+  const continuaciones = casos.flatMap((f) => deTipo(f, "continuar_fuera_proceso").map((a) => [nombreTrabajo(f), f.asesor, a.referenciaAval ?? "—", autorizacionTexto(a)]));
+  return { aprobaciones, retraso, fuera, continuaciones };
+}
+
+const COLS_DECANATO = {
+  aprobaciones: ["Asesor", "Motivo, quién y cuándo"],
+  retraso: ["Asesor", "Días de retraso", "Estado", "Autorización"],
+  fuera: ["Asesor", "Días desde el cierre", "Estado"],
+  continuaciones: ["Asesor", "Aval de la universidad", "Motivo, quién y cuándo"],
+};
+const TITULOS_DECANATO = {
+  aprobaciones: "Aprobaciones fuera de fecha",
+  retraso: "Trabajos con retraso técnico",
+  fuera: "Trabajos fuera de proceso",
+  continuaciones: "Continuaciones autorizadas después del cierre",
+};
+
+function csvDecanato(casos: Caso[]): (string | number | null)[][] {
+  const l = listasDecanato(casos);
+  return [["Casos especiales para el decanato"], ...(Object.keys(l) as (keyof typeof l)[]).flatMap((k) => [
+    [], [TITULOS_DECANATO[k], ...COLS_DECANATO[k]], ...(l[k].length ? l[k] : [["Ninguno"]]),
+  ])];
+}
+
+function CasosDecanato({ casos }: { casos: Caso[] }) {
+  const l = listasDecanato(casos);
+  return (
+    <section className="space-y-3 break-before-page" aria-labelledby="casos-decanato">
+      <div>
+        <h3 id="casos-decanato" className="text-base font-bold text-card-dark">Casos especiales para el decanato</h3>
+        <p className="text-xs text-muted max-w-3xl">
+          Lo que salió de las fechas de la cohorte, con el motivo, quién lo autorizó y cuándo. Los días de retraso técnico cuentan desde el fin del período
+          técnico hasta la aprobación del informe final (o hasta hoy, si sigue).
+        </p>
+      </div>
+      {(Object.keys(l) as (keyof typeof l)[]).map((k) => (
+        <div key={k} className="bg-white border border-border rounded-xl overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 text-[10px] uppercase tracking-wider text-card-dark">
+              <tr>
+                <th className="text-left p-2">{TITULOS_DECANATO[k]} ({l[k].length})</th>
+                {COLS_DECANATO[k].map((c) => <th key={c} className="text-left p-2">{c}</th>)}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {l[k].length === 0 && <tr><td colSpan={COLS_DECANATO[k].length + 1} className="p-3 text-center text-muted">Ninguno.</td></tr>}
+              {l[k].map((f, i) => <tr key={i} className="align-top">{f.map((v, j) => <td key={j} className="p-2 text-xs">{v}</td>)}</tr>)}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+// ── F4 (FECHAS_CRITICAS_COHORTE.md): casos especiales de la cohorte ───────────────────────────────────────────────
+
+const SITUACION: Record<string, { texto: string; tono: Tono }> = {
+  fuera_proceso: { texto: "Fuera de proceso", tono: "urgente" },
+  retraso_tecnico: { texto: "Retraso técnico", tono: "urgente" },
+  terminado: { texto: "Terminado", tono: "hecho" },
+  en_plazo: { texto: "En plazo", tono: "espera" },
+};
+const INFORME_FINAL: Record<string, string> = { aprobado: "Aprobado", enviado: "Enviado, sin aprobar", sin_enviar: "Sin enviar" };
+
+function InformeCasosEspeciales({ datos, base }: { datos: DatosCasos; base: string }) {
+  const { filas, resumen } = datos;
+  const situacion = (f: DatosCasos["filas"][number]) => {
+    if (!f.situacion) return { texto: "Ya no está en proceso", tono: "cerrado" as Tono };
+    const s = SITUACION[f.situacion];
+    return f.autorizada ? { texto: `${s.texto} · autorizado`, tono: "atencion" as Tono } : s;
+  };
+  const csv = () => descargar(`casos-especiales-${base}`, [
+    ["Propuesta", "Título", "Modalidad", "Egresado", "Carrera", "Asesor", "Situación", "Días", "Informe final", "Cierre técnico", "Dentro de la fecha 5", "Autorizaciones"],
+    ...filas.map((f) => [`#${f.numero}`, f.titulo, MODALIDAD[f.modalidad] ?? f.modalidad, f.egresado, f.carrera, f.asesor, situacion(f).texto, f.dias ?? "",
+      INFORME_FINAL[f.informeFinal], f.cierreTecnico ?? "", f.cierreATiempo === null ? "" : f.cierreATiempo ? "Sí" : "No",
+      f.autorizaciones.map((a) => `${a.nombre} (${a.vigente ? "vigente" : "revocada"}, ${a.otorgadaEn}, ${a.otorgadaPor ?? "—"}): ${a.motivo}${a.referenciaAval ? ` — aval ${a.referenciaAval}` : ""}`).join(" | ")]),
+  ]);
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold text-card-dark">Casos especiales</h2>
+          <p className="text-sm text-muted">
+            Fin del período técnico {fechaCorta(datos.finTecnico)} · cierre administrativo {fechaCorta(datos.finAdministrativo)}. Trabajos en retraso técnico o fuera de
+            proceso, los que terminaron después de la fecha 5 y los que tienen una autorización. Solo el superadministrador autoriza o revoca, desde la propuesta.
+          </p>
+        </div>
+        <Acciones onCsv={csv} />
+      </div>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <Dato valor={resumen.aTiempo} texto="Terminaron dentro de la fecha 5" tono="bien" />
+        <Dato valor={resumen.despues} texto="Terminaron después de la fecha 5" tono={resumen.despues ? "alerta" : "neutro"} />
+        <Dato valor={resumen.retraso} texto="En retraso técnico" tono={resumen.retraso ? "mal" : "neutro"} />
+        <Dato valor={resumen.fuera} texto="Fuera de proceso" tono={resumen.fuera ? "mal" : "neutro"} />
+        <Dato valor={resumen.autorizados} texto="Siguen con autorización" />
+      </div>
+      <div className="overflow-x-auto rounded-xl border border-border bg-white">
+        <table className="w-full text-sm">
+          <thead className="bg-gray-50 text-left text-[11px] uppercase tracking-wide text-gray-600">
+            <tr>
+              <th className="px-3 py-2">Trabajo</th>
+              <th className="px-3 py-2">Situación</th>
+              <th className="px-3 py-2">Informe final</th>
+              <th className="px-3 py-2">Cierre técnico</th>
+              <th className="px-3 py-2">Autorizaciones</th>
+              <th className="px-3 py-2 print:hidden"><span className="sr-only">Acción</span></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {filas.length === 0 && (
+              <tr><td colSpan={6} className="px-3 py-6 text-center text-muted">No hay casos especiales en este alcance.</td></tr>
+            )}
+            {filas.map((f) => {
+              const s = situacion(f);
+              return (
+                <tr key={f.propuestaId} className="align-top">
+                  <td className="px-3 py-2">
+                    <div className="font-semibold text-card-dark">#{f.numero} · {f.titulo}</div>
+                    <div className="text-xs text-muted">{MODALIDAD[f.modalidad] ?? f.modalidad} · {f.egresado} · {f.carrera} · Asesor: {f.asesor}</div>
+                  </td>
+                  <td className="px-3 py-2">
+                    <Etiqueta tono={s.tono}>{s.texto}</Etiqueta>
+                    {f.dias !== null && <div className="mt-1 text-xs text-gray-600">{f.dias} {f.dias === 1 ? "día" : "días"}</div>}
+                    {f.situacion === "retraso_tecnico" && !f.autorizada && f.informeFinal === "enviado" && (
+                      <div className="mt-1 text-xs text-gray-600">Puede seguir solo con el informe final, que se envió a tiempo.</div>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-xs text-gray-700">{INFORME_FINAL[f.informeFinal]}</td>
+                  <td className="px-3 py-2 text-xs text-gray-700">
+                    {f.cierreTecnico ? <>{fechaCorta(f.cierreTecnico)} · {f.cierreATiempo ? "dentro de la fecha 5" : "después de la fecha 5"}</> : "—"}
+                  </td>
+                  <td className="px-3 py-2 text-xs text-gray-700">
+                    {f.autorizaciones.length === 0 ? "Ninguna" : (
+                      <ul className="space-y-1">
+                        {f.autorizaciones.map((a, i) => (
+                          <li key={i}>
+                            <span className="font-semibold">{a.nombre}</span> · {a.vigente ? "vigente" : `revocada el ${fechaCorta(a.revocadaEn)}`}
+                            <div className="text-gray-600">{fechaCorta(a.otorgadaEn)}, {a.otorgadaPor ?? "—"}: {a.motivo}{a.referenciaAval ? ` (aval ${a.referenciaAval})` : ""}</div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 print:hidden">
+                    <Link href={`/admin/propuestas/${f.propuestaId}#casos-especiales`} className="text-xs font-bold text-gray-700 underline hover:text-identidad whitespace-nowrap">
+                      Autorizar o revocar
+                    </Link>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

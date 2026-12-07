@@ -16,6 +16,7 @@ import { revalidatePath } from "next/cache";
 import { opcionesAsesor, reglaDePropuesta } from "@/lib/asignacionServidor";
 import { alcanceAdmin, puedeAsignarPropuesta } from "@/lib/permisos";
 import { notificarEquipo } from "@/lib/notificarEquipo";
+import { puedeAprobarse } from "@/lib/reglasCohorteServidor";
 
 export async function reviewPropuesta(
   propuestaId: number,
@@ -32,6 +33,11 @@ export async function reviewPropuesta(
     if (!propuesta) return { success: false, error: "Propuesta no encontrada" };
 
     const estadoAnterior = propuesta.estado;
+    // F3: fecha límite de aprobación de la cohorte (o aprobación fuera de fecha autorizada).
+    if (estado === "aprobada" && estadoAnterior !== "aprobada") {
+      const fueraDeFecha = await puedeAprobarse(propuestaId);
+      if (fueraDeFecha) return { success: false, error: fueraDeFecha };
+    }
 
     await db.update(propuestas)
       .set({

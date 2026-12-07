@@ -23,8 +23,7 @@ import { eq, and, desc, asc, inArray, isNotNull, or, isNull } from "drizzle-orm"
 import { getSession } from "@/lib/session";
 import { revalidatePath } from "next/cache";
 import { notificarEquipo } from "@/lib/notificarEquipo";
-import { getDocumentosPropuesta } from "@/app/actions/documentosPropuesta";
-import { estadoPlanDePropuesta } from "@/app/actions/planTrabajo";
+import { puedeAprobarse } from "@/lib/reglasCohorteServidor";
 import { opcionesAsesor, reglaDePropuesta, prioridadPorEmpresa } from "@/lib/asignacionServidor";
 import { motivoPrioridad, pesoPrioridad } from "@/lib/prioridadAsesor";
 
@@ -909,6 +908,9 @@ export async function responderAsignacionCoordinador(
     const estadoAnterior = propuesta.estado;
 
     if (aceptada) {
+      // F3: fecha límite de aprobación de la cohorte (o aprobación fuera de fecha autorizada).
+      const fueraDeFecha = await puedeAprobarse(propuestaId);
+      if (fueraDeFecha) return { success: false, error: fueraDeFecha };
       // Coordinator accepts proposal assignment
       await db.update(propuestas)
         .set({
@@ -971,77 +973,6 @@ export async function responderAsignacionCoordinador(
     }
   } catch (error: any) {
     console.error("Error al responder asignación de coordinador:", error);
-    return { success: false, error: "Error interno: " + error.message };
-  }
-}
-
-/**
- * Coordinator starts the work plan, changing state to 'en_ejecucion'
- */
-export async function darInicioPlanTrabajo(propuestaId: number) {
-  try {
-    const session = await getSession();
-    if (!session || (session.rol !== "coordinador" && session.rol !== "admin" && session.rol !== "decanato")) {
-      return { success: false, error: "No autorizado" };
-    }
-
-    const [prop] = await db.select().from(propuestas).where(eq(propuestas.id, propuestaId)).limit(1);
-    if (!prop) return { success: false, error: "Propuesta no encontrada." };
-
-    // H4: la pantalla deshabilita el botón, pero el servidor también lo verifica.
-    if (prop.estado !== "aprobada" && prop.estado !== "primer_contacto_completado") {
-      return { success: false, error: "Solo se puede dar inicio a una propuesta aprobada." };
-    }
-    // P3: si la ficha tiene plan de trabajo, el asesor debe haberlo aprobado antes de iniciar la ejecución.
-    const estadoPlan = await estadoPlanDePropuesta(propuestaId);
-    if (estadoPlan !== null && estadoPlan !== "aprobado") {
-      return { success: false, error: "El asesor todavía no ha aprobado el plan de trabajo del equipo." };
-    }
-    const docs = await getDocumentosPropuesta(propuestaId);
-    if (!docs.success || !docs.data?.allRequiredUploaded) {
-      const faltan = docs.data?.missingDocs?.join(", ");
-      return { success: false, error: `Faltan documentos de aprobación${faltan ? `: ${faltan}` : ""}.` };
-    }
-
-    const estadoAnterior = prop.estado;
-
-    await db
-      .update(propuestas)
-      .set({ estado: "en_ejecucion" })
-      .where(eq(propuestas.id, propuestaId));
-
-    await db.insert(historialEstados).values({
-      propuestaId,
-      de: estadoAnterior,
-      a: "en_ejecucion",
-      usuarioId: session.userId,
-    });
-
-    // Notify Student
-    await notificarEquipo(prop.id, "plan_trabajo_inicio", `¡El Plan de Trabajo de tu propuesta #${prop.numero} ha iniciado oficialmente! Estado actual: EN EJECUCIÓN.`);
-
-    // Notify Advisor if assigned
-    if (prop.asesorId) {
-      await db.insert(notificaciones).values({
-        usuarioId: prop.asesorId,
-        tipo: "plan_trabajo_inicio",
-        mensaje: `La Coordinación de Facultad ha dado INICIO OFICIAL al Plan de Trabajo de la propuesta #${prop.numero}. Estado actual: EN EJECUCIÓN.`,
-        leida: false,
-        creadoEn: new Date(),
-      });
-    }
-
-    revalidatePath(`/coordinador/propuestas/${propuestaId}`);
-    revalidatePath(`/asesor/propuestas/${propuestaId}`);
-    revalidatePath(`/egresado`);
-    revalidatePath(`/coordinador`);
-
-    return {
-      success: true,
-      message: "¡El Plan de Trabajo ha iniciado exitosamente! Estado actualizado a En Ejecución.",
-    };
-  } catch (error: any) {
-    console.error("Error al dar inicio al plan de trabajo:", error);
     return { success: false, error: "Error interno: " + error.message };
   }
 }

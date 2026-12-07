@@ -1,4 +1,7 @@
 import { getSession } from "@/lib/session";
+import { iniciarEjecucionesPendientes } from "@/lib/inicioEjecucionServidor";
+import InicioEjecucion from "@/components/inicioEjecucion/InicioEjecucion";
+import AvisoCierre from "@/components/cierre/AvisoCierre";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { documentosEgresado, propuestas, solicitudesAsesor, usuarios, empresas, supervisores, historialEstados, cartasAceptacion } from "@/lib/schema";
@@ -25,6 +28,8 @@ export default async function EgresadoLandingPage() {
   if (!session || session.rol !== "egresado") {
     redirect("/login");
   }
+  // F3b: las ejecuciones a las que ya les toca iniciar, inician solas.
+  await iniciarEjecucionesPendientes();
 
   // 1. Fetch pending team invitations & accepted team proposal
   const pendingInvitations = await getUserPendingInvitations();
@@ -213,6 +218,12 @@ export default async function EgresadoLandingPage() {
       ) : null}
 
       {/* T1: propuesta enviada: encabezado, datos y estado actual */}
+      {/* F4: retraso técnico o fuera de proceso */}
+      {activeSubmittedProp && (
+        <div className="mb-4 empty:hidden">
+          <AvisoCierre propuestaId={activeSubmittedProp.id} paraEgresado />
+        </div>
+      )}
       {activeSubmittedProp && (
         <ResumenPropuestaEnviada
           propuestaId={activeSubmittedProp.id}
@@ -229,6 +240,8 @@ export default async function EgresadoLandingPage() {
           primerEnvio={primerEnvio}
           ultimoReenvio={ultimoReenvio}
         >
+          {/* F3b: cuándo inicia sola la ejecución y qué falta */}
+          <div className="mb-4"><InicioEjecucion propuestaId={activeSubmittedProp.id} paraEgresado /></div>
           <MapaPropuesta pasos={pasosMapa} esLider={activeSubmittedProp.egresadoId === session.userId} />
           {/* D8: el líder puede pedir cambio de asesor cuando ya lo tiene */}
           {asesorNombre && !asesorPendiente && activeSubmittedProp.asesorId && activeSubmittedProp.egresadoId === session.userId && ESTADOS_CAMBIO_PERMITIDO.includes(activeSubmittedProp.estado) && (

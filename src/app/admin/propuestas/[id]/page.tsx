@@ -9,6 +9,8 @@ import { getHistorialCompletoProyecto } from "@/app/actions/coordinador";
 import ReviewForm from "./ReviewForm";
 import HistorialProyectoAccordion from "@/components/HistorialProyectoAccordion";
 import ValoracionesDelProceso from "@/components/valoraciones/ValoracionesDelProceso";
+import CasosEspeciales from "@/components/casosEspeciales/CasosEspeciales";
+import AvisoCierre from "@/components/cierre/AvisoCierre";
 import FortalezaResumen from "@/components/fortaleza/FortalezaResumen";
 import ConstanciaSinSupervisor from "@/components/revisarPropuesta/ConstanciaSinSupervisor";
 import DocumentoPlegable from "@/components/revisarPropuesta/DocumentoPlegable";
@@ -270,6 +272,8 @@ export default async function AdminPropuestaReviewPage({ params }: { params: Pro
             </section>
           )}
 
+          <AvisoCierre propuestaId={propuesta.id} />
+          <CasosEspeciales propuestaId={propuesta.id} superadmin={alcance.superadmin} />
           <HistorialProyectoAccordion historial={historialList} />
           <ValoracionesDelProceso propuestaId={propuesta.id} />
         </div>

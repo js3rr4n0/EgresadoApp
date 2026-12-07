@@ -101,7 +101,11 @@ export const periodos = pgTable("periodos", {
   visitaAsesorInicio: date("visita_asesor_inicio").notNull(),
   visitaAsesorFin: date("visita_asesor_fin").notNull(),
   maxInformeFinal: date("max_informe_final").notNull(),
+  // Fecha 5 (specs/FECHAS_CRITICAS_COHORTE.md): finalización del período técnico.
   maxAprobacionFinal: date("max_aprobacion_final").notNull(),
+  // Fecha 6 (F1): finalización del período administrativo, cierre de la cohorte.
+  // Script: scripts/crear_fin_periodo_administrativo.ts
+  finPeriodoAdministrativo: date("fin_periodo_administrativo").notNull(),
 
   activo: boolean("activo").notNull().default(true),
 });
@@ -319,6 +323,29 @@ export const cohorteConfigBitacora = pgTable(
     fecha: timestamp("fecha", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("cohorte_config_bitacora_periodo_idx").on(table.periodoId)]
+);
+
+/**
+ * F3 (specs/FECHAS_CRITICAS_COHORTE.md): casos especiales que autoriza el superadministrador (D6) sobre las fechas de la
+ * cohorte. Tipos: aprobacion_tardia (aprobar después de la fecha 3), continuar_retraso_tecnico (seguir después de la
+ * fecha 5) y continuar_fuera_proceso (seguir después de la fecha 6, con la referencia del aval de la universidad).
+ */
+export const autorizacionesCohorte = pgTable(
+  "autorizaciones_cohorte",
+  {
+    id: serial("id").primaryKey(),
+    propuestaId: integer("propuesta_id").notNull().references(() => propuestas.id, { onDelete: "cascade" }),
+    tipo: varchar("tipo", { length: 40 }).notNull(),
+    motivo: text("motivo").notNull(),
+    referenciaAval: varchar("referencia_aval", { length: 255 }),
+    otorgadaPor: integer("otorgada_por").references(() => usuarios.id),
+    otorgadaEn: timestamp("otorgada_en", { withTimezone: true }).notNull().defaultNow(),
+    vigente: boolean("vigente").notNull().default(true),
+    revocadaPor: integer("revocada_por").references(() => usuarios.id),
+    revocadaEn: timestamp("revocada_en", { withTimezone: true }),
+    motivoRevocacion: text("motivo_revocacion"),
+  },
+  (table) => [index("autorizaciones_cohorte_propuesta_idx").on(table.propuestaId)]
 );
 
 export const sucursales = pgTable("sucursales", {

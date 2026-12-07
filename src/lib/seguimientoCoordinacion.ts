@@ -234,8 +234,10 @@ export function atrasosDelProceso(e: EntradaAtrasos): Atraso[] {
   for (const x of e.etapas) {
     if (x.clave === "pre" || x.cumplida) continue;
     const d = diasHasta(e.hoy, x.limite);
-    if (d < 0) lista.push({ ...persona(x.quien), texto: `${x.nombre}: venció el ${fechaCorta(x.limite)}`, tono: "urgente", clave: x.clave ?? `etapa:${x.nombre}` });
-    else if (d <= DIAS_RIESGO_ETAPA) lista.push({ ...persona(x.quien), texto: `${x.nombre}: vence ${d === 0 ? "hoy" : `en ${plural(d, "día")}`}`, tono: "atencion", clave: x.clave ?? `etapa:${x.nombre}` });
+    // Los informes comparten la clave "informe" (finProyectado): aquí se distinguen por su nombre.
+    const clave = x.clave && x.clave !== "informe" ? x.clave : `etapa:${x.nombre}`;
+    if (d < 0) lista.push({ ...persona(x.quien), texto: `${x.nombre}: venció el ${fechaCorta(x.limite)}`, tono: "urgente", clave });
+    else if (d <= DIAS_RIESGO_ETAPA) lista.push({ ...persona(x.quien), texto: `${x.nombre}: vence ${d === 0 ? "hoy" : `en ${plural(d, "día")}`}`, tono: "atencion", clave });
   }
 
   // Requisitos de la pre-ejecución: cada uno con quien debe cumplirlo
@@ -287,11 +289,26 @@ export const PUNTOS_RIESGO_AVANCE = 15;
 export const DIAS_ULTIMO_MES = 30;
 
 /**
- * Respuesta 1 (4-dic-2026, por confirmar): el período técnico termina con el informe final y el administrativo con la
- * aprobación final de la cohorte. Si cambia, solo se toca aquí.
+ * Confirmado el 6-dic-2026 (specs/FECHAS_CRITICAS_COHORTE.md, F1): el período técnico termina en la fecha 5 de la
+ * cohorte (`max_aprobacion_final`) y el administrativo en la fecha 6 (`fin_periodo_administrativo`).
  */
-export function fechasPeriodos(c: { maxInformeFinal: string; maxAprobacionFinal: string }): { finTecnico: string; finAdministrativo: string } {
-  return { finTecnico: c.maxInformeFinal.slice(0, 10), finAdministrativo: c.maxAprobacionFinal.slice(0, 10) };
+export function fechasPeriodos(c: { maxAprobacionFinal: string; finPeriodoAdministrativo: string }): { finTecnico: string; finAdministrativo: string } {
+  return { finTecnico: String(c.maxAprobacionFinal).slice(0, 10), finAdministrativo: String(c.finPeriodoAdministrativo).slice(0, 10) };
+}
+
+/**
+ * F2: fin proyectado de la ejecución. Los días que pasó el informe más atrasado (vencido y sin enviar) se arrastran a los
+ * informes que siguen y al final, cuyo límite es el de la última etapa con clave «informe». null si no hay informes.
+ */
+export function finProyectado(etapas: EtapaTrabajo[], hoy: string): string | null {
+  const informes = etapas.filter((x) => x.clave === "informe");
+  if (!informes.length) return null;
+  const final = informes.map((x) => x.limite).sort().at(-1)!;
+  const retraso = Math.max(0, ...informes.filter((x) => !x.cumplida && x.limite < hoy).map((x) => diasHasta(x.limite, hoy)));
+  if (retraso === 0) return final;
+  const d = new Date(`${final}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + retraso);
+  return d.toISOString().slice(0, 10);
 }
 
 /** Una etapa obligatoria con fecha límite: aprobación de la propuesta, 21 días, inicio, informes, visita, informe final. */
@@ -314,7 +331,10 @@ export interface EntradaEstadoTrabajo {
   informeFinalEnviado: boolean;
   /** El informe final está aprobado: el trabajo terminó. */
   terminado: boolean;
-  /** Antes de la ejecución: fin del trabajo corrido por los días que pasó de los 21 (seguimientoCohortes). */
+  /**
+   * Fin estimado del trabajo. Antes de la ejecución: corrido por los días que pasó de los 21 (seguimientoCohortes). En
+   * ejecución: el final proyectado con el retraso de los informes (finProyectado).
+   */
   finEstimado: string | null;
   /** Antes de la ejecución: día de los 21 y requisitos que faltan. */
   preEjecucion: { dia: number; faltan: number } | null;
@@ -344,6 +364,12 @@ export function estadoTrabajo(e: EntradaEstadoTrabajo): { semaforo: Semaforo; mo
   }
   if (p && e.hoy > p.finAdministrativo) {
     return { semaforo: "fuera", motivo: `Pasó el cierre administrativo (${fechaCorta(p.finAdministrativo)}) sin informe final aprobado` };
+  }
+
+  // F2 (FECHAS_CRITICAS_COHORTE.md): el retraso de un informe se arrastra a los siguientes y al final; si el final
+  // proyectado pasa del fin del período técnico, hay retraso técnico previsto.
+  if (p && e.finEstimado && e.finEstimado > p.finTecnico) {
+    return { semaforo: "atrasado", motivo: `Retraso técnico previsto: terminaría el ${fechaCorta(e.finEstimado)}, después del fin del período técnico (${fechaCorta(p.finTecnico)})` };
   }
 
   // Atrasado: una etapa obligatoria vencida sin cumplir, o el último mes del período técnico sin informe final.
