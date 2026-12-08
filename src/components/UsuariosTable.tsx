@@ -1,9 +1,21 @@
 "use client";
 
-import { useState, useMemo } from "react";
+// Tabla de Usuarios (specs/SUPERADMIN_AJUSTES.md, U2): sistema de diseño (SISTEMA_DISENO.md §7), filtros de facultad y
+// carrera sincronizados, 25 por página, copiar el correo, sin eliminar y con confirmación al habilitar o deshabilitar.
+// Los datos vienen del servidor: después de un cambio se refresca la página.
+
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { toggleUserStatus, eliminarUsuario } from "@/app/actions/usuarios";
+import { useRouter } from "next/navigation";
+import { toggleUserStatus } from "@/app/actions/usuarios";
 import { NOMBRE_ROL, ROLES } from "@/lib/rolesNombres";
+import { seOfreceEn } from "@/lib/carrerasSedes";
+import Etiqueta from "@/components/ui/Etiqueta";
+import { clasesBoton } from "@/components/ui/Boton";
+import CopiarTexto from "@/components/ui/CopiarTexto";
+import DialogoConfirmar from "@/components/ui/DialogoConfirmar";
+import PaginadorCliente, { paginarLista } from "@/components/ui/PaginadorCliente";
+import DialogoEstadoAsesor from "@/components/asesores/DialogoEstadoAsesor";
 
 type Usuario = {
   id: number;
@@ -12,322 +24,281 @@ type Usuario = {
   rol: string;
   carnet: string | null;
   cohorte: string | null;
-  cohortesAsignadas: { cohorte: string; activa: boolean }[] | null;
+  carrerasAsignadas?: unknown;
   carrerasAsignadasNombres?: string[];
   carrera: string | null;
+  carreraId: number | null;
   facultad: string | null;
+  facultadId: number | null;
   activo: boolean;
 };
 
-interface UsuariosTableProps {
-  initialUsuarios: Usuario[];
+type CarreraOpcion = { id: number; nombre: string; facultadId?: number; sedes?: number[] };
+
+/** Lo que muestra la ventana de un asesor antes de deshabilitarlo (V5). */
+export type DatosAsesor = { nota: number | null; procesosActivos: number };
+
+const POR_PAGINA = 25;
+const claseSelect = "rounded-lg border border-border bg-white px-3 py-2 text-xs text-gray-800 outline-none focus:border-identidad focus:ring-1 focus:ring-identidad";
+const claseTh = "px-3 py-2.5 text-[11px] font-bold uppercase tracking-wide text-gray-500";
+
+const idsAsignadas = (u: Usuario) => (Array.isArray(u.carrerasAsignadas) ? (u.carrerasAsignadas as number[]) : []);
+
+export default function UsuariosTable({
+  usuarios,
+  facultades,
+  carreras,
+  superadmin = true,
+  asesores = {},
+  cohortesConfig = {},
+  facultadPropia = null,
+}: {
+  usuarios: Usuario[];
   facultades: { id: number; nombre: string }[];
-  /** Administrador de facultad (C3): no elimina y solo edita coordinadores y asesores. */
+  carreras: CarreraOpcion[];
+  /** Administrador de facultad (C3): solo edita coordinadores y asesores. */
   superadmin?: boolean;
-}
+  asesores?: Record<number, DatosAsesor>;
+  /** Cohortes de «Configuración de cohortes» de cada coordinador o asesor (de la más reciente a la más antigua). */
+  cohortesConfig?: Record<number, string[]>;
+  /** Administrador de facultad: su facultad. */
+  facultadPropia?: number | null;
+}) {
+  const router = useRouter();
+  // Administrador de facultad: coordinadores y asesores cuya facultad principal es la suya (un asesor compartido
+  // con otra facultad se ve, pero no se edita ni se deshabilita: respuesta 4 de §4)
+  const editable = (u: Usuario) => superadmin || ((u.rol === "coordinador" || u.rol === "asesor") && u.facultadId === facultadPropia);
+  const [buscar, setBuscar] = useState("");
+  const [rol, setRol] = useState("");
+  const [estado, setEstado] = useState("");
+  const [facultad, setFacultad] = useState("");
+  const [carrera, setCarrera] = useState("");
+  const [cohorte, setCohorte] = useState("");
+  const [pagina, setPagina] = useState(1);
+  const [cambiar, setCambiar] = useState<Usuario | null>(null);
 
-export default function UsuariosTable({ initialUsuarios, facultades, superadmin = true }: UsuariosTableProps) {
-  const editable = (rol: string) => superadmin || rol === "coordinador" || rol === "asesor";
-  const [usuarios, setUsuarios] = useState<Usuario[]>(initialUsuarios);
-  const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState("Todos los Roles");
-  const [statusFilter, setStatusFilter] = useState("Estado");
-  const [facultyFilter, setFacultyFilter] = useState("Facultad");
-  const [carreraFilter, setCarreraFilter] = useState("Carrera");
-  const [cohorteFilter, setCohorteFilter] = useState("Cohorte");
-
-  const availableCarreras = useMemo(() => {
-    const carrerasSet = new Set<string>();
-    initialUsuarios.forEach((u) => {
-      if (u.carrera) carrerasSet.add(u.carrera);
-    });
-    return Array.from(carrerasSet).sort();
-  }, [initialUsuarios]);
-
-  const availableCohortes = useMemo(() => {
-    const cohortes = new Set<string>();
-    initialUsuarios.forEach((u) => {
-      if (u.cohorte) cohortes.add(u.cohorte);
-      if (u.cohortesAsignadas) {
-        u.cohortesAsignadas.forEach((c) => cohortes.add(c.cohorte));
-      }
-    });
-    return Array.from(cohortes).sort().reverse();
-  }, [initialUsuarios]);
-
-  const formatCohorte = (cohorte: string | null) => {
-    if (!cohorte) return "";
-    const match = cohorte.match(/^C([12])(\d{4})$/);
-    if (match) {
-      return `C${match[1]}-${match[2]}`;
-    }
-    return cohorte;
+  // Al cambiar un filtro se vuelve a la página 1
+  const filtro = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    set(e.target.value);
+    setPagina(1);
   };
 
-  const [togglingId, setTogglingId] = useState<number | null>(null);
-  const [deletingId, setDeletingId] = useState<number | null>(null);
+  // Las carreras que se ofrecen en la facultad elegida (también las de sus sedes)
+  const carrerasDeFacultad = useMemo(() => carreras.filter((c) => seOfreceEn(c, facultad)), [carreras, facultad]);
 
-  const handleToggle = async (user: Usuario) => {
-    const actionText = user.activo ? "desactivar" : "activar";
-    if (!confirm(`¿Estás seguro que deseas ${actionText} a ${user.nombreCompleto}?`)) {
-      return;
-    }
-
-    setTogglingId(user.id);
-    const res = await toggleUserStatus(user.id, !user.activo);
-    if (res.success) {
-      setUsuarios((prev) => prev.map((u) => (u.id === user.id ? { ...u, activo: !u.activo } : u)));
-    } else {
-      alert("Error al cambiar el estado");
-    }
-    setTogglingId(null);
-  };
-
-  const handleDelete = async (user: Usuario) => {
-    if (!confirm(`PELIGRO: ¿Estás totalmente seguro que deseas ELIMINAR a ${user.nombreCompleto}? Esta acción no se puede deshacer.`)) {
-      return;
-    }
-
-    setDeletingId(user.id);
-    const res = await eliminarUsuario(user.id);
-    if (res.success) {
-      setUsuarios((prev) => prev.filter((u) => u.id !== user.id));
-    } else {
-      alert(res.error || "Error al eliminar el usuario");
-    }
-    setDeletingId(null);
-  };
-
-  const filteredUsuarios = useMemo(() => {
-    return usuarios.filter((user) => {
-      const s = search.toLowerCase();
-      const matchesSearch =
-        user.nombreCompleto.toLowerCase().includes(s) ||
-        user.correo.toLowerCase().includes(s) ||
-        (user.carnet && user.carnet.toLowerCase().includes(s));
-
-      const matchesRole = roleFilter === "Todos los Roles" || user.rol.toLowerCase() === roleFilter.toLowerCase();
-
-      let matchesStatus = true;
-      if (statusFilter === "Activos") matchesStatus = user.activo;
-      if (statusFilter === "Inactivos") matchesStatus = !user.activo;
-
-      const matchesFaculty = facultyFilter === "Facultad" || user.facultad === facultyFilter;
-      const matchesCarrera = carreraFilter === "Carrera" || user.carrera === carreraFilter;
-      const matchesCohorte =
-        cohorteFilter === "Cohorte" ||
-        user.cohorte === cohorteFilter ||
-        (user.cohortesAsignadas && user.cohortesAsignadas.some((c) => c.cohorte === cohorteFilter));
-
-      return matchesSearch && matchesRole && matchesStatus && matchesFaculty && matchesCarrera && matchesCohorte;
+  const cohortes = useMemo(() => {
+    const s = new Set<string>();
+    usuarios.forEach((u) => {
+      if (u.cohorte) s.add(u.cohorte);
+      (cohortesConfig[u.id] ?? []).forEach((c) => s.add(c));
     });
-  }, [usuarios, search, roleFilter, statusFilter, facultyFilter, carreraFilter, cohorteFilter]);
+    return [...s].sort().reverse();
+  }, [usuarios, cohortesConfig]);
+
+  const filtrados = useMemo(() => {
+    const q = buscar.trim().toLowerCase();
+    const idFac = Number(facultad);
+    const idCar = Number(carrera);
+    return usuarios.filter(
+      (u) =>
+        (!q || u.nombreCompleto.toLowerCase().includes(q) || u.correo.toLowerCase().includes(q) || (u.carnet ?? "").toLowerCase().includes(q)) &&
+        (!rol || u.rol === rol) &&
+        (!estado || (estado === "activo" ? u.activo : !u.activo)) &&
+        (!facultad || u.facultadId === idFac) &&
+        (!carrera || u.carreraId === idCar || idsAsignadas(u).includes(idCar)) &&
+        (!cohorte || u.cohorte === cohorte || (cohortesConfig[u.id] ?? []).includes(cohorte)),
+    );
+  }, [usuarios, buscar, rol, estado, facultad, carrera, cohorte, cohortesConfig]);
+
+  const { items, actual, paginas } = paginarLista(filtrados, pagina, POR_PAGINA);
+  const hayFiltros = !!(buscar || rol || estado || facultad || carrera || cohorte);
+  const limpiar = () => {
+    setBuscar("");
+    setRol("");
+    setEstado("");
+    setFacultad("");
+    setCarrera("");
+    setCohorte("");
+    setPagina(1);
+  };
+
+  const carrerasTexto = (u: Usuario) =>
+    u.carrerasAsignadasNombres && u.carrerasAsignadasNombres.length > 0 ? u.carrerasAsignadasNombres.join(", ") : u.carrera ?? "";
+  // Egresado: su cohorte. Coordinadores y asesores: las cohortes donde participan según «Configuración de cohortes» (U3).
+  const cohortesTexto = (u: Usuario) => (u.cohorte ? u.cohorte : (cohortesConfig[u.id] ?? []).join(", "));
+
+  const confirmarCambio = async (u: Usuario) => {
+    const res = await toggleUserStatus(u.id, !u.activo);
+    if (!res.success) return res.error ?? "No se pudo cambiar el estado.";
+    router.refresh();
+    return null;
+  };
 
   return (
-    <div className="space-y-4 w-full">
-      {/* Filters Bar */}
-      <div className="bg-white border border-border rounded-xl p-3 shadow-xs flex flex-col xl:flex-row gap-3">
-        <div className="relative flex-1 min-w-[200px]">
-          <svg className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
+    <div className="w-full space-y-4">
+      {/* Filtros */}
+      <div className="space-y-2 rounded-xl border border-border bg-white p-3 shadow-sm">
+        <div className="flex flex-col gap-2 lg:flex-row">
           <input
-            type="text"
+            type="search"
+            value={buscar}
+            onChange={filtro(setBuscar)}
+            aria-label="Buscar usuario"
             placeholder="Buscar por nombre, correo o carnet..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 rounded-full border border-border bg-muted-bg text-xs focus:outline-none focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red"
+            className={`${claseSelect} lg:w-72`}
           />
+          <div className="grid flex-1 grid-cols-2 gap-2 md:grid-cols-5">
+            <select value={rol} onChange={filtro(setRol)} aria-label="Rol" className={claseSelect}>
+              <option value="">Todos los roles</option>
+              {(superadmin ? ROLES : ["coordinador", "asesor", "egresado"]).map((r) => (
+                <option key={r} value={r}>{NOMBRE_ROL[r]}</option>
+              ))}
+            </select>
+            <select value={estado} onChange={filtro(setEstado)} aria-label="Estado" className={claseSelect}>
+              <option value="">Activos e inactivos</option>
+              <option value="activo">Solo activos</option>
+              <option value="inactivo">Solo inactivos</option>
+            </select>
+            <select
+              value={facultad}
+              onChange={(e) => {
+                setFacultad(e.target.value);
+                // La carrera elegida se conserva solo si se ofrece en la nueva facultad
+                if (carrera && !carreras.some((c) => c.id === Number(carrera) && seOfreceEn(c, e.target.value))) setCarrera("");
+                setPagina(1);
+              }}
+              aria-label="Facultad"
+              className={claseSelect}
+            >
+              <option value="">Todas las facultades</option>
+              {facultades.map((f) => (
+                <option key={f.id} value={f.id}>{f.nombre}</option>
+              ))}
+            </select>
+            <select value={carrera} onChange={filtro(setCarrera)} aria-label="Carrera" className={claseSelect}>
+              <option value="">{facultad ? "Todas las carreras de la facultad" : "Todas las carreras"}</option>
+              {carrerasDeFacultad.map((c) => (
+                <option key={c.id} value={c.id}>{c.nombre}</option>
+              ))}
+            </select>
+            <select value={cohorte} onChange={filtro(setCohorte)} aria-label="Cohorte" className={claseSelect}>
+              <option value="">Todas las cohortes</option>
+              {cohortes.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={cohorteFilter}
-            onChange={(e) => setCohorteFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-full border border-border text-xs text-foreground focus:outline-none bg-white min-w-[100px]"
-          >
-            <option>Cohorte</option>
-            {availableCohortes.map((c) => (
-              <option key={c} value={c}>
-                {formatCohorte(c)}
-              </option>
-            ))}
-          </select>
-          <select
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-full border border-border text-xs text-foreground focus:outline-none bg-white min-w-[110px]"
-          >
-            <option>Todos los Roles</option>
-            {(superadmin ? ROLES : ["coordinador", "asesor", "egresado"]).map((r) => (
-              <option key={r} value={r}>{NOMBRE_ROL[r]}</option>
-            ))}
-          </select>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-full border border-border text-xs text-foreground focus:outline-none bg-white min-w-[90px]"
-          >
-            <option>Estado</option>
-            <option>Activos</option>
-            <option>Inactivos</option>
-          </select>
-          <select
-            value={facultyFilter}
-            onChange={(e) => {
-              setFacultyFilter(e.target.value);
-              setCarreraFilter("Carrera");
-            }}
-            className="px-3 py-1.5 rounded-full border border-border text-xs text-foreground focus:outline-none bg-white min-w-[110px]"
-          >
-            <option>Facultad</option>
-            {facultades.map((f) => (
-              <option key={f.id} value={f.nombre}>
-                {f.nombre}
-              </option>
-            ))}
-          </select>
-          <select
-            value={carreraFilter}
-            onChange={(e) => setCarreraFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-full border border-border text-xs text-foreground focus:outline-none bg-white min-w-[110px] max-w-[160px]"
-          >
-            <option>Carrera</option>
-            {availableCarreras.map((c) => (
-              <option key={c} value={c} className="truncate">
-                {c}
-              </option>
-            ))}
-          </select>
-        </div>
+        <p className="text-xs text-gray-600">
+          {hayFiltros ? `${filtrados.length} de ${usuarios.length} usuarios con los filtros aplicados.` : `${usuarios.length} usuarios.`}
+          {hayFiltros && (
+            <button type="button" onClick={limpiar} className={`ml-2 ${clasesBoton("enlace")}`}>
+              Quitar filtros
+            </button>
+          )}
+        </p>
       </div>
 
-      {/* Table Container - Fits 100% width cleanly */}
-      <div className="bg-white border border-border rounded-xl shadow-xs overflow-hidden w-full">
-        <div className="w-full overflow-x-auto">
-          <table className="w-full text-left text-xs table-auto">
-            <thead className="border-b border-border bg-slate-50">
+      {/* Tabla */}
+      <div className="w-full overflow-hidden rounded-xl border border-border bg-white shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-border bg-gray-50">
               <tr>
-                <th className="px-3 py-3 font-bold text-card-dark text-[11px] uppercase tracking-wider">Nombre Completo</th>
-                <th className="px-3 py-3 font-bold text-card-dark text-[11px] uppercase tracking-wider">Correo</th>
-                <th className="px-3 py-3 font-bold text-card-dark text-[11px] uppercase tracking-wider">Rol</th>
-                <th className="px-3 py-3 font-bold text-card-dark text-[11px] uppercase tracking-wider">Facultad</th>
-                <th className="px-3 py-3 font-bold text-card-dark text-[11px] uppercase tracking-wider">Carrera</th>
-                <th className="px-2 py-3 font-bold text-card-dark text-[11px] uppercase tracking-wider text-center">Estado</th>
-                <th className="px-2 py-3 font-bold text-card-dark text-[11px] uppercase tracking-wider text-center">Cohorte</th>
-                <th className="px-3 py-3 font-bold text-card-dark text-[11px] uppercase tracking-wider text-right">Acciones</th>
+                <th className={claseTh}>Usuario</th>
+                <th className={claseTh}>Correo</th>
+                <th className={claseTh}>Rol</th>
+                <th className={claseTh}>Facultad y carrera</th>
+                <th className={claseTh}>Cohorte</th>
+                <th className={`${claseTh} text-center`}>Estado</th>
+                <th className={`${claseTh} text-right`}><span className="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {filteredUsuarios.map((user) => (
-                <tr key={user.id} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="px-3 py-2.5 max-w-[160px]">
-                    <div className="font-bold text-brand-red truncate" title={user.nombreCompleto}>
-                      {user.nombreCompleto}
+              {items.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-6 py-10 text-center text-sm text-gray-600">Ningún usuario coincide con los filtros.</td>
+                </tr>
+              )}
+              {items.map((u) => (
+                <tr key={u.id} className={`align-top hover:bg-gray-50 ${u.activo ? "" : "bg-gray-50/60"}`}>
+                  <td className="max-w-[180px] px-3 py-2.5">
+                    <p className="truncate font-semibold text-gray-900" title={u.nombreCompleto}>{u.nombreCompleto}</p>
+                    {u.carnet && <p className="font-mono text-[11px] text-gray-500">{u.carnet}</p>}
+                  </td>
+                  <td className="max-w-[210px] px-3 py-2.5">
+                    <div className="flex items-center gap-1">
+                      <span className="truncate text-xs text-gray-700" title={u.correo}>{u.correo}</span>
+                      <CopiarTexto texto={u.correo} etiqueta={`Copiar el correo de ${u.nombreCompleto}`} />
                     </div>
-                    {user.carnet && <div className="text-[10px] text-slate-500 font-mono">{user.carnet}</div>}
                   </td>
-                  <td className="px-3 py-2.5 max-w-[180px]">
-                    <div className="text-slate-700 truncate" title={user.correo}>
-                      {user.correo}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200 uppercase tracking-wider inline-block">
-                      {NOMBRE_ROL[user.rol] ?? user.rol}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2.5 max-w-[130px]">
-                    {user.facultad ? (
-                      <span className="block font-bold text-brand-red truncate text-xs" title={user.facultad}>
-                        {user.facultad}
-                      </span>
-                    ) : (
-                      <span className="text-slate-400 italic text-[11px]">-</span>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-xs font-semibold text-gray-800">{NOMBRE_ROL[u.rol] ?? u.rol}</td>
+                  <td className="max-w-[220px] px-3 py-2.5 text-xs">
+                    <p className="truncate text-gray-800" title={u.facultad ?? ""}>{u.facultad ?? <span className="text-gray-400">—</span>}</p>
+                    {carrerasTexto(u) && (
+                      <p className="truncate text-gray-600" title={carrerasTexto(u)}>
+                        {carrerasTexto(u)}
+                      </p>
                     )}
                   </td>
-                  <td className="px-3 py-2.5 max-w-[170px]">
-                    {user.carrerasAsignadasNombres && user.carrerasAsignadasNombres.length > 0 ? (
-                      <span
-                        className="block font-semibold text-slate-800 truncate text-xs cursor-help"
-                        title={`Carreras asignadas: ${user.carrerasAsignadasNombres.join(", ")}`}
-                      >
-                        🎓 {user.carrerasAsignadasNombres.join(", ")}
-                      </span>
-                    ) : user.carrera ? (
-                      <span className="block text-slate-600 truncate text-xs" title={user.carrera}>
-                        {user.carrera}
-                      </span>
-                    ) : (
-                      <span className="text-slate-400 italic text-[11px]">N/A</span>
-                    )}
+                  <td className="max-w-[130px] px-3 py-2.5 text-xs text-gray-800">{cohortesTexto(u) || <span className="text-gray-400">—</span>}</td>
+                  <td className="px-3 py-2.5 text-center">
+                    <Etiqueta tono={u.activo ? "hecho" : "espera"}>{u.activo ? "Activo" : "Inactivo"}</Etiqueta>
                   </td>
-                  <td className="px-2 py-2.5 text-center">
-                    <button
-                      onClick={() => editable(user.rol) && handleToggle(user)}
-                      disabled={togglingId === user.id}
-                      className={`inline-flex items-center transition-opacity ${togglingId === user.id ? "opacity-50" : "hover:opacity-80"}`}
-                      title={user.activo ? "Click para Desactivar" : "Click para Activar"}
-                    >
-                      <div className={`w-8 h-4 rounded-full relative transition-colors ${user.activo ? "bg-emerald-500" : "bg-slate-300"}`}>
-                        <div className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${user.activo ? "left-[17px]" : "left-0.5"}`}></div>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right">
+                    {editable(u) && (
+                      <div className="flex flex-col items-end gap-1">
+                        <Link href={`/admin/usuarios/${u.id}/editar`} className={clasesBoton("enlace")}>
+                          Editar<span className="sr-only"> a {u.nombreCompleto}</span>
+                        </Link>
+                        <button type="button" onClick={() => setCambiar(u)} className="text-[11px] font-semibold text-gray-600 hover:text-gray-900 hover:underline">
+                          {u.activo ? "Deshabilitar" : "Habilitar"}
+                          <span className="sr-only"> a {u.nombreCompleto}</span>
+                        </button>
                       </div>
-                    </button>
-                  </td>
-                  <td className="px-2 py-2.5 text-center">
-                    {user.cohorte ? (
-                      <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100 inline-block font-mono">
-                        {formatCohorte(user.cohorte)}
-                      </span>
-                    ) : user.cohortesAsignadas && user.cohortesAsignadas.length > 0 ? (
-                      <div className="flex flex-col gap-0.5 items-center">
-                        {user.cohortesAsignadas
-                          .filter((c) => c.activa)
-                          .map((c) => (
-                            <span key={c.cohorte} className="px-2 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-100 inline-block font-mono">
-                              {formatCohorte(c.cohorte)}
-                            </span>
-                          ))}
-                      </div>
-                    ) : (
-                      <span className="text-slate-300 text-xs italic">-</span>
                     )}
-                  </td>
-                  <td className="px-3 py-2.5 text-right">
-                    <div className="flex items-center justify-end gap-2">
-                      {editable(user.rol) && <Link
-                        href={`/admin/usuarios/${user.id}/editar`}
-                        className="p-1 text-slate-400 hover:text-slate-800 transition-colors rounded-md hover:bg-slate-100"
-                        title="Editar"
-                      >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                        </svg>
-                      </Link>}
-                      {superadmin && <button
-                        onClick={() => handleDelete(user)}
-                        disabled={deletingId === user.id}
-                        className={`p-1 text-slate-400 hover:text-brand-red transition-colors rounded-md hover:bg-red-50 ${deletingId === user.id ? "opacity-50" : ""}`}
-                        title="Eliminar"
-                      >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                        </svg>
-                      </button>}
-                    </div>
                   </td>
                 </tr>
               ))}
-              {filteredUsuarios.length === 0 && (
-                <tr>
-                  <td colSpan={8} className="px-6 py-12 text-center text-slate-400 italic">
-                    No se encontraron usuarios que coincidan con los filtros aplicados.
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
         </div>
+        <div className="px-4 pb-3">
+          <PaginadorCliente actual={actual} paginas={paginas} total={filtrados.length} porPagina={POR_PAGINA} nombre="usuarios" onCambiar={setPagina} />
+        </div>
       </div>
+
+      {/* Habilitar o deshabilitar: el asesor con su ventana de V5 (motivo, nota y procesos); los demás, confirmación */}
+      {cambiar && cambiar.rol === "asesor" && (
+        <DialogoEstadoAsesor
+          asesor={{
+            id: cambiar.id,
+            nombre: cambiar.nombreCompleto,
+            activo: cambiar.activo,
+            nota: asesores[cambiar.id]?.nota ?? null,
+            procesosActivos: asesores[cambiar.id]?.procesosActivos ?? 0,
+          }}
+          onCerrar={() => setCambiar(null)}
+        />
+      )}
+      {cambiar && cambiar.rol !== "asesor" && (
+        <DialogoConfirmar
+          titulo={cambiar.activo ? "Deshabilitar usuario" : "Habilitar usuario"}
+          subtitulo={`${cambiar.nombreCompleto} · ${NOMBRE_ROL[cambiar.rol] ?? cambiar.rol}`}
+          textoConfirmar={cambiar.activo ? "Deshabilitar" : "Habilitar"}
+          onConfirmar={() => confirmarCambio(cambiar)}
+          onCerrar={() => setCambiar(null)}
+        >
+          {cambiar.activo ? (
+            <p>
+              No podrá iniciar sesión mientras esté deshabilitado. Sus datos y sus procesos se conservan, y puedes volver a habilitarlo
+              cuando quieras.
+            </p>
+          ) : (
+            <p>Podrá volver a iniciar sesión con su contraseña de siempre.</p>
+          )}
+        </DialogoConfirmar>
+      )}
     </div>
   );
 }

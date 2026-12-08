@@ -179,7 +179,6 @@ export async function validateAndInsertCsv(entidad: string, rawData: any[], dryR
           facultadId: fId,
           activo: row.activo !== "false" && row.activo !== "0" && row.activo !== false,
           carrerasAsignadas: row.carreras_asignadas ? leerJson(row.carreras_asignadas, "carreras_asignadas", fila) : null,
-          cohortesAsignadas: row.cohortes_asignadas ? leerJson(row.cohortes_asignadas, "cohortes_asignadas", fila) : null,
         });
       });
 

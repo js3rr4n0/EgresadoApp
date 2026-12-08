@@ -8,10 +8,10 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { detallesProyecto, propuestas, usuarios } from "@/lib/schema";
 import { documentosDelProceso, historicoDelProceso, type DocumentoProceso } from "@/lib/procesoCoordinadorServidor";
-import { FILTROS_HISTORICO, PESTANAS_PROCESO, leerFiltroHistorico, type PestanaProceso, type TipoHistorico } from "@/lib/procesoCoordinador";
+import { PESTANAS_PROCESO, type PestanaProceso } from "@/lib/procesoCoordinador";
 import { expedientePropuesta } from "@/lib/expedientePropuesta";
 import { getAsesoresFacultad } from "@/app/actions/coordinador";
-import { fechaCortaSV, fechaLargaSV, horaSV } from "@/lib/fechasTexto";
+import { fechaCortaSV, fechaLargaSV } from "@/lib/fechasTexto";
 import type { ProcesoSeguimiento } from "@/lib/seguimientoCoordinacionServidor";
 import { Persona } from "@/components/revisarPropuesta/PiezasExpediente";
 import ConstanciaSinSupervisor from "@/components/revisarPropuesta/ConstanciaSinSupervisor";
@@ -22,8 +22,7 @@ import Aviso from "@/components/ui/Aviso";
 import { clasesBoton } from "@/components/ui/Boton";
 import CambiarAsesor, { type OpcionAsesor } from "./CambiarAsesor";
 import { Avance, Comentarios, Cronograma } from "./PestanasEjecucion";
-
-const POR_PAGINA = 30;
+import LineaTiempo from "@/components/historial/LineaTiempo";
 
 export default async function PestanasProceso({
   proceso,
@@ -328,75 +327,15 @@ function Dato({ etiqueta, valor }: { etiqueta: string; valor: React.ReactNode })
 
 // ───────────── Histórico ─────────────
 
-const NOMBRE_TIPO: Record<TipoHistorico, string> = { estado: "Estado", bitacora: "Bitácora", recordatorio: "Recordatorio" };
-
 async function Historico({ propuestaId, base, ver, pagina }: { propuestaId: number; base: string; ver?: string; pagina: number }) {
-  const filtro = leerFiltroHistorico(ver);
-  const todas = await historicoDelProceso(propuestaId);
-  const lista = filtro === "todo" ? todas : todas.filter((e) => e.tipo === filtro);
-  const totalPaginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
-  const actual = Math.min(Math.max(1, pagina), totalPaginas);
-  const visibles = lista.slice((actual - 1) * POR_PAGINA, actual * POR_PAGINA);
   const href = (f: string, p = 1) => `${base}?pestana=historico${f !== "todo" ? `&ver=${f}` : ""}${p > 1 ? `&pagina=${p}` : ""}`;
-  const cuenta = (f: string) => (f === "todo" ? todas.length : todas.filter((e) => e.tipo === f).length);
-
   return (
     <div className="space-y-4">
       <p className="text-sm text-gray-700">
         Todo lo que pasó en el proceso, de lo más reciente a lo más antiguo: los cambios de estado, la bitácora de lo que hacen
         el egresado, el asesor y el sistema, y los recordatorios enviados.
       </p>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar el histórico">
-        {FILTROS_HISTORICO.map((f) => {
-          const activo = f.id === filtro;
-          return (
-            <Link
-              key={f.id}
-              href={href(f.id)}
-              scroll={false}
-              aria-current={activo ? "true" : undefined}
-              className={`rounded-full border px-3 py-1 text-xs font-bold ${activo ? "border-identidad bg-identidad-suave text-identidad" : "border-border text-gray-700 hover:bg-gray-50"}`}
-            >
-              {f.label} <span className="font-semibold text-gray-500">{cuenta(f.id)}</span>
-            </Link>
-          );
-        })}
-      </div>
-      {visibles.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border bg-gray-50 px-4 py-3 text-sm text-gray-600">No hay eventos de este tipo.</p>
-      ) : (
-        <ol className="divide-y divide-border rounded-lg border border-border">
-          {visibles.map((e) => (
-            <li key={e.id} className="grid grid-cols-1 gap-1 px-4 py-3 sm:grid-cols-[8.5rem_1fr] sm:gap-4">
-              <div className="text-xs text-gray-600">
-                <p className="font-semibold text-gray-800">{fechaCortaSV(e.fecha)}</p>
-                <p>{horaSV(e.fecha)}</p>
-              </div>
-              <div className="min-w-0 space-y-0.5">
-                <p className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-gray-600">
-                  <span className="rounded border border-border bg-gray-50 px-1.5 py-px">{NOMBRE_TIPO[e.tipo]}</span>
-                  <span>{e.etiqueta}</span>
-                </p>
-                <p className="text-sm font-semibold text-gray-900">{e.titulo}</p>
-                {(e.quien || e.rol) && <p className="text-xs text-gray-600">{[e.rol, e.quien && e.quien !== e.rol ? e.quien : null].filter(Boolean).join(" · ")}</p>}
-                {e.detalle && (
-                  <details>
-                    <summary className="cursor-pointer text-xs font-bold text-gray-700 underline">Ver el detalle</summary>
-                    <p className="mt-1 whitespace-pre-line rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-800">{e.detalle}</p>
-                  </details>
-                )}
-              </div>
-            </li>
-          ))}
-        </ol>
-      )}
-      {totalPaginas > 1 && (
-        <nav className="flex items-center justify-between text-xs" aria-label="Páginas del histórico">
-          {actual > 1 ? <Link href={href(filtro, actual - 1)} scroll={false} className={clasesBoton("secundario")}>Más recientes</Link> : <span />}
-          <span className="text-gray-600">Página {actual} de {totalPaginas}</span>
-          {actual < totalPaginas ? <Link href={href(filtro, actual + 1)} scroll={false} className={clasesBoton("secundario")}>Más antiguos</Link> : <span />}
-        </nav>
-      )}
+      <LineaTiempo entradas={await historicoDelProceso(propuestaId)} ver={ver} pagina={pagina} href={href} />
     </div>
   );
 }

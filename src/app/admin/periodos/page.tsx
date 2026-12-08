@@ -7,7 +7,7 @@ import { desc } from "drizzle-orm";
 import { hoyISOElSalvador } from "@/lib/periodosPasantia";
 
 export const metadata = {
-  title: "Configuración de Cohortes | Admin",
+  title: "Configuración de cohortes | Admin",
 };
 
 export default async function PeriodosPage() {

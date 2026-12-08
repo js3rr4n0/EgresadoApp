@@ -8,7 +8,7 @@ import DocumentGate from "@/components/DocumentGate";
 
 const navItems: NavItem[] = [
   { label: "Envío de Propuestas", href: "/egresado" },
-  { label: "Historial Propuesta", href: "/egresado/historial" },
+  { label: "Historial del proceso", href: "/egresado/historial" },
   { label: "Plan de trabajo", href: "/egresado/plan" },
   { label: "Ejecución del trabajo", href: "/egresado/ejecucion" },
   { label: "Informe final", href: "/egresado/informe-final" },

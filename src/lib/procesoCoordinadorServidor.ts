@@ -323,7 +323,15 @@ export interface EntradaHistorico {
  * SC4: una sola línea de tiempo, de lo más reciente a lo más antiguo, con el historial de estados, la bitácora (sin
  * los eventos de recordatorio, que salen de su propia tabla con el mensaje completo) y los recordatorios adicionales.
  */
-export async function historicoDelProceso(propuestaId: number): Promise<EntradaHistorico[]> {
+/**
+ * Lo que el egresado no ve en su historial (specs/HISTORIAL_EGRESADO.md): los comentarios del asesor para el decanato,
+ * las notas de seguimiento del asesor y los avances del informe de visita sin completar. Tampoco los recordatorios que la
+ * coordinación manda al asesor.
+ */
+export const BITACORA_SOLO_PERSONAL = ["comentarios_asesor", "nota_seguimiento", "visita_actualizada"];
+
+export async function historicoDelProceso(propuestaId: number, opciones: { paraEgresado?: boolean } = {}): Promise<EntradaHistorico[]> {
+  const paraEgresado = !!opciones.paraEgresado;
   const [estados, eventos, recordatorios] = await Promise.all([
     db
       .select({ id: historialEstados.id, de: historialEstados.de, a: historialEstados.a, fecha: historialEstados.creadoEn, nombre: usuarios.nombreCompleto, rol: usuarios.rol })
@@ -354,6 +362,7 @@ export async function historicoDelProceso(propuestaId: number): Promise<EntradaH
     });
   }
   for (const e of eventos) {
+    if (paraEgresado && BITACORA_SOLO_PERSONAL.includes(e.tipo)) continue;
     lista.push({
       id: `bitacora:${e.id}`,
       fecha: e.fecha.toISOString(),
@@ -366,12 +375,15 @@ export async function historicoDelProceso(propuestaId: number): Promise<EntradaH
     });
   }
   for (const r of recordatorios) {
+    if (paraEgresado && r.destinatario === "asesor") continue;
     lista.push({
       id: `recordatorio:${r.id}`,
       fecha: r.fecha,
       tipo: "recordatorio",
       etiqueta: "Recordatorio adicional",
-      titulo: `Recordatorio ${r.destinatario === "asesor" ? "al asesor" : "al egresado o equipo"}${r.motivo ? `: ${r.motivo}` : ""}`,
+      titulo: paraEgresado
+        ? `Recordatorio de la coordinación${r.motivo ? `: ${r.motivo}` : ""}`
+        : `Recordatorio ${r.destinatario === "asesor" ? "al asesor" : "al egresado o equipo"}${r.motivo ? `: ${r.motivo}` : ""}`,
       detalle: r.mensaje,
       quien: r.remitente,
       rol: r.rolRemitente === "coordinador" ? "Coordinación" : r.rolRemitente === "admin" ? "Administración" : r.rolRemitente,

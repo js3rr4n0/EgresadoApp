@@ -9,7 +9,7 @@ import type { EstadoVersion, Modalidad } from "@/lib/fichas/tipos";
 import { listarElementosPropios } from "@/app/actions/elementosCatalogo";
 
 export const metadata = {
-  title: "Fichas de trabajos de graduación | Gestión TG UNICAES",
+  title: "Plantillas de Propuestas | Gestión TG UNICAES",
 };
 
 export default async function FichasPage() {

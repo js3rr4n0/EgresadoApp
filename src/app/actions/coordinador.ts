@@ -21,6 +21,7 @@ import {
 } from "@/lib/schema";
 import { eq, and, desc, asc, inArray, isNotNull, or, isNull } from "drizzle-orm";
 import { getSession } from "@/lib/session";
+import { idsAsesoresDeFacultad } from "@/lib/facultadesAsesorServidor";
 import { revalidatePath } from "next/cache";
 import { notificarEquipo } from "@/lib/notificarEquipo";
 import { puedeAprobarse } from "@/lib/reglasCohorteServidor";
@@ -191,8 +192,9 @@ export async function getAsesoresFacultad(propuestaId?: number) {
 
     let asesoresList: any[] = [];
 
-    // 1. Try to fetch advisers belonging to the same faculty
+    // 1. Los asesores de la facultad: principal o por alguna de sus carreras (U4, specs/SUPERADMIN_AJUSTES.md)
     if (coordFacultadId && !isAdmin) {
+      const deFacultad = await idsAsesoresDeFacultad(coordFacultadId);
       asesoresList = await db
         .select({
           id: usuarios.id,
@@ -203,7 +205,7 @@ export async function getAsesoresFacultad(propuestaId?: number) {
         .where(
           and(
             eq(usuarios.rol, "asesor"),
-            eq(usuarios.facultadId, coordFacultadId),
+            inArray(usuarios.id, deFacultad.length ? deFacultad : [-1]),
             or(eq(usuarios.activo, true), isNull(usuarios.activo))
           )
         );

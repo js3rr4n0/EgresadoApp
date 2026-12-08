@@ -10,7 +10,7 @@ export default async function AsesoresAdminPage() {
   // Administrador de facultad (C3): los asesores de su facultad
   const alcance = await alcanceAdmin();
   if (!alcance) redirect("/login");
-  const { filas, carreras } = await leerAsesores(undefined, alcance.facultadId);
+  const { filas, facultades } = await leerAsesores(undefined, alcance.facultadId);
 
   return (
     <div className="space-y-6">
@@ -20,7 +20,7 @@ export default async function AsesoresAdminPage() {
           Rendimiento y récord de los asesores: procesos, cohortes, empresas y la valoración de los egresados al cerrar cada proceso.
         </p>
       </div>
-      <TablaAsesores filas={filas} carreras={carreras} rutaBase="/admin/asesores" gestionar />
+      <TablaAsesores filas={filas} facultades={facultades} rutaBase="/admin/asesores" gestionar facultadPropia={alcance.facultadId} />
     </div>
   );
 }

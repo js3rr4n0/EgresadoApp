@@ -1,278 +1,200 @@
-import { getSession } from "@/lib/session";
-import { redirect } from "next/navigation";
-import { db } from "@/lib/db";
-import { propuestas, empresas, supervisores, documentosPropuesta, historialEstados, usuarios } from "@/lib/schema";
-import { eq, asc, desc } from "drizzle-orm";
+// Historial del egresado (specs/HISTORIAL_EGRESADO.md, 8-dic-2026). Antes solo mostraba los cambios de estado de la
+// propuesta; ahora, todo el proceso: la propuesta, el plan de trabajo, el primer contacto, la ejecución, los informes y
+// el cierre, con la misma línea de tiempo del «Ver proceso» del coordinador, sin lo que es solo del personal (comentarios
+// para el decanato, notas de seguimiento, recordatorios al asesor). También lo ven los integrantes del equipo.
+// Sistema de diseño (specs/SISTEMA_DISENO.md §7): neutros, estados con sus tonos, un solo botón principal y sin emojis.
+
 import Link from "next/link";
-import { describirHistorial } from "@/lib/historialEstados";
+import { redirect } from "next/navigation";
+import { and, desc, eq, inArray, or } from "drizzle-orm";
+import { getSession } from "@/lib/session";
+import { db } from "@/lib/db";
+import { documentosPropuesta, integrantesProyecto, propuestas } from "@/lib/schema";
+import { historicoDelProceso } from "@/lib/procesoCoordinadorServidor";
+import { nombreEstado } from "@/lib/historialEstados";
+import { getRequiredDocsForTipo } from "@/lib/proposalUtils";
+import { fechaCortaSV, horaSV } from "@/lib/fechasTexto";
+import LineaTiempo from "@/components/historial/LineaTiempo";
+import Etiqueta from "@/components/ui/Etiqueta";
+import { clasesBoton } from "@/components/ui/Boton";
+import type { Tono } from "@/lib/tonos";
 
-function formatFechaHoraSV(dateInput: Date | string | null) {
-  if (!dateInput) return { fecha: "N/A", hora: "N/A" };
-  const d = new Date(dateInput);
+export const dynamic = "force-dynamic";
 
-  const fecha = d.toLocaleDateString("es-SV", {
-    timeZone: "America/El_Salvador",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
+const MODALIDAD: Record<string, string> = { pasantia: "Pasantía", proyecto: "Proyecto", investigacion: "Investigación" };
 
-  const hora = d.toLocaleTimeString("es-SV", {
-    timeZone: "America/El_Salvador",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: true,
-  });
-
-  return { fecha, hora };
+/** Tono del estado de la propuesta en el encabezado. */
+function tonoEstado(estado: string): Tono {
+  if (["aprobada", "primer_contacto_completado", "en_ejecucion", "completada", "finalizada"].includes(estado)) return "hecho";
+  if (["rechazada", "anulada"].includes(estado)) return "cerrado";
+  if (["empresa_rechazada", "datos_rechazados"].includes(estado)) return "atencion";
+  return "espera";
 }
 
-export default async function HistorialPropuestaPage() {
+/** Las que ya se enviaron alguna vez tienen su PDF oficial. */
+const ENVIADA = (p: { enviadaEn: Date | null; estado: string }) => !!p.enviadaEn || !["redactando", "borrador"].includes(p.estado);
+
+export default async function HistorialEgresadoPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await getSession();
-  if (!session || session.rol !== "egresado") {
-    redirect("/login");
-  }
+  if (!session || session.rol !== "egresado") redirect("/login");
+  const sp = await searchParams;
+  const uno = (k: string) => (Array.isArray(sp[k]) ? sp[k]![0] : (sp[k] as string | undefined));
 
-  // 1. Fetch student proposals
-  const userPropuestas = await db
-    .select()
+  // Sus propuestas: las que encabeza y las de los equipos en los que es integrante (aceptado o concluido).
+  const comoIntegrante = await db
+    .select({ id: integrantesProyecto.propuestaId })
+    .from(integrantesProyecto)
+    .where(and(eq(integrantesProyecto.egresadoId, session.userId), inArray(integrantesProyecto.estado, ["aceptado", "concluido"])));
+  const idsEquipo = comoIntegrante.map((x) => x.id);
+  const lista = await db
+    .select({ id: propuestas.id, numero: propuestas.numero, tipo: propuestas.tipo, titulo: propuestas.titulo, estado: propuestas.estado, enviadaEn: propuestas.enviadaEn, egresadoId: propuestas.egresadoId })
     .from(propuestas)
-    .where(eq(propuestas.egresadoId, session.userId))
-    .orderBy(asc(propuestas.id));
+    .where(idsEquipo.length ? or(eq(propuestas.egresadoId, session.userId), inArray(propuestas.id, idsEquipo)) : eq(propuestas.egresadoId, session.userId))
+    .orderBy(desc(propuestas.id));
 
-  if (userPropuestas.length === 0) {
+  if (lista.length === 0) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-4">
-        <h2 className="text-xl font-bold text-slate-800">No hay propuestas registradas</h2>
-        <p className="text-xs text-slate-500">
-          Aún no has creado ni enviado ninguna propuesta para generar un historial.
-        </p>
-        <Link
-          href="/egresado"
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-900 text-white rounded-xl font-bold text-xs shadow-xs"
-        >
-          Volver a Mis Propuestas
-        </Link>
+      <div className="space-y-4">
+        <h1 className="text-xl font-bold text-card-dark">Historial de tu trabajo de graduación</h1>
+        <div className="rounded-xl border border-border bg-white px-5 py-6 text-center shadow-sm">
+          <p className="text-sm font-semibold text-gray-900">Todavía no tienes propuestas.</p>
+          <p className="mt-1 text-xs text-muted">El historial empieza cuando redactas y envías tu propuesta.</p>
+          <Link href="/egresado" className={`mt-4 ${clasesBoton("principal")}`}>
+            Ir a Envío de Propuestas
+          </Link>
+        </div>
       </div>
     );
   }
 
-  // Fetch company/supervisor info and document snapshots for proposals
-  const propsWithDetails = await Promise.all(
-    userPropuestas.map(async (p) => {
-      let empresa = null;
-      let supervisor = null;
-
-      if (p.empresaId) {
-        const [emp] = await db.select().from(empresas).where(eq(empresas.id, p.empresaId)).limit(1);
-        empresa = emp || null;
-      }
-
-      if (p.supervisorId) {
-        const [sup] = await db.select().from(supervisores).where(eq(supervisores.id, p.supervisorId)).limit(1);
-        supervisor = sup || null;
-      }
-
-      const pdfDocs = await db
-        .select()
-        .from(documentosPropuesta)
-        .where(eq(documentosPropuesta.propuestaId, p.id))
-        .orderBy(desc(documentosPropuesta.subidoEn));
-
-      const historial = await db
-        .select({
-          id: historialEstados.id,
-          de: historialEstados.de,
-          a: historialEstados.a,
-          creadoEn: historialEstados.creadoEn,
-          usuarioNombre: usuarios.nombreCompleto,
-        })
-        .from(historialEstados)
-        .leftJoin(usuarios, eq(historialEstados.usuarioId, usuarios.id))
-        .where(eq(historialEstados.propuestaId, p.id))
-        .orderBy(desc(historialEstados.creadoEn));
-
-      return {
-        ...p,
-        empresa,
-        supervisor,
-        pdfDocs,
-        historial,
-      };
-    })
-  );
+  // La propuesta elegida; si no, la más reciente que no esté anulada.
+  const pedida = Number(uno("propuesta"));
+  const p = lista.find((x) => x.id === pedida) ?? lista.find((x) => x.estado !== "anulada") ?? lista[0];
+  const [docs, entradas] = await Promise.all([
+    db.select().from(documentosPropuesta).where(eq(documentosPropuesta.propuestaId, p.id)).orderBy(desc(documentosPropuesta.subidoEn)),
+    historicoDelProceso(p.id, { paraEgresado: true }),
+  ]);
+  const nombreDoc = (tipo: string) => getRequiredDocsForTipo(p.tipo).find((d) => d.tipo === tipo)?.label ?? tipo;
+  const base = `/egresado/historial`;
+  const href = (f: string, pag = 1) => {
+    const q = new URLSearchParams();
+    if (lista.length > 1) q.set("propuesta", String(p.id));
+    if (f !== "todo") q.set("ver", f);
+    if (pag > 1) q.set("pagina", String(pag));
+    const s = q.toString();
+    return s ? `${base}?${s}` : base;
+  };
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-extrabold text-slate-900">Historial y Versiones de la Propuesta</h1>
-        <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          Registro inalterable de versiones PDF generadas al momento de enviar y la trazabilidad completa del proceso.
+    <div className="space-y-6">
+      <header className="space-y-1">
+        <h1 className="text-xl font-bold text-card-dark">Historial de tu trabajo de graduación</h1>
+        <p className="text-sm text-muted">
+          Todo lo que ha pasado en tu proceso, desde la propuesta hasta el cierre: los cambios de estado, lo que envías y lo
+          que revisa tu asesor, y los recordatorios de la coordinación.
         </p>
-      </div>
+      </header>
 
-      {propsWithDetails.map((p) => {
-        const isSubmitted = p.estado === "enviada" || p.estado === "coordinador_asignado" || p.estado === "aprobada";
-        const { fecha: fechaEnvio, hora: horaEnvio } = formatFechaHoraSV(p.enviadaEn || null);
+      {/* Varias propuestas (por ejemplo, una anulada y la actual): se elige cuál ver */}
+      {lista.length > 1 && (
+        <nav className="flex flex-wrap gap-2" aria-label="Propuestas">
+          {lista.map((x) => {
+            const activa = x.id === p.id;
+            return (
+              <Link
+                key={x.id}
+                href={`${base}?propuesta=${x.id}`}
+                aria-current={activa ? "page" : undefined}
+                className={`rounded-lg border px-3 py-2 text-left text-xs ${activa ? "border-identidad bg-white text-identidad ring-1 ring-identidad" : "border-border bg-white text-gray-700 hover:bg-gray-50"}`}
+              >
+                <span className="block font-bold">
+                  N.º {x.numero} · {MODALIDAD[x.tipo] ?? x.tipo}
+                </span>
+                <span className="block text-[11px] text-gray-600">{nombreEstado(x.estado)}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      )}
 
-        return (
-          <div key={p.id} className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
-              <div>
-                <div className="flex items-center gap-3">
-                  <h2 className="text-lg font-extrabold text-slate-900">
-                    Propuesta #{p.numero} ({p.tipo.toUpperCase()})
-                  </h2>
-                  <span className={`px-3 py-1 rounded-full text-xs font-bold ${
-                    p.estado === 'aprobada' ? 'bg-emerald-100 text-emerald-800' :
-                    p.estado === 'coordinador_asignado' ? 'bg-blue-100 text-blue-800' :
-                    p.estado === 'enviada' ? 'bg-purple-100 text-purple-800' : 'bg-amber-100 text-amber-800'
-                  }`}>
-                    {p.estado}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 font-medium mt-1">
-                  {p.titulo || "Sin título definido"}
-                </p>
-              </div>
-
-              {isSubmitted && (
-                <a
-                  href={`/egresado/redactar/imprimir?id=${p.id}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-red hover:bg-brand-red-dark text-white font-extrabold text-xs shadow-xs transition-all active:scale-95 cursor-pointer self-start sm:self-auto"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                  </svg>
-                  <span>📄 Abrir PDF Oficial No Editable</span>
-                </a>
-              )}
-            </div>
-
-            {/* Document Snapshots Saved in DB */}
-            <div className="space-y-3">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-2">
-                <span>📁</span> Documentos PDF Oficiales Guardados en DB
-              </h3>
-
-              {p.pdfDocs.length > 0 || isSubmitted ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Default snapshot card if submitted */}
-                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-rose-100 text-brand-red flex items-center justify-center font-bold text-lg shrink-0">
-                        📄
-                      </div>
-                      <div className="space-y-0.5">
-                        <h4 className="font-extrabold text-slate-800 text-xs">
-                          {`Propuesta_Oficial_${p.numero}.pdf`}
-                        </h4>
-                        <p className="text-[11px] text-brand-red font-bold">
-                          🗓️ Fecha: {fechaEnvio}
-                        </p>
-                        <p className="text-[11px] text-slate-600 font-bold">
-                          ⏰ Hora (El Salvador): {horaEnvio}
-                        </p>
-                      </div>
-                    </div>
-
-                    <a
-                      href={`/egresado/redactar/imprimir?id=${p.id}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-800 font-bold text-xs transition-colors shrink-0"
-                    >
-                      Ver PDF
-                    </a>
-                  </div>
-
-                  {p.pdfDocs.map((doc) => {
-                    const { fecha: docFecha, hora: docHora } = formatFechaHoraSV(doc.subidoEn);
-                    return (
-                      <div key={doc.id} className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-lg shrink-0">
-                            📑
-                          </div>
-                          <div className="space-y-0.5">
-                            <h4 className="font-extrabold text-slate-800 text-xs">
-                              {doc.nombreArchivo || `PDF_Snapshot_${doc.id}.pdf`}
-                            </h4>
-                            <p className="text-[11px] text-slate-600 font-medium">
-                              🗓️ {docFecha} | ⏰ {docHora}
-                            </p>
-                          </div>
-                        </div>
-
-                        <a
-                          href={doc.archivoUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 font-bold text-xs transition-colors shrink-0"
-                        >
-                          Descargar
-                        </a>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-500">
-                  La propuesta se encuentra en borrador. Al ser enviada a revisión, el sistema guardará automáticamente el snapshot PDF correspondiente en la base de datos.
-                </div>
-              )}
-            </div>
-
-            {/* State Audit History */}
-            <div className="space-y-3 pt-2">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-2">
-                <span>⏱️</span> Registro Trazabilidad de Estados
-              </h3>
-
-              {p.historial.length > 0 ? (
-                <div className="border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-100">
-                  {p.historial.map((h) => {
-                    const { fecha: hFecha, hora: hHora } = formatFechaHoraSV(h.creadoEn);
-                    return (
-                      <div key={h.id} className="p-3.5 bg-slate-50/50 flex items-center justify-between text-xs gap-4">
-                        <div className="flex items-center gap-3">
-                          <span className="w-2 h-2 rounded-full bg-slate-400"></span>
-                          <div>
-                            <span className="font-bold text-slate-800">
-                              {(() => {
-                                // H18: los eventos (solicitud de asesoría, ajustes…) no son cambios de estado.
-                                const l = describirHistorial(h.de, h.a);
-                                return l.tipo === "cambio"
-                                  ? <>Cambio de estado: <span className="text-slate-500 font-normal">{l.de}</span> → <strong className="text-brand-red">{l.a}</strong></>
-                                  : <>{l.texto} <span className="text-slate-500 font-normal">(estado: {l.estado})</span></>;
-                              })()}
-                            </span>
-                            {h.usuarioNombre && (
-                              <span className="text-slate-500 block text-[11px]">
-                                Por: {h.usuarioNombre}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="text-[11px] text-slate-500 font-medium text-right shrink-0">
-                          <div>🗓️ {hFecha}</div>
-                          <div>⏰ {hHora}</div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="text-xs text-slate-400 font-medium italic">Sin cambios de estado registrados en el historial.</p>
-              )}
-            </div>
+      {/* La propuesta y sus documentos */}
+      <section aria-labelledby="propuesta-titulo" className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
+        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4">
+          <div className="min-w-0 space-y-1">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">
+              Propuesta N.º {p.numero} · {MODALIDAD[p.tipo] ?? p.tipo}
+              {p.egresadoId !== session.userId ? " · Eres integrante del equipo" : ""}
+            </p>
+            <h2 id="propuesta-titulo" className="text-base font-bold text-card-dark">
+              {p.titulo || "Sin título"}
+            </h2>
+            <Etiqueta tono={tonoEstado(p.estado)}>{nombreEstado(p.estado)}</Etiqueta>
           </div>
-        );
-      })}
+          {ENVIADA(p) && (
+            <a href={`/egresado/redactar/imprimir?id=${p.id}`} target="_blank" rel="noopener noreferrer" className={clasesBoton("principal")}>
+              Ver la propuesta enviada (PDF)
+              <span className="sr-only"> (se abre en otra pestaña)</span>
+            </a>
+          )}
+        </header>
+        <div className="space-y-2 px-5 py-4">
+          <h3 className="text-xs font-bold uppercase tracking-wide text-gray-500">Documentos oficiales</h3>
+          {!ENVIADA(p) ? (
+            <p className="text-xs text-gray-600">La propuesta está en borrador. Al enviarla, queda guardada la versión enviada.</p>
+          ) : (
+            <ul className="divide-y divide-border rounded-lg border border-border">
+              <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-gray-900">Propuesta enviada</p>
+                  {p.enviadaEn && (
+                    <p className="text-xs text-gray-600">
+                      Enviada el {fechaCortaSV(p.enviadaEn.toISOString())}, {horaSV(p.enviadaEn.toISOString())}
+                    </p>
+                  )}
+                </div>
+              </li>
+              {docs.map((d) => (
+                <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-gray-900">{nombreDoc(d.tipo)}</p>
+                    <p className="text-xs text-gray-600">
+                      Subido el {fechaCortaSV(d.subidoEn.toISOString())}, {horaSV(d.subidoEn.toISOString())}
+                    </p>
+                  </div>
+                  <a href={d.archivoUrl} target="_blank" rel="noopener noreferrer" className={clasesBoton("secundario")}>
+                    Abrir
+                    <span className="sr-only"> {nombreDoc(d.tipo)} (se abre en otra pestaña)</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          {ENVIADA(p) && docs.length === 0 && (
+            <p className="text-[11px] text-muted">Los documentos firmados (propuesta aceptada, plan de trabajo firmado y dictámenes) los sube tu asesor y aparecerán aquí.</p>
+          )}
+        </div>
+      </section>
+
+      {/* Todo el proceso */}
+      <section aria-labelledby="historial-titulo" className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
+        <header className="border-b border-border px-5 py-3">
+          <h2 id="historial-titulo" className="text-sm font-bold text-card-dark">Historial del proceso</h2>
+          <p className="text-xs text-muted">De lo más reciente a lo más antiguo.</p>
+        </header>
+        <div className="px-5 py-4">
+          {entradas.length === 0 ? (
+            <p className="text-sm text-gray-600">Todavía no hay movimientos registrados.</p>
+          ) : (
+            <LineaTiempo
+              entradas={entradas}
+              ver={uno("ver")}
+              pagina={Number(uno("pagina")) || 1}
+              href={href}
+              nombresFiltro={{ bitacora: "Actividad" }}
+            />
+          )}
+        </div>
+      </section>
     </div>
   );
 }

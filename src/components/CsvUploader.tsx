@@ -1,21 +1,26 @@
 "use client";
 
+// Carga Masiva (specs/SUPERADMIN_AJUSTES.md, U1): sistema de diseño (SISTEMA_DISENO.md §7); la validación y el guardado no cambian.
+
 import { useState } from "react";
 import Papa from "papaparse";
 import { validateAndInsertCsv } from "@/app/actions/csv";
+import { clasesBoton } from "@/components/ui/Boton";
 
 type ImportType = "facultades" | "carreras" | "usuarios";
+
+const NOMBRE_TIPO: Record<ImportType, string> = { facultades: "Facultades", carreras: "Carreras", usuarios: "Usuarios" };
 
 const EXPECTED_HEADERS = {
   facultades: ["nombre", "codigo", "activa"],
   carreras: ["nombre", "codigo", "facultad_codigo", "activa"],
-  usuarios: ["nombre_completo", "correo", "rol", "carnet", "cohorte", "carrera_codigo", "facultad_codigo", "activo", "carreras_asignadas", "cohortes_asignadas"],
+  usuarios: ["nombre_completo", "correo", "rol", "carnet", "cohorte", "carrera_codigo", "facultad_codigo", "activo", "carreras_asignadas"],
 };
 
 export default function CsvUploader() {
   const [selectedType, setSelectedType] = useState<ImportType>("facultades");
   const [fileName, setFileName] = useState<string | null>(null);
-  const [parsedData, setParsedData] = useState<any[] | null>(null);
+  const [parsedData, setParsedData] = useState<Record<string, string>[] | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [isPending, setIsPending] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -56,7 +61,7 @@ export default function CsvUploader() {
           return;
         }
 
-        const data = results.data as any[];
+        const data = results.data as Record<string, string>[];
         // Basic column validation
         const expected = EXPECTED_HEADERS[selectedType];
         const actual = Object.keys(data[0] || {});
@@ -77,7 +82,7 @@ export default function CsvUploader() {
         }
         setIsValidating(false);
       },
-      error: (error: any) => {
+      error: (error: Error) => {
         setErrors([`Error al leer el archivo: ${error.message}`]);
         setIsValidating(false);
       }
@@ -101,211 +106,170 @@ export default function CsvUploader() {
     setIsPending(false);
   };
 
+  const titulo = (paso: number, texto: React.ReactNode) => (
+    <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
+      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-gray-900 text-[11px] text-white" aria-hidden="true">{paso}</span>
+      {texto}
+    </h2>
+  );
+
+  const listaErrores = (
+    <div role="alert" className="overflow-hidden rounded-lg border border-estado-urgente-borde bg-estado-urgente-fondo">
+      <p className="border-b border-estado-urgente-borde px-4 py-2 text-xs font-bold text-estado-urgente">
+        {errors.length === 1 ? "Se encontró 1 error en el archivo" : `Se encontraron ${errors.length} errores en el archivo`}
+      </p>
+      <ul className="max-h-48 space-y-1.5 overflow-y-auto px-4 py-3">
+        {errors.map((err, idx) => {
+          const match = err.match(/^Fila (\d+): (.*)/);
+          return (
+            <li key={idx} className="flex items-start gap-2 text-xs text-gray-800">
+              {match && <span className="shrink-0 rounded border border-estado-urgente-borde bg-white px-1.5 py-0.5 text-[11px] font-bold text-estado-urgente">Fila {match[1]}</span>}
+              <span>{match ? match[2] : err}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+
   return (
-    <div className="flex flex-col lg:flex-row gap-6 items-start">
-      {/* Sidebar: Formats */}
-      <div className="w-full lg:w-64 shrink-0 space-y-4">
-        <h3 className="text-sm font-bold text-card-dark uppercase tracking-widest mb-2">1. Selecciona Formato</h3>
-        
-        {(Object.keys(EXPECTED_HEADERS) as ImportType[]).map((type) => (
-          <button
-            key={type}
-            onClick={() => handleTypeChange(type)}
-            className={`w-full text-left p-4 rounded-xl border transition-all ${
-              selectedType === type 
-                ? "bg-red-50/50 border-brand-red shadow-sm" 
-                : "bg-white border-border hover:bg-slate-50"
-            }`}
-          >
-            <div className="flex items-center gap-2 font-bold text-card-dark mb-1">
-              <svg className={`w-4 h-4 ${selectedType === type ? "text-brand-red" : "text-muted"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-              {type}.csv
-            </div>
-            <div className="text-[10px] text-muted font-mono leading-relaxed truncate">
-              {EXPECTED_HEADERS[type].join(", ")}
-            </div>
-          </button>
-        ))}
-      </div>
+    <div className="flex flex-col items-start gap-6 lg:flex-row">
+      {/* 1. Formato */}
+      <section aria-labelledby="paso-formato" className="w-full shrink-0 space-y-3 lg:w-64">
+        <div id="paso-formato">{titulo(1, "Elige qué vas a cargar")}</div>
+        <div className="space-y-2" role="radiogroup" aria-label="Formato del archivo">
+          {(Object.keys(EXPECTED_HEADERS) as ImportType[]).map((type) => {
+            const activo = selectedType === type;
+            return (
+              <button
+                key={type}
+                type="button"
+                role="radio"
+                aria-checked={activo}
+                onClick={() => handleTypeChange(type)}
+                className={`w-full rounded-lg border bg-white px-4 py-3 text-left transition-colors ${activo ? "border-identidad ring-1 ring-identidad" : "border-border hover:bg-gray-50"}`}
+              >
+                <span className={`block text-sm font-bold ${activo ? "text-identidad" : "text-gray-900"}`}>{NOMBRE_TIPO[type]}</span>
+                <span className="block font-mono text-[11px] text-gray-500">{type}.csv</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
-      {/* Main Area: Upload / Preview */}
-      <div className="flex-1 w-full min-w-0 bg-white border border-border rounded-xl p-6 shadow-sm min-h-[400px]">
-        {/* State 1: Upload (No data, no success) */}
+      <section aria-label="Archivo" className="min-h-[360px] w-full min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-white shadow-sm">
+        {/* 2. Subir */}
         {!parsedData && !isSuccess && (
-          <div>
-            <h3 className="text-lg font-bold text-card-dark mb-6 flex items-center gap-2">
-              <span className="w-6 h-6 rounded-full bg-card-dark text-white flex items-center justify-center text-xs">2</span>
-              Sube el archivo {selectedType}.csv
-            </h3>
-            
-            <div className="mt-4 border-2 border-dashed border-border rounded-xl p-10 flex flex-col items-center justify-center text-center bg-slate-50 hover:bg-slate-100 transition-colors">
-              <div className="w-12 h-12 rounded-full bg-white shadow-sm flex items-center justify-center text-brand-red mb-4">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
-              </div>
-              <h4 className="font-bold text-card-dark mb-1">Haz clic para buscar en tu equipo</h4>
-              <p className="text-sm text-muted mb-6">Archivo requerido en formato .CSV</p>
-              
-              <label className="cursor-pointer bg-white border border-border px-6 py-2 rounded-lg text-sm font-bold text-card-dark hover:bg-slate-50 transition-colors shadow-sm">
-                Seleccionar Archivo
-                <input type="file" accept=".csv" className="hidden" onChange={handleFileUpload} />
-              </label>
-            </div>
-            {selectedType === "usuarios" && (
-              <p className="mt-3 text-xs text-muted">
-                La cohorte de cada egresado es el nombre de un ciclo de Configuración de Cohortes (por ejemplo, C1-2026). Los usuarios importados
-                entran con la contraseña inicial <strong>Egresado123!</strong>; compártala por un medio seguro.
-              </p>
-            )}
+          <div className="space-y-4 px-5 py-4">
+            {titulo(2, <>Sube el archivo <span className="font-mono">{selectedType}.csv</span></>)}
 
-            {errors.length > 0 && (
-              <div className="mt-6 bg-red-50 border border-red-100 rounded-lg p-4">
-                <h4 className="text-sm font-bold text-red-800 mb-2 flex items-center gap-2">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
-                  Error en el archivo
-                </h4>
-                <ul className="list-disc pl-5 text-sm text-red-700 space-y-1">
-                  {errors.map((err, idx) => <li key={idx}>{err}</li>)}
-                </ul>
-              </div>
-            )}
+            <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-border bg-gray-50 px-6 py-10 text-center hover:bg-gray-100">
+              <svg className="mb-3 h-8 w-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
+              <span className="text-sm font-semibold text-gray-900">{isValidating ? "Revisando el archivo..." : "Haz clic para elegir el archivo"}</span>
+              <span className="mt-0.5 text-xs text-gray-600">Formato .csv, con la primera fila de encabezados.</span>
+              <span className={`mt-4 ${clasesBoton("principal")}`}>Seleccionar archivo</span>
+              <input type="file" accept=".csv" className="sr-only" onChange={handleFileUpload} />
+            </label>
 
-            <div className="mt-6 bg-blue-50 border border-blue-100 rounded-lg p-4">
-              <h4 className="text-sm font-bold text-blue-800 mb-3 flex items-center gap-2">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                Estructura requerida para {selectedType}.csv:
-              </h4>
-              <div className="flex flex-wrap gap-2">
-                {EXPECTED_HEADERS[selectedType].map(col => (
-                  <span key={col} className="px-2.5 py-1 bg-white border border-blue-200 text-blue-700 text-xs font-mono rounded-md">
-                    {col}
-                  </span>
+            {errors.length > 0 && listaErrores}
+
+            <div className="rounded-lg border border-border px-4 py-3">
+              <p className="mb-2 text-xs font-semibold text-gray-700">Columnas que debe tener {selectedType}.csv</p>
+              <div className="flex flex-wrap gap-1.5">
+                {EXPECTED_HEADERS[selectedType].map((col) => (
+                  <code key={col} className="rounded border border-border bg-gray-50 px-2 py-0.5 text-[11px] text-gray-800">{col}</code>
                 ))}
               </div>
-            </div>
-          </div>
-        )}
-
-        {/* State 2: Preview / Validation */}
-        {parsedData && (
-          <div className="flex flex-col h-full">
-            <div className="flex items-center justify-between mb-6">
-              <div>
-                <h3 className="text-lg font-bold text-card-dark flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-full bg-card-dark text-white flex items-center justify-center text-xs">3</span>
-                  Previsualización de Datos
-                </h3>
-                <p className="text-sm text-muted mt-1">Archivo cargado: <span className="font-bold">{fileName}</span> ({parsedData.length} registros encontrados)</p>
-              </div>
-              <button onClick={resetState} className="text-sm font-bold text-brand-red hover:text-red-700 flex items-center gap-1">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-                Cancelar y subir otro
-              </button>
-            </div>
-
-            {errors.length > 0 && (
-              <div className="mb-6 bg-red-50 border border-red-200 rounded-xl overflow-hidden">
-                <div className="px-4 py-3 bg-red-100/50 border-b border-red-200 flex items-center gap-2 font-bold text-red-800 text-sm">
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
-                  Se encontraron {errors.length} error(es) en el archivo
-                </div>
-                <div className="p-4 max-h-48 overflow-y-auto space-y-2">
-                  {errors.map((err, idx) => {
-                    const match = err.match(/^Fila (\d+): (.*)/);
-                    if (match) {
-                      return (
-                        <div key={idx} className="flex gap-3 text-sm text-red-700 items-start">
-                          <span className="px-1.5 py-0.5 bg-red-200/50 rounded font-bold text-xs whitespace-nowrap">Fila {match[1]}</span>
-                          <span>{match[2]}</span>
-                        </div>
-                      );
-                    }
-                    return <div key={idx} className="text-sm text-red-700">{err}</div>;
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="border border-border rounded-xl overflow-hidden mb-6">
-              <div className="max-h-[300px] overflow-auto">
-                <table className="w-full text-sm text-left whitespace-nowrap">
-                  <thead className="bg-slate-50 sticky top-0 border-b border-border z-10">
-                    <tr>
-                      <th className="px-4 py-3 font-bold text-card-dark text-xs uppercase tracking-widest">#</th>
-                      {EXPECTED_HEADERS[selectedType].map(col => (
-                        <th key={col} className="px-4 py-3 font-bold text-card-dark text-xs uppercase tracking-widest">{col}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {parsedData.slice(0, 100).map((row, idx) => (
-                      <tr key={idx} className="hover:bg-slate-50/50">
-                        <td className="px-4 py-3 text-muted font-bold">{idx + 1}</td>
-                        {EXPECTED_HEADERS[selectedType].map(col => (
-                          <td key={col} className="px-4 py-3 text-card-dark truncate max-w-[200px]">{row[col]}</td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {parsedData.length > 100 && (
-                <div className="p-3 bg-slate-50 text-center text-xs font-bold text-muted border-t border-border">
-                  Mostrando los primeros 100 registros de {parsedData.length}...
-                </div>
+              {selectedType === "usuarios" && (
+                <p className="mt-3 text-xs text-gray-600">
+                  La cohorte de cada egresado es el nombre de un ciclo de Configuración de cohortes (por ejemplo, C1-2026). Los usuarios
+                  importados entran con la contraseña inicial <strong>Egresado123!</strong>; compártela por un medio seguro.
+                </p>
               )}
             </div>
-
-            <div className={`mt-auto p-4 rounded-xl border flex flex-col sm:flex-row items-center justify-between gap-4 ${errors.length > 0 ? 'bg-slate-50 border-slate-200' : 'bg-emerald-50 border-emerald-200'}`}>
-              <div className="flex items-center gap-3">
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center ${errors.length > 0 ? 'bg-slate-200 text-slate-400' : 'bg-emerald-100 text-emerald-600'}`}>
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
-                </div>
-                <div>
-                  <h4 className={`font-bold ${errors.length > 0 ? 'text-slate-500' : 'text-emerald-800'}`}>
-                    {errors.length > 0 ? 'No puedes subir un archivo con errores' : '¿La información de la tabla es correcta?'}
-                  </h4>
-                  <p className={`text-xs ${errors.length > 0 ? 'text-slate-400' : 'text-emerald-600'}`}>
-                    {errors.length > 0 ? 'Corrige los errores detallados arriba y vuelve a intentar.' : 'Verifica que las columnas coincidan con lo esperado antes de subir a la base de datos.'}
-                  </p>
-                </div>
-              </div>
-              <button 
-                onClick={handleConfirmAndUpload} 
-                disabled={errors.length > 0 || isPending || isValidating}
-                className="w-full sm:w-auto px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shrink-0 shadow-sm"
-              >
-                {isPending ? (
-                  <>Procesando subida...</>
-                ) : isValidating ? (
-                  <>
-                    <svg className="animate-spin w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
-                    Validando datos...
-                  </>
-                ) : (
-                  <>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
-                    Confirmar y Subir a Base de Datos
-                  </>
-                )}
-              </button>
-            </div>
           </div>
         )}
 
-        {/* State 3: Success */}
-        {isSuccess && (
-          <div className="h-full flex flex-col items-center justify-center text-center p-10">
-            <div className="w-20 h-20 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mb-6">
-              <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+        {/* 3. Revisar y confirmar */}
+        {parsedData && (
+          <div className="flex h-full flex-col">
+            <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4">
+              <div className="space-y-1">
+                {titulo(3, "Revisa los datos antes de guardarlos")}
+                <p className="text-xs text-gray-600">
+                  <span className="font-semibold text-gray-800">{fileName}</span> · {parsedData.length} {parsedData.length === 1 ? "registro" : "registros"}
+                </p>
+              </div>
+              <button type="button" onClick={resetState} className={clasesBoton("secundario")}>
+                Cancelar y subir otro
+              </button>
+            </header>
+
+            <div className="space-y-4 px-5 py-4">
+              {errors.length > 0 && listaErrores}
+
+              <div className="overflow-hidden rounded-lg border border-border">
+                <div className="max-h-[300px] overflow-auto">
+                  <table className="w-full whitespace-nowrap text-left text-sm">
+                    <thead className="sticky top-0 z-10 border-b border-border bg-gray-50">
+                      <tr>
+                        <th className="px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-gray-500">#</th>
+                        {EXPECTED_HEADERS[selectedType].map((col) => (
+                          <th key={col} className="px-3 py-2 font-mono text-[11px] font-bold text-gray-500">{col}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {parsedData.slice(0, 100).map((row, idx) => (
+                        <tr key={idx} className="hover:bg-gray-50">
+                          <td className="px-3 py-2 text-xs font-bold text-gray-500">{idx + 1}</td>
+                          {EXPECTED_HEADERS[selectedType].map((col) => (
+                            <td key={col} className="max-w-[200px] truncate px-3 py-2 text-gray-800">{row[col]}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {parsedData.length > 100 && (
+                  <p className="border-t border-border bg-gray-50 px-3 py-2 text-center text-[11px] text-gray-600">Se muestran los primeros 100 de {parsedData.length} registros.</p>
+                )}
+              </div>
             </div>
-            <h3 className="text-2xl font-bold text-card-dark mb-2">¡Importación Exitosa!</h3>
-            <p className="text-muted mb-8 max-w-md">Todos los registros del archivo fueron validados y guardados correctamente en la base de datos.</p>
-            <button onClick={resetState} className="px-6 py-2.5 rounded-lg border border-border font-bold text-card-dark hover:bg-slate-50 transition-colors shadow-sm">
+
+            <footer className="mt-auto flex flex-col items-start justify-between gap-3 border-t border-border bg-gray-50 px-5 py-3 sm:flex-row sm:items-center">
+              <p className="text-xs text-gray-700">
+                {isValidating
+                  ? "Revisando los datos contra la base..."
+                  : errors.length > 0
+                    ? "Corrige los errores en el archivo y vuelve a subirlo: no se guarda nada mientras tenga errores."
+                    : "Sin errores. Revisa que las columnas coincidan antes de guardar."}
+              </p>
+              <button
+                type="button"
+                onClick={handleConfirmAndUpload}
+                disabled={errors.length > 0 || isPending || isValidating}
+                className={`${clasesBoton("principal")} disabled:cursor-not-allowed disabled:opacity-50`}
+              >
+                {isPending ? "Guardando..." : `Guardar ${parsedData.length} ${parsedData.length === 1 ? "registro" : "registros"}`}
+              </button>
+            </footer>
+          </div>
+        )}
+
+        {/* Listo */}
+        {isSuccess && (
+          <div className="space-y-4 px-5 py-8 text-center">
+            <div className="mx-auto max-w-md rounded-lg border border-estado-hecho-borde bg-estado-hecho-fondo px-4 py-4">
+              <p className="text-sm font-bold text-estado-hecho">Importación terminada</p>
+              <p className="mt-1 text-xs text-gray-700">Todos los registros de {fileName} se revisaron y se guardaron.</p>
+            </div>
+            <button type="button" onClick={resetState} className={clasesBoton("secundario")}>
               Subir otro archivo
             </button>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

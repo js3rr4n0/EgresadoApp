@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
-import { usuarios, carreras, carrerasSedes, facultades, bitacoraUsuarios } from "@/lib/schema";
+import { usuarios, carreras, carrerasSedes, facultades, bitacoraUsuarios, periodos } from "@/lib/schema";
 import { getSession } from "@/lib/session";
 import { alcanceAdmin, usuarioEnAlcance, type Alcance } from "@/lib/permisos";
 import { ROLES } from "@/lib/rolesNombres";
@@ -24,8 +24,10 @@ async function permitirGestion(rol: string | null, objetivoId?: number): Promise
   }
   return { alcance };
 }
-import { sedesPorCarrera } from "@/lib/carrerasSedes";
-import { and, eq, desc, inArray } from "drizzle-orm";
+import { sedesPorCarrera, seOfreceEn } from "@/lib/carrerasSedes";
+import { validarDatosRol } from "@/lib/usuariosRol";
+import { and, eq, desc, inArray, or } from "drizzle-orm";
+import { idsAsesoresDeFacultad } from "@/lib/facultadesAsesorServidor";
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 
@@ -48,66 +50,71 @@ export async function getCarreras() {
   }
 }
 
+/** Lee y valida el formulario de usuario según el rol (specs/SUPERADMIN_AJUSTES.md, U3). */
+async function leerFormularioUsuario(formData: FormData, alcance: Alcance, crear: boolean) {
+  const texto = (k: string) => String(formData.get(k) ?? "").trim();
+  const numero = (k: string) => (formData.get(k) ? Number(formData.get(k)) : null);
+  const nombreCompleto = texto("nombreCompleto");
+  const correo = texto("correo"); // Sin pasar a minúsculas: el inicio de sesión compara el correo tal cual
+  const password = String(formData.get("password") ?? "");
+  const rol = texto("rol");
+  if (!nombreCompleto || !correo) return { error: "Escribe el nombre completo y el correo." } as const;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) return { error: "El correo no es válido." } as const;
+  if (crear && password.length < 8) return { error: "La contraseña temporal debe tener al menos 8 caracteres." } as const;
+  if (!crear && password && password.length < 8) return { error: "La nueva contraseña temporal debe tener al menos 8 caracteres." } as const;
+
+  let asignadas: number[] = [];
+  try {
+    const crudo = JSON.parse(String(formData.get("carrerasAsignadas") ?? "[]"));
+    if (Array.isArray(crudo)) asignadas = crudo.map(Number).filter((n) => Number.isInteger(n));
+  } catch {
+    return { error: "Las carreras del asesor no son válidas." } as const;
+  }
+
+  const [listaFacultades, listaCarreras, listaCiclos] = await Promise.all([
+    db.select({ id: facultades.id }).from(facultades),
+    getCarreras(),
+    db.select({ nombre: periodos.nombre }).from(periodos),
+  ]);
+  const carrerasTodas = listaCarreras.success && listaCarreras.data ? listaCarreras.data : [];
+  // Administrador de facultad: solo su facultad y las carreras que se ofrecen en ella
+  const facultadesValidas = alcance.superadmin ? listaFacultades.map((f) => f.id) : [alcance.facultadId!];
+  const carrerasValidas = alcance.superadmin ? carrerasTodas : carrerasTodas.filter((c) => seOfreceEn(c, alcance.facultadId));
+
+  const v = validarDatosRol(
+    { rol, facultadId: numero("facultadId"), carreraId: numero("carreraId"), carrerasAsignadas: asignadas, carnet: texto("carnet"), cohorte: texto("cohorte") },
+    { facultadesValidas, carreras: carrerasValidas, ciclos: listaCiclos.map((c) => c.nombre) },
+  );
+  if (!v.ok) return { error: v.error } as const;
+  return { nombreCompleto, correo, password, rol, activo: formData.get("activo") === "on", datos: v.datos } as const;
+}
+
+/** Error de Postgres: correo repetido. */
+const correoRepetido = (e: unknown) => (e as { code?: string })?.code === "23505";
+
 export async function crearUsuario(formData: FormData) {
   try {
-    const nombreCompleto = formData.get("nombreCompleto") as string;
-    const correo = formData.get("correo") as string;
-    const password = formData.get("password") as string;
-    const rol = formData.get("rol") as string;
-    const carnet = formData.get("carnet") as string | null;
-    const cohorte = formData.get("cohorte") as string | null;
-    const cohortesAsignadasRaw = formData.get("cohortesAsignadas") as string | null;
-    const carrerasAsignadasRaw = formData.get("carrerasAsignadas") as string | null;
-    const carreraId = formData.get("carreraId") ? Number(formData.get("carreraId")) : null;
-    let facultadId = formData.get("facultadId") ? Number(formData.get("facultadId")) : null;
-    const activo = formData.get("activo") === "on";
-
-    if (!nombreCompleto || !correo || !password || !rol) {
-      return { success: false, error: "Faltan campos obligatorios" };
-    }
-    const permiso = await permitirGestion(rol);
+    const permiso = await permitirGestion(String(formData.get("rol") ?? ""));
     if ("error" in permiso) return { success: false, error: permiso.error };
-    if (!permiso.alcance.superadmin) facultadId = permiso.alcance.facultadId;
-
-    // Determine facultadId if a carrera is selected and facultadId not explicitly set
-    if (!facultadId && carreraId) {
-      const carrera = await db.select().from(carreras).where(eq(carreras.id, carreraId)).limit(1);
-      if (carrera.length > 0) {
-        facultadId = carrera[0].facultadId;
-      }
-    }
-
-    let carrerasAsignadasParsed = null;
-    if (carrerasAsignadasRaw) {
-      try {
-        carrerasAsignadasParsed = JSON.parse(carrerasAsignadasRaw);
-      } catch (e) {}
-    }
-
-    const passwordHash = await bcrypt.hash(password, 10);
+    const f = await leerFormularioUsuario(formData, permiso.alcance, true);
+    if ("error" in f) return { success: false, error: f.error };
 
     await db.insert(usuarios).values({
-      nombreCompleto,
-      correo,
-      passwordHash,
-      rol,
-      carnet: rol === "egresado" ? carnet : null,
-      cohorte: rol === "egresado" ? cohorte : null,
-      carreraId: (rol === "egresado" || rol === "coordinador" || rol === "asesor") ? carreraId : null,
-      facultadId: (rol === "egresado" || rol === "coordinador" || rol === "asesor" || rol === "decanato") ? facultadId : null,
-      cohortesAsignadas: (rol === "asesor" || rol === "decanato" || rol === "coordinador") && cohortesAsignadasRaw ? JSON.parse(cohortesAsignadasRaw) : null,
-      carrerasAsignadas: (rol === "coordinador" || rol === "asesor" || rol === "decanato") ? carrerasAsignadasParsed : null,
-      activo,
+      nombreCompleto: f.nombreCompleto,
+      correo: f.correo,
+      passwordHash: await bcrypt.hash(f.password, 10),
+      rol: f.rol,
+      ...f.datos,
+      cohortesAsignadas: null,
+      activo: f.activo,
     });
 
     revalidatePath("/admin/usuarios");
     return { success: true };
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error creating user:", error);
-    if (error.code === '23505') { // Postgres unique violation code
-      return { success: false, error: "Ya existe un usuario con este correo" };
-    }
-    return { success: false, error: "Error al crear el usuario" };
+    if (correoRepetido(error)) return { success: false, error: "Ya existe un usuario con este correo." };
+    return { success: false, error: "Error al crear el usuario." };
   }
 }
 
@@ -123,7 +130,6 @@ export async function getUsuarios() {
         rol: usuarios.rol,
         carnet: usuarios.carnet,
         cohorte: usuarios.cohorte,
-        cohortesAsignadas: usuarios.cohortesAsignadas,
         carrerasAsignadas: usuarios.carrerasAsignadas,
         activo: usuarios.activo,
         carrera: carreras.nombre,
@@ -134,8 +140,16 @@ export async function getUsuarios() {
       .from(usuarios)
       .leftJoin(carreras, eq(usuarios.carreraId, carreras.id))
       .leftJoin(facultades, eq(usuarios.facultadId, facultades.id))
-      // Administrador de facultad: los usuarios de su facultad, sin administradores
-      .where(alcance.superadmin ? undefined : and(eq(usuarios.facultadId, alcance.facultadId!), inArray(usuarios.rol, ["coordinador", "asesor", "egresado"])))
+      // Administrador de facultad: los usuarios de su facultad, sin administradores, y los asesores que atienden
+      // carreras de su facultad aunque su facultad principal sea otra (U4; los ve, pero no los edita)
+      .where(
+        alcance.superadmin
+          ? undefined
+          : or(
+              and(eq(usuarios.facultadId, alcance.facultadId!), inArray(usuarios.rol, ["coordinador", "asesor", "egresado"])),
+              inArray(usuarios.id, [...(await idsAsesoresDeFacultad(alcance.facultadId!)), -1]),
+            ),
+      )
       .orderBy(desc(usuarios.id));
 
     const allCarreras = await db.select().from(carreras);
@@ -206,76 +220,36 @@ export async function getUsuario(id: number) {
 
 export async function updateUsuario(id: number, formData: FormData) {
   try {
-    const nombreCompleto = formData.get("nombreCompleto") as string;
-    const correo = formData.get("correo") as string;
-    const rol = formData.get("rol") as string;
-    const carnet = formData.get("carnet") as string | null;
-    const cohorte = formData.get("cohorte") as string | null;
-    const cohortesAsignadasRaw = formData.get("cohortesAsignadas") as string | null;
-    const carrerasAsignadasRaw = formData.get("carrerasAsignadas") as string | null;
-    const carreraId = formData.get("carreraId") ? Number(formData.get("carreraId")) : null;
-    let facultadId = formData.get("facultadId") ? Number(formData.get("facultadId")) : null;
-    const activo = formData.get("activo") === "on";
-
-    if (!nombreCompleto || !correo || !rol) {
-      return { success: false, error: "Faltan campos obligatorios" };
-    }
-    const permiso = await permitirGestion(rol, id);
+    const permiso = await permitirGestion(String(formData.get("rol") ?? ""), id);
     if ("error" in permiso) return { success: false, error: permiso.error };
-    if (!permiso.alcance.superadmin) facultadId = permiso.alcance.facultadId;
+    const f = await leerFormularioUsuario(formData, permiso.alcance, false);
+    if ("error" in f) return { success: false, error: f.error };
 
-    if (!facultadId && carreraId) {
-      const carrera = await db.select().from(carreras).where(eq(carreras.id, carreraId)).limit(1);
-      if (carrera.length > 0) {
-        facultadId = carrera[0].facultadId;
-      }
-    }
+    const [antes] = await db.select({ rol: usuarios.rol }).from(usuarios).where(eq(usuarios.id, id));
+    if (!antes) return { success: false, error: "El usuario no existe." };
+    // Un coordinador que ya tenía carreras las conserva: el formulario ya no las pide (respuesta 1 de §4)
+    const conservarCarreras = f.rol === "coordinador" && antes.rol === "coordinador";
+    const { carreraId, carrerasAsignadas, ...resto } = f.datos;
 
-    let carrerasAsignadasParsed = null;
-    if (carrerasAsignadasRaw) {
-      try {
-        carrerasAsignadasParsed = JSON.parse(carrerasAsignadasRaw);
-      } catch (e) {}
-    }
-
-    await db.update(usuarios).set({
-      nombreCompleto,
-      correo,
-      rol,
-      carnet: rol === "egresado" ? carnet : null,
-      cohorte: rol === "egresado" ? cohorte : null,
-      carreraId: (rol === "egresado" || rol === "coordinador" || rol === "asesor") ? carreraId : null,
-      facultadId: (rol === "egresado" || rol === "coordinador" || rol === "asesor" || rol === "decanato") ? facultadId : null,
-      cohortesAsignadas: (rol === "asesor" || rol === "decanato" || rol === "coordinador") && cohortesAsignadasRaw ? JSON.parse(cohortesAsignadasRaw) : null,
-      carrerasAsignadas: (rol === "coordinador" || rol === "asesor" || rol === "decanato") ? carrerasAsignadasParsed : null,
-      activo,
-    }).where(eq(usuarios.id, id));
+    await db
+      .update(usuarios)
+      .set({
+        nombreCompleto: f.nombreCompleto,
+        correo: f.correo,
+        rol: f.rol,
+        ...resto,
+        ...(conservarCarreras ? {} : { carreraId, carrerasAsignadas }),
+        ...(f.password ? { passwordHash: await bcrypt.hash(f.password, 10) } : {}),
+        activo: f.activo,
+      })
+      .where(eq(usuarios.id, id));
 
     revalidatePath("/admin/usuarios");
+    revalidatePath("/admin/asesores");
     return { success: true };
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error updating user:", error);
-    if (error.code === '23505') { 
-      return { success: false, error: "Ya existe un usuario con este correo" };
-    }
-    return { success: false, error: "Error al actualizar el usuario" };
-  }
-}
-
-export async function eliminarUsuario(userId: number) {
-  try {
-    // Solo el superadministrador elimina usuarios (C3)
-    const alcance = await alcanceAdmin();
-    if (!alcance?.superadmin) return { success: false, error: "Solo el superadministrador puede eliminar usuarios." };
-    await db.delete(usuarios).where(eq(usuarios.id, userId));
-    revalidatePath("/admin/usuarios");
-    return { success: true };
-  } catch (error: any) {
-    console.error("Error deleting user:", error);
-    // 23503 is postgres foreign key violation code
-    if (error.code === '23503') {
-      return { success: false, error: "No se puede eliminar el usuario porque tiene registros dependientes (ej. propuestas). Se recomienda desactivarlo en su lugar." };
-    }
-    return { success: false, error: "Error al eliminar el usuario" };
+    if (correoRepetido(error)) return { success: false, error: "Ya existe un usuario con este correo." };
+    return { success: false, error: "Error al actualizar el usuario." };
   }
 }

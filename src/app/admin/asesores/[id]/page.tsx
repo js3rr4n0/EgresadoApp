@@ -13,6 +13,7 @@ export default async function DetalleAsesorAdminPage({ params }: { params: Promi
   if (!Number.isInteger(id)) notFound();
   const d = await leerDetalleAsesor(id);
   if (!d) notFound();
-  if (!alcance.superadmin && d.fila.facultadId !== alcance.facultadId) notFound();
-  return <DetalleAsesorVista d={d} rutaBase="/admin/asesores" gestionar />;
+  // U4: el administrador de facultad ve a los asesores que trabajan en su facultad, y gestiona solo a los de su facultad principal
+  if (!alcance.superadmin && !d.fila.facultadIds.includes(alcance.facultadId!)) notFound();
+  return <DetalleAsesorVista d={d} rutaBase="/admin/asesores" gestionar={alcance.superadmin || d.fila.facultadId === alcance.facultadId} />;
 }

@@ -4,6 +4,7 @@ import { usuarios, facultades, carreras, propuestas } from "@/lib/schema";
 import { and, eq, count } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { alcanceAdmin } from "@/lib/permisos";
+import { idsAsesoresDeFacultad } from "@/lib/facultadesAsesorServidor";
 import DashboardCharts from "@/components/DashboardCharts";
 
 export default async function AdminDashboard() {
@@ -20,7 +21,10 @@ export default async function AdminDashboard() {
 
   // Fetch real data
   const [usuariosActivosRes] = await db.select({ count: count() }).from(usuarios).where(and(eq(usuarios.activo, true), deFacultad));
-  const [asesoresRes] = await db.select({ count: count() }).from(usuarios).where(and(eq(usuarios.rol, "asesor"), deFacultad));
+  // U4: el administrador de facultad cuenta también a los asesores que atienden carreras de su facultad
+  const [asesoresRes] = alcance.superadmin
+    ? await db.select({ count: count() }).from(usuarios).where(eq(usuarios.rol, "asesor"))
+    : [{ count: (await idsAsesoresDeFacultad(alcance.facultadId!)).length }];
   const [facultadesRes] = alcance.superadmin ? await db.select({ count: count() }).from(facultades) : [{ count: 1 }];
   const [carrerasRes] = await db.select({ count: count() }).from(carreras).where(alcance.superadmin ? undefined : eq(carreras.facultadId, alcance.facultadId!));
 

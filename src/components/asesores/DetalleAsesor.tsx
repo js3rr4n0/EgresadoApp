@@ -1,20 +1,20 @@
 // Detalle de un asesor (entrega V5): récord de valoraciones, procesos, bitácora e historial como egresado.
-// Lo usan el administrador (con acciones) y el coordinador (solo lectura).
+// Lo usan el administrador (con acciones) y el coordinador (solo lectura). U5 (specs/SUPERADMIN_AJUSTES.md): facultades y
+// carreras en el encabezado, copiar el correo, procesos de 10 en 10 y tonos del sistema de diseño. No hay «Eliminar».
 
 import Link from "next/link";
 import type { DetalleAsesor } from "@/lib/asesoresServidor";
 import { NOMBRE_MODALIDAD } from "@/lib/estadisticasEmpresas";
 import { formatoNota } from "@/lib/valoraciones";
 import Nota from "@/components/valoraciones/Nota";
+import Etiqueta from "@/components/ui/Etiqueta";
+import CopiarTexto from "@/components/ui/CopiarTexto";
+import { clasesBoton } from "@/components/ui/Boton";
+import { CLASES_TONO } from "@/lib/tonos";
 import BotonEstadoAsesor from "./BotonEstadoAsesor";
+import ProcesosAsesorados from "./ProcesosAsesorados";
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString("es-SV", { day: "numeric", month: "long", year: "numeric" });
-const NOMBRE_ESTADO = { en_curso: "En curso", cerrado: "Cerrado", baja: "Dado de baja" } as const;
-const CLASE_ESTADO = {
-  en_curso: "bg-blue-50 text-blue-800 border-blue-200",
-  cerrado: "bg-green-100 text-green-800 border-green-200",
-  baja: "bg-gray-800 text-white border-gray-800",
-} as const;
 
 function Seccion({ titulo, detalle, children }: { titulo: string; detalle?: string; children: React.ReactNode }) {
   return (
@@ -43,20 +43,28 @@ export default function DetalleAsesorVista({ d, rutaBase, gestionar }: { d: Deta
   return (
     <div className="space-y-6">
       <div>
-        <Link href={rutaBase} className="text-sm font-semibold text-muted hover:text-brand-red transition-colors">Volver a asesores</Link>
+        <Link href={rutaBase} className="text-sm font-semibold text-muted hover:text-identidad transition-colors">Volver a asesores</Link>
         <div className="mt-3 flex flex-col md:flex-row md:items-start md:justify-between gap-4">
           <div>
             <div className="flex items-center gap-3 flex-wrap">
               <h1 className="text-2xl font-bold text-gray-800">{f.nombre}</h1>
-              <span className={`px-2.5 py-1 text-xs font-bold rounded-md ${f.activo ? "bg-green-100 text-green-700" : "bg-gray-200 text-gray-600"}`}>{f.activo ? "Activo" : "Inactivo"}</span>
+              <Etiqueta tono={f.activo ? "hecho" : "espera"}>{f.activo ? "Activo" : "Inactivo"}</Etiqueta>
             </div>
-            <p className="text-sm text-muted mt-1">{f.correo}</p>
-            <p className="text-sm text-gray-700 mt-1">{f.carreras.length ? f.carreras.join(" · ") : "Sin carrera asignada"}</p>
+            <p className="flex items-center gap-0.5 text-sm text-muted mt-1">
+              {f.correo}
+              <CopiarTexto texto={f.correo} etiqueta={`Copiar el correo de ${f.nombre}`} />
+            </p>
+            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+              <dt className="text-[11px] font-bold uppercase tracking-wide text-muted pt-0.5">{f.facultades.length === 1 ? "Facultad" : "Facultades"}</dt>
+              <dd className="text-gray-800">{f.facultades.length ? f.facultades.join(" · ") : "Sin facultad asignada"}</dd>
+              <dt className="text-[11px] font-bold uppercase tracking-wide text-muted pt-0.5">Carreras</dt>
+              <dd className="text-gray-700 max-w-3xl">{f.carreras.length ? f.carreras.join(" · ") : "Sin carrera asignada"}</dd>
+            </dl>
           </div>
           {gestionar && (
-            <div className="flex gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               <BotonEstadoAsesor asesor={{ id: f.id, nombre: f.nombre, activo: f.activo, nota: f.nota.promedio, procesosActivos: f.procesosActivos }} />
-              <Link href={`/admin/usuarios/${f.id}/editar`} className="px-4 py-2 rounded-xl bg-brand-red hover:bg-brand-red-hover text-white text-sm font-bold transition-colors">Editar datos</Link>
+              <Link href={`/admin/usuarios/${f.id}/editar`} className={clasesBoton("principal")}>Editar datos</Link>
             </div>
           )}
         </div>
@@ -83,7 +91,7 @@ export default function DetalleAsesorVista({ d, rutaBase, gestionar }: { d: Deta
                   {f.nota.porAspecto.map((a) => (
                     <div key={a.clave}>
                       <div className="flex justify-between text-xs"><span className="text-gray-600">{a.nombre}</span><span className="font-bold text-gray-800">{formatoNota(a.promedio)}</span></div>
-                      <div className="h-1.5 rounded-full bg-gray-100 mt-0.5 overflow-hidden"><div className="h-full bg-brand-red rounded-full" style={{ width: `${((a.promedio ?? 0) / 10) * 100}%` }} /></div>
+                      <div className="h-1.5 rounded-full bg-gray-100 mt-0.5 overflow-hidden"><div className="h-full bg-gray-600 rounded-full" style={{ width: `${((a.promedio ?? 0) / 10) * 100}%` }} /></div>
                     </div>
                   ))}
                 </div>
@@ -118,42 +126,8 @@ export default function DetalleAsesorVista({ d, rutaBase, gestionar }: { d: Deta
             )}
           </Seccion>
 
-          <Seccion titulo="Procesos asesorados" detalle="Cohorte más reciente primero">
-            {d.procesos.length === 0 ? (
-              <p className="text-sm text-muted">Todavía no tiene procesos asignados.</p>
-            ) : (
-              <div className="overflow-x-auto -mx-5">
-                <table className="w-full text-sm">
-                  <thead className="text-[10px] uppercase tracking-wider text-muted border-b border-border">
-                    <tr>
-                      <th className="text-left px-5 py-2">Proceso</th>
-                      <th className="text-left px-3 py-2">Empresa</th>
-                      <th className="text-left px-3 py-2">Estado</th>
-                      <th className="text-center px-3 py-2">Nota recibida</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {d.procesos.map((p) => (
-                      <tr key={p.propuestaId} className="align-top">
-                        <td className="px-5 py-2.5">
-                          <p className="font-semibold text-gray-800">{p.egresados.join(", ")}</p>
-                          <p className="text-xs text-muted">{p.cohorte} · {NOMBRE_MODALIDAD[p.modalidad]}</p>
-                          <p className="text-xs text-gray-500 line-clamp-1 max-w-[360px]" title={p.titulo}>{p.titulo}</p>
-                        </td>
-                        <td className="px-3 py-2.5 text-gray-700">
-                          {p.empresa ? (gestionar ? <Link href={`/admin/empresas/${p.empresa.id}`} className="hover:text-brand-red hover:underline">{p.empresa.nombre}</Link> : p.empresa.nombre) : <span className="text-muted">Sin empresa</span>}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <span className={`inline-block px-2 py-0.5 text-[11px] font-bold rounded-md border whitespace-nowrap ${CLASE_ESTADO[p.estado]}`}>{NOMBRE_ESTADO[p.estado]}</span>
-                          {p.cerradoEn && <p className="text-[11px] text-muted mt-1">{fecha(p.cerradoEn)}</p>}
-                        </td>
-                        <td className="px-3 py-2.5 text-center"><Nota valor={p.notaRecibida} vacio="—" /></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+          <Seccion titulo="Procesos asesorados" detalle={`${d.procesos.length} en total · cohorte más reciente primero`}>
+            <ProcesosAsesorados procesos={d.procesos} enlazarEmpresa={gestionar} />
           </Seccion>
         </div>
 
@@ -165,8 +139,8 @@ export default function DetalleAsesorVista({ d, rutaBase, gestionar }: { d: Deta
               <ol className="relative border-l-2 border-border ml-2 space-y-4">
                 {d.bitacora.map((e) => (
                   <li key={e.id} className="pl-4 relative">
-                    <span className={`absolute -left-[7px] top-1.5 w-3 h-3 rounded-full ring-4 ring-white ${e.activo ? "bg-green-600" : "bg-brand-red"}`} />
-                    <p className={`text-sm font-bold ${e.activo ? "text-green-700" : "text-brand-red"}`}>{e.activo ? "Habilitado" : "Deshabilitado"}</p>
+                    <span className={`absolute -left-[7px] top-1.5 w-3 h-3 rounded-full ring-4 ring-white ${CLASES_TONO[e.activo ? "hecho" : "espera"].solido}`} />
+                    <p className={`text-sm font-bold ${CLASES_TONO[e.activo ? "hecho" : "espera"].texto}`}>{e.activo ? "Habilitado" : "Deshabilitado"}</p>
                     <p className="text-xs text-muted">{fecha(e.fecha)}{e.autor ? ` · ${e.autor}` : ""}{e.origen === "usuarios" ? " · desde Usuarios" : ""}</p>
                     <p className="text-sm text-gray-700 mt-1">{e.motivo}</p>
                   </li>

@@ -84,7 +84,7 @@ export default function PanelFichas({
     <div className="w-full space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-800">Fichas de trabajos de graduación</h1>
+          <h1 className="text-2xl font-bold text-gray-800">Plantillas de Propuestas</h1>
           <p className="text-sm text-gray-500 mt-1 max-w-2xl">
             Cada ficha define cómo se realiza un tipo de trabajo: su propuesta, su ejecución, su cierre y quién participa en cada paso.
           </p>

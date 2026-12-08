@@ -123,19 +123,9 @@ export async function deletePeriodo(id: number) {
 
     const countActive = Number(activeUsers[0]?.count || 0);
 
-    // Revisar usuarios con cohortesAsignadas
-    const allUsers = await db.select().from(usuarios).where(eq(usuarios.activo, true));
-    const activeInCohortesAsignadas = allUsers.filter((u) => {
-      if (u.cohorte === periodo.nombre) return true;
-      if (Array.isArray(u.cohortesAsignadas)) {
-        return (u.cohortesAsignadas as any[]).some(
-          (c) => c.cohorte === periodo.nombre && c.activa !== false
-        );
-      }
-      return false;
-    }).length;
-
-    const totalActive = Math.max(countActive, activeInCohortesAsignadas);
+    // El antiguo «Historial de cohortes» (usuarios.cohortes_asignadas) ya no cuenta (specs/SUPERADMIN_AJUSTES.md, U3):
+    // quién trabaja en la cohorte está en cohorte_participantes, que se borra con ella.
+    const totalActive = countActive;
 
     if (totalActive > 0) {
       return {

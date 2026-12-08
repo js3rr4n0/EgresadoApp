@@ -1,11 +1,14 @@
+// Agregar usuario (specs/SUPERADMIN_AJUSTES.md, U3): datos personales, rol y los campos del rol.
 import { getCarreras } from "@/app/actions/usuarios";
 import { db } from "@/lib/db";
 import { periodos, facultades } from "@/lib/schema";
-import { desc } from "drizzle-orm";
-import UserForm from "@/components/UserForm";
+import { asc, desc, eq } from "drizzle-orm";
+import FormularioUsuario from "@/components/usuarios/FormularioUsuario";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { alcanceAdmin } from "@/lib/permisos";
+
+export const metadata = { title: "Nuevo usuario | Admin" };
 
 export default async function NuevoUsuarioPage() {
   // Administrador de facultad (C3): crea coordinadores y asesores de su facultad
@@ -13,29 +16,21 @@ export default async function NuevoUsuarioPage() {
   if (!alcance) redirect("/login");
   const [res, periodosData, facultadesData] = await Promise.all([
     getCarreras(),
-    db.select({ id: periodos.id, nombre: periodos.nombre, activo: periodos.activo })
-      .from(periodos)
-      .orderBy(desc(periodos.id)),
-    db.select({ id: facultades.id, nombre: facultades.nombre }).from(facultades),
+    db.select({ id: periodos.id, nombre: periodos.nombre, activo: periodos.activo }).from(periodos).orderBy(desc(periodos.id)),
+    db.select({ id: facultades.id, nombre: facultades.nombre }).from(facultades).where(eq(facultades.activo, true)).orderBy(asc(facultades.nombre)),
   ]);
-
   const carreras = res.success && res.data ? res.data : [];
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <div className="flex items-center gap-4">
-        <Link 
-          href="/admin/usuarios"
-          className="p-2 bg-white border border-border rounded-lg text-muted hover:text-foreground transition-colors shadow-sm"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-          </svg>
+    <div className="mx-auto max-w-4xl space-y-6">
+      <header className="space-y-1">
+        <Link href="/admin/usuarios" className="text-xs font-semibold text-gray-600 hover:text-gray-900 hover:underline">
+          ← Volver a Usuarios
         </Link>
-        <h1 className="text-2xl font-bold text-card-dark">Crear Usuario</h1>
-      </div>
+        <h1 className="text-xl font-bold text-card-dark">Nuevo usuario</h1>
+      </header>
 
-      <UserForm
+      <FormularioUsuario
         carreras={carreras}
         periodos={periodosData}
         facultades={alcance.superadmin ? facultadesData : facultadesData.filter((f) => f.id === alcance.facultadId)}

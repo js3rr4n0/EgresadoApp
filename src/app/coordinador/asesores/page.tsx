@@ -14,14 +14,14 @@ export default async function AsesoresCoordinadorPage() {
   if (session?.rol === "decanato") redirect("/admin/asesores");
   if (!session || (session.rol !== "coordinador" && session.rol !== "admin")) redirect("/login");
   const carreras = session.rol === "coordinador" ? await carrerasDeCoordinador(session.userId) : undefined;
-  const { filas, carreras: nombres } = await leerAsesores(carreras);
+  const { filas, facultades } = await leerAsesores(carreras);
 
   return (
     <div className="space-y-6">
       <EncabezadoCoordinacion titulo="Asesores">
         Asesores de tus carreras con su desempeño según la valoración de los egresados al cerrar cada proceso.
       </EncabezadoCoordinacion>
-      <TablaAsesores filas={filas} carreras={nombres} rutaBase="/coordinador/asesores" gestionar={false} />
+      <TablaAsesores filas={filas} facultades={facultades} rutaBase="/coordinador/asesores" gestionar={false} />
     </div>
   );
 }

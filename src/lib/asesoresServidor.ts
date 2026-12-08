@@ -8,6 +8,7 @@ import {
   bitacoraUsuarios,
   carreras,
   empresas,
+  facultades,
   integrantesProyecto,
   periodos,
   propuestas,
@@ -18,12 +19,16 @@ import {
 import { cierreDeProcesos } from "@/lib/valoracionesServidor";
 import { promedio, resumir, type ResumenValoracion, type ValoracionGuardada } from "@/lib/valoraciones";
 import type { Modalidad } from "@/lib/estadisticasEmpresas";
+import { facultadesDelAsesor } from "@/lib/usuariosRol";
 
 const ESTADOS_ACTIVOS = ["aprobada", "primer_contacto_completado", "en_ejecucion"];
 
 export interface FilaAsesor {
   id: number;
   facultadId: number | null;
+  /** U4: facultades donde trabaja (la principal primero) y sus nombres. */
+  facultadIds: number[];
+  facultades: string[];
   nombre: string;
   correo: string;
   activo: boolean;
@@ -54,6 +59,8 @@ export interface ProcesoAsesor {
 interface Base {
   asesores: { id: number; nombre: string; correo: string; activo: boolean; carreraId: number | null; asignadas: unknown; facultadId: number | null }[];
   nombresCarrera: Map<number, string>;
+  listaCarreras: { id: number; facultadId: number }[];
+  nombresFacultad: Map<number, string>;
   procesos: (ProcesoAsesor & { asesorId: number; empresaId: number | null })[];
   valoracionesPorAsesor: Map<number, ValoracionGuardada[]>;
 }
@@ -66,10 +73,14 @@ async function leerBase(soloAsesor?: number): Promise<Base> {
     .select({ id: usuarios.id, nombre: usuarios.nombreCompleto, correo: usuarios.correo, activo: usuarios.activo, carreraId: usuarios.carreraId, asignadas: usuarios.carrerasAsignadas, facultadId: usuarios.facultadId })
     .from(usuarios)
     .where(and(eq(usuarios.rol, "asesor"), soloAsesor ? eq(usuarios.id, soloAsesor) : undefined));
-  const listaCarreras = await db.select({ id: carreras.id, nombre: carreras.nombre }).from(carreras);
+  const [listaCarreras, listaFacultades] = await Promise.all([
+    db.select({ id: carreras.id, nombre: carreras.nombre, facultadId: carreras.facultadId }).from(carreras),
+    db.select({ id: facultades.id, nombre: facultades.nombre }).from(facultades),
+  ]);
   const nombresCarrera = new Map(listaCarreras.map((c) => [c.id, c.nombre]));
+  const nombresFacultad = new Map(listaFacultades.map((f) => [f.id, f.nombre]));
   const ids = asesores.map((a) => a.id);
-  if (ids.length === 0) return { asesores, nombresCarrera, procesos: [], valoracionesPorAsesor: new Map() };
+  if (ids.length === 0) return { asesores, nombresCarrera, listaCarreras, nombresFacultad, procesos: [], valoracionesPorAsesor: new Map() };
 
   const props = await db
     .select({
@@ -165,15 +176,18 @@ async function leerBase(soloAsesor?: number): Promise<Base> {
     })
     .sort((a, b) => (a.cohorteInicio !== b.cohorteInicio ? (a.cohorteInicio < b.cohorteInicio ? 1 : -1) : b.propuestaId - a.propuestaId));
 
-  return { asesores, nombresCarrera, procesos, valoracionesPorAsesor };
+  return { asesores, nombresCarrera, listaCarreras, nombresFacultad, procesos, valoracionesPorAsesor };
 }
 
 function fila(base: Base, a: Base["asesores"][number]): FilaAsesor {
   const suyos = base.procesos.filter((p) => p.asesorId === a.id);
   const carreraIds = idsCarreras(a);
+  const facultadIds = facultadesDelAsesor(a.facultadId, carreraIds, base.listaCarreras);
   return {
     id: a.id,
     facultadId: a.facultadId,
+    facultadIds,
+    facultades: facultadIds.map((id) => base.nombresFacultad.get(id) ?? "Facultad"),
     nombre: a.nombre,
     correo: a.correo,
     activo: a.activo,
@@ -189,13 +203,19 @@ function fila(base: Base, a: Base["asesores"][number]): FilaAsesor {
 }
 
 /** Asesores para la tabla. Con `carrerasCoordinador`, solo los que atienden alguna de esas carreras. */
-export async function leerAsesores(carrerasCoordinador?: number[], facultadId?: number | null): Promise<{ filas: FilaAsesor[]; carreras: string[] }> {
+export async function leerAsesores(carrerasCoordinador?: number[], facultadId?: number | null): Promise<{ filas: FilaAsesor[]; carreras: string[]; facultades: { id: number; nombre: string }[] }> {
   const base = await leerBase();
   let filas = base.asesores.map((a) => fila(base, a));
-  if (facultadId) filas = filas.filter((f) => f.facultadId === facultadId);
+  // U4: los de la facultad, por su facultad principal o por alguna de sus carreras
+  if (facultadId) filas = filas.filter((f) => f.facultadIds.includes(facultadId));
   if (carrerasCoordinador && carrerasCoordinador.length) filas = filas.filter((f) => f.carreraIds.some((c) => carrerasCoordinador.includes(c)));
   filas.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
-  return { filas, carreras: [...new Set(filas.flatMap((f) => f.carreras))].sort() };
+  const idsFac = [...new Set(filas.flatMap((f) => f.facultadIds))];
+  return {
+    filas,
+    carreras: [...new Set(filas.flatMap((f) => f.carreras))].sort(),
+    facultades: idsFac.map((id) => ({ id, nombre: base.nombresFacultad.get(id) ?? "Facultad" })).sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
+  };
 }
 
 export interface DetalleAsesor {

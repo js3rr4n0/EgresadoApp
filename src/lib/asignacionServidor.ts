@@ -4,6 +4,7 @@ import "server-only";
 
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { idsAsesoresDeFacultad } from "@/lib/facultadesAsesorServidor";
 import { carreras, facultades, periodos, propuestas, solicitudesAsesor, usuarios } from "@/lib/schema";
 import { configDeFacultad } from "@/lib/configCohorteServidor";
 import { NOMBRE_COORDINACION, coordinadoresPermitidos, type ConfigFacultad } from "@/lib/configCohorte";
@@ -140,11 +141,13 @@ export async function prioridadPorEmpresa(propuestaId: number): Promise<Map<numb
 export async function opcionesAsesor(regla: ReglaAsignacion): Promise<OpcionAsesor[]> {
   let ids = regla.asesores;
   if (ids === null) {
-    // Sin configuración: asesores activos de la facultad (antes también caía a «todos»; ya no)
+    // Sin configuración: asesores activos de la facultad (antes también caía a «todos»; ya no). U4: también los que
+    // atienden alguna carrera de la facultad aunque su facultad principal sea otra.
+    const deFacultad = regla.facultad ? await idsAsesoresDeFacultad(regla.facultad.id) : null;
     const filas = await db
       .select({ id: usuarios.id })
       .from(usuarios)
-      .where(and(eq(usuarios.rol, "asesor"), eq(usuarios.activo, true), regla.facultad ? eq(usuarios.facultadId, regla.facultad.id) : undefined));
+      .where(and(eq(usuarios.rol, "asesor"), eq(usuarios.activo, true), deFacultad ? inArray(usuarios.id, deFacultad.length ? deFacultad : [-1]) : undefined));
     ids = filas.map((f) => f.id);
   }
   if (ids.length === 0) return [];
