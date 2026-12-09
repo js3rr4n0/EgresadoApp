@@ -2,9 +2,15 @@
 
 // Cohortes y sus fechas críticas (specs/FECHAS_CRITICAS_COHORTE.md, F1), con el sistema de diseño
 // (specs/SISTEMA_DISENO.md §7): granate solo para la identidad y un botón principal; los estados con su tono.
+// CH1 (specs/COHORTES_AJUSTES.md): pestañas Abiertas y Cerradas (cerrada = con el botón o con el cierre administrativo
+// pasado), 9 por página, sin eliminar, cerrar/abrir con ventana de confirmación y franja granate de identidad.
+// CH2: participantes de cada cohorte y, en las abiertas que aún no inician, qué falta configurar.
 
 import { useMemo, useState } from "react";
-import { createPeriodo, updatePeriodo, deletePeriodo, togglePeriodoActivo, type PeriodoData } from "@/app/actions/periodos";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { ParticipantesCohorte } from "@/lib/configCohorteServidor";
+import { createPeriodo, updatePeriodo, togglePeriodoActivo, type PeriodoData } from "@/app/actions/periodos";
 import {
   FORMA_COMUN,
   NOMBRE_FECHA,
@@ -21,6 +27,11 @@ import type { Tono } from "@/lib/tonos";
 import Aviso from "@/components/ui/Aviso";
 import Etiqueta from "@/components/ui/Etiqueta";
 import Boton from "@/components/ui/Boton";
+import DialogoConfirmar from "@/components/ui/DialogoConfirmar";
+import PaginadorCliente, { paginarLista } from "@/components/ui/PaginadorCliente";
+
+const POR_PAGINA = 9;
+type Pestana = "abiertas" | "cerradas";
 
 type Periodo = FechasCriticas & {
   id: number;
@@ -63,7 +74,18 @@ const vacio = (): PeriodoData => ({
 
 const corta = (iso: string | null | undefined) => (iso ? fechaCortaSV(String(iso).slice(0, 10)) : "—");
 
-export default function PeriodosManager({ initialPeriodos, hoy }: { initialPeriodos: Periodo[]; hoy: string }) {
+/** Cerrada con el botón o porque ya pasó su cierre administrativo (respuesta 1). */
+const estaCerrada = (p: Periodo, hoy: string) => !p.activo || hoy > p.finPeriodoAdministrativo;
+
+export default function PeriodosManager({
+  initialPeriodos,
+  hoy,
+  participantes,
+}: {
+  initialPeriodos: Periodo[];
+  hoy: string;
+  participantes: Record<number, ParticipantesCohorte>;
+}) {
   const [abierto, setAbierto] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [editando, setEditando] = useState<Periodo | null>(null);
@@ -71,6 +93,23 @@ export default function PeriodosManager({ initialPeriodos, hoy }: { initialPerio
   const [justificacion, setJustificacion] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [avisosGuardado, setAvisosGuardado] = useState<{ nombre: string; avisos: string[] } | null>(null);
+  const [pestana, setPestana] = useState<Pestana>("abiertas");
+  const [pagina, setPagina] = useState(1);
+  const [alternando, setAlternando] = useState<Periodo | null>(null);
+  const [soloPendientes, setSoloPendientes] = useState(false);
+  const router = useRouter();
+
+  // Abiertas: de la que inicia más tarde a la más antigua. Cerradas: de la que cerró más tarde a la más antigua.
+  const grupos = useMemo(() => {
+    const abiertas = initialPeriodos.filter((p) => !estaCerrada(p, hoy)).sort((a, b) => b.inicioRecepcion.localeCompare(a.inicioRecepcion));
+    const cerradas = initialPeriodos.filter((p) => estaCerrada(p, hoy)).sort((a, b) => b.finPeriodoAdministrativo.localeCompare(a.finPeriodoAdministrativo));
+    return { abiertas, cerradas };
+  }, [initialPeriodos, hoy]);
+  const pendiente = (p: Periodo) => (participantes[p.id]?.pendientes?.length ?? 0) > 0;
+  const conPendientes = grupos.abiertas.filter(pendiente).sort((a, b) => a.inicioRecepcion.localeCompare(b.inicioRecepcion));
+  const lista = pestana === "abiertas" && soloPendientes ? grupos.abiertas.filter(pendiente) : grupos[pestana];
+  const pag = paginarLista(lista, pagina, POR_PAGINA);
+  const cambiarPestana = (t: Pestana) => { setPestana(t); setPagina(1); };
 
   // La recepción de la cohorte que se edita ya inició: el cambio pide justificación y queda en la bitácora.
   const pideJustificacion = !!editando && hoy >= editando.inicioRecepcion;
@@ -139,16 +178,11 @@ export default function PeriodosManager({ initialPeriodos, hoy }: { initialPerio
     cerrar();
   };
 
-  const eliminar = async (p: Periodo) => {
-    if (!confirm(`¿Eliminar la cohorte ${p.nombre}? No se puede deshacer.`)) return;
-    const res = await deletePeriodo(p.id);
-    if (!res.success) alert(res.error);
-  };
-
-  const alternar = async (p: Periodo) => {
-    if (!confirm(`¿${p.activo ? "Cerrar" : "Abrir"} la cohorte ${p.nombre}?`)) return;
+  const alternar = async (p: Periodo): Promise<string | null> => {
     const res = await togglePeriodoActivo(p.id, p.activo);
-    if (!res.success) alert(res.error);
+    if (!res.success) return res.error ?? "No se pudo cambiar la cohorte.";
+    router.refresh();
+    return null;
   };
 
   return (
@@ -174,24 +208,68 @@ export default function PeriodosManager({ initialPeriodos, hoy }: { initialPerio
         </div>
       )}
 
+      {conPendientes.length > 0 && (
+        <div className="mb-5">
+          <Aviso
+            tono="atencion"
+            titulo={`${conPendientes.length} ${conPendientes.length === 1 ? "cohorte por iniciar tiene" : "cohortes por iniciar tienen"} participantes pendientes`}
+            etiqueta="Configúralos antes del inicio de la recepción"
+          >
+            <ul className="space-y-0.5">
+              {conPendientes.map((p) => (
+                <li key={p.id}>
+                  <Link href={`/admin/periodos/${p.id}/configuracion`} className="font-bold text-gray-800 underline-offset-2 hover:underline">{p.nombre}</Link>
+                  {" "}inicia el {corta(p.inicioRecepcion)}: {participantes[p.id].pendientes!.length} {participantes[p.id].pendientes!.length === 1 ? "facultad pendiente" : "facultades pendientes"}.
+                </li>
+              ))}
+            </ul>
+          </Aviso>
+        </div>
+      )}
+
+      <div role="tablist" aria-label="Cohortes" className="mb-4 flex gap-1 border-b border-border">
+        {(["abiertas", "cerradas"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={pestana === t}
+            onClick={() => cambiarPestana(t)}
+            className={`-mb-px border-b-2 px-4 py-2 text-sm font-bold ${pestana === t ? "border-identidad text-identidad" : "border-transparent text-gray-500 hover:text-gray-800"}`}
+          >
+            {t === "abiertas" ? "Abiertas" : "Cerradas"}
+            <span className="ml-1.5 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-700">{grupos[t].length}</span>
+          </button>
+        ))}
+        {pestana === "abiertas" && conPendientes.length > 0 && (
+          <label className="ml-auto flex cursor-pointer items-center gap-2 self-center text-xs font-semibold text-gray-700">
+            <input type="checkbox" checked={soloPendientes} onChange={(e) => { setSoloPendientes(e.target.checked); setPagina(1); }} className="h-4 w-4 accent-identidad" />
+            Solo con participantes pendientes
+          </label>
+        )}
+      </div>
+
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-        {initialPeriodos.map((p) => {
+        {pag.items.map((p) => {
           const fase = faseCohorte(p, hoy);
           return (
-            <article key={p.id} className={`flex flex-col rounded-xl border border-gray-200 bg-white p-5 shadow-sm ${p.activo ? "" : "opacity-75"}`}>
+            <article key={p.id} className="flex flex-col rounded-xl border border-gray-200 border-t-[3px] border-t-identidad bg-white p-5 shadow-sm">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <h3 className="truncate text-lg font-bold text-gray-800">{p.nombre}</h3>
                   <div className="mt-1">
-                    {p.activo ? <Etiqueta tono={TONO_FASE[fase]}>{NOMBRE_FASE[fase]}</Etiqueta> : <Etiqueta tono="espera">Ciclo cerrado</Etiqueta>}
+                    {!p.activo ? (
+                      <Etiqueta tono="espera">Ciclo cerrado</Etiqueta>
+                    ) : fase === "finalizada" ? (
+                      <Etiqueta tono="atencion" title="Ya pasó su cierre administrativo, pero el ciclo sigue abierto">Finalizada, sin cerrar</Etiqueta>
+                    ) : (
+                      <Etiqueta tono={TONO_FASE[fase]}>{NOMBRE_FASE[fase]}</Etiqueta>
+                    )}
                   </div>
                 </div>
                 <div className="flex gap-1">
                   <button type="button" onClick={() => editar(p)} title="Editar fechas" aria-label={`Editar ${p.nombre}`} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700">
                     <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
-                  </button>
-                  <button type="button" onClick={() => eliminar(p)} title="Eliminar" aria-label={`Eliminar ${p.nombre}`} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700">
-                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                   </button>
                 </div>
               </div>
@@ -203,21 +281,50 @@ export default function PeriodosManager({ initialPeriodos, hoy }: { initialPerio
                 <Fila etiqueta="Fin técnico" valor={corta(p.maxAprobacionFinal)} />
                 <Fila etiqueta="Cierre administrativo" valor={corta(p.finPeriodoAdministrativo)} />
               </dl>
+              <Participantes datos={participantes[p.id]} />
 
               <div className="mt-4 flex items-center justify-between gap-2 border-t border-gray-100 pt-3">
                 <Boton href={`/admin/periodos/${p.id}/configuracion`}>Configurar participantes</Boton>
-                <Boton variante="enlace" onClick={() => alternar(p)}>{p.activo ? "Cerrar ciclo" : "Abrir ciclo"}</Boton>
+                <Boton variante="enlace" onClick={() => setAlternando(p)}>{p.activo ? "Cerrar ciclo" : "Abrir ciclo"}</Boton>
               </div>
             </article>
           );
         })}
 
-        {initialPeriodos.length === 0 && (
+        {pag.items.length === 0 && (
           <div className="col-span-full rounded-xl border border-dashed border-gray-300 bg-gray-50 py-12 text-center">
-            <p className="text-gray-500">Todavía no hay cohortes.</p>
+            <p className="text-gray-500">{pestana === "abiertas" ? "No hay cohortes abiertas." : "No hay cohortes cerradas."}</p>
           </div>
         )}
       </div>
+      {lista.length > 0 && (
+        <div className="mt-5">
+          <PaginadorCliente actual={pag.actual} paginas={pag.paginas} total={lista.length} porPagina={POR_PAGINA} nombre="cohortes" onCambiar={setPagina} />
+        </div>
+      )}
+
+      {alternando && (
+        <DialogoConfirmar
+          titulo={`${alternando.activo ? "Cerrar" : "Abrir"} la cohorte ${alternando.nombre}`}
+          subtitulo={`Recepción del ${corta(alternando.inicioRecepcion)}; cierre administrativo el ${corta(alternando.finPeriodoAdministrativo)}.`}
+          textoConfirmar={alternando.activo ? "Cerrar ciclo" : "Abrir ciclo"}
+          onConfirmar={() => alternar(alternando)}
+          onCerrar={() => setAlternando(null)}
+        >
+          {alternando.activo ? (
+            <ul className="list-disc space-y-1 pl-4">
+              <li>Deja de contarse como cohorte activa: una propuesta nueva ya no se asocia a esta cohorte y el seguimiento de cohortes activas no la incluye.</li>
+              <li>No se borra nada: fechas, participantes, propuestas y bitácora se conservan.</li>
+              <li>Pasa a la pestaña «Cerradas» y se puede volver a abrir.</li>
+            </ul>
+          ) : (
+            <ul className="list-disc space-y-1 pl-4">
+              <li>Vuelve a contarse como cohorte activa para las propuestas y el seguimiento.</li>
+              {hoy > alternando.finPeriodoAdministrativo && <li>Su cierre administrativo ya pasó: seguirá en «Cerradas» hasta que cambies sus fechas.</li>}
+            </ul>
+          )}
+        </DialogoConfirmar>
+      )}
 
       {abierto && (
         <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="titulo-cohorte">
@@ -318,6 +425,26 @@ export default function PeriodosManager({ initialPeriodos, hoy }: { initialPerio
 }
 
 const CAMPO = "w-full rounded-lg border border-gray-300 p-2.5 text-sm text-gray-900 focus:border-identidad focus:outline-none focus:ring-1 focus:ring-identidad";
+
+/** CH2: «Participantes: 2 de 5 facultades» y, si la cohorte aún no inicia, qué falta o que está lista. */
+function Participantes({ datos }: { datos?: ParticipantesCohorte }) {
+  if (!datos) return null;
+  const pend = datos.pendientes;
+  return (
+    <div className="mt-3 space-y-1.5 rounded-lg bg-gray-50 px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-gray-600">Participantes: <b className="text-gray-800">{datos.configuradas} de {datos.total}</b> facultades</span>
+        {pend && (pend.length ? <Etiqueta tono="atencion">Faltan participantes</Etiqueta> : <Etiqueta tono="hecho">Participantes listos</Etiqueta>)}
+      </div>
+      {pend && pend.length > 0 && (
+        <ul className="space-y-0.5 text-[11px] text-gray-600">
+          {pend.slice(0, 3).map((f) => <li key={f.facultad}><span className="font-semibold text-gray-800">{f.facultad.replace(/^Facultad (de |Multidisciplinaria de )?/, "")}</span>: {f.motivos.join(", ")}</li>)}
+          {pend.length > 3 && <li>y {pend.length - 3} más</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 function Fila({ etiqueta, valor }: { etiqueta: string; valor: string }) {
   return (

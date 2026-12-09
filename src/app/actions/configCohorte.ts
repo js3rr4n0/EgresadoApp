@@ -53,8 +53,9 @@ function normalizar(c: ConfigFacultad, carrerasFacultad: number[]): ConfigFacult
     // En coordinación general los coordinadores atienden todas las carreras
     coordinadores: (c.coordinadores ?? []).map(participante).map((p) => (c.coordinacion === "general" ? { ...p, carreras: [] } : p)),
     // D5: cupo de cada asesor (sin dato o igual al de por defecto, no se guarda)
+    // CH3: el asesor atiende todas las carreras de la facultad (sin elegirlas)
     asesores: (c.asesores ?? []).map((p) => {
-      const base = participante(p);
+      const base = { ...participante(p), carreras: [] };
       const cupo = p.cupo == null ? CUPO_POR_DEFECTO : normalizarCupo(p.cupo);
       return cupo === CUPO_POR_DEFECTO ? base : { ...base, cupo };
     }),
@@ -82,6 +83,36 @@ async function escribir(periodoId: number, facultadId: number, c: ConfigFacultad
     if (conCupo.length) await db.insert(cohorteCuposAsesor).values(conCupo.map((p) => ({ periodoId, facultadId, usuarioId: p.usuarioId, cupo: p.cupo! })));
   } catch (e) {
     console.warn("No se guardaron los cupos de asesores (¿falta scripts/crear_cupos_asesor.ts?):", e);
+  }
+}
+
+/**
+ * Respuesta 4A (specs/COHORTES_AJUSTES.md, CH3): un solo cupo por asesor en la cohorte. Después de guardar una facultad,
+ * el cupo de cada asesor se copia a las demás facultades de la cohorte donde participa, con su línea en la bitácora.
+ */
+async function igualarCupos(periodoId: number, facultadId: number, nombreFacultad: string, c: ConfigFacultad, n: Nombres, adminId: number, justificacion: string | null) {
+  try {
+    const ids = c.asesores.map((p) => p.usuarioId);
+    if (ids.length === 0) return;
+    const [otras, cupos] = await Promise.all([
+      db.select({ usuarioId: cohorteParticipantes.usuarioId, facultadId: cohorteParticipantes.facultadId }).from(cohorteParticipantes)
+        .where(and(eq(cohorteParticipantes.periodoId, periodoId), eq(cohorteParticipantes.funcion, "asesor"), inArray(cohorteParticipantes.usuarioId, ids))),
+      db.select().from(cohorteCuposAsesor).where(and(eq(cohorteCuposAsesor.periodoId, periodoId), inArray(cohorteCuposAsesor.usuarioId, ids))),
+    ]);
+    const porFacultad = new Map<number, string[]>();
+    for (const o of otras) {
+      if (o.facultadId === facultadId) continue;
+      const nuevo = c.asesores.find((p) => p.usuarioId === o.usuarioId)?.cupo ?? CUPO_POR_DEFECTO;
+      const antes = cupos.find((x) => x.usuarioId === o.usuarioId && x.facultadId === o.facultadId)?.cupo ?? CUPO_POR_DEFECTO;
+      if (nuevo === antes) continue;
+      const donde = and(eq(cohorteCuposAsesor.periodoId, periodoId), eq(cohorteCuposAsesor.facultadId, o.facultadId), eq(cohorteCuposAsesor.usuarioId, o.usuarioId));
+      await db.delete(cohorteCuposAsesor).where(donde);
+      if (nuevo !== CUPO_POR_DEFECTO) await db.insert(cohorteCuposAsesor).values({ periodoId, facultadId: o.facultadId, usuarioId: o.usuarioId, cupo: nuevo });
+      porFacultad.set(o.facultadId, [...(porFacultad.get(o.facultadId) ?? []), `Cupo de ${n.usuario(o.usuarioId)}: ${nuevo} procesos (igual que en ${nombreFacultad}; un solo cupo por cohorte).`]);
+    }
+    for (const [fid, lineas] of porFacultad) await db.insert(cohorteConfigBitacora).values({ periodoId, facultadId: fid, adminId, cambios: lineas, justificacion });
+  } catch (e) {
+    console.warn("No se igualaron los cupos de los asesores:", e);
   }
 }
 
@@ -113,6 +144,9 @@ export async function guardarConfiguracionFacultad(
     if (errores.length) return { success: false, error: errores.join(" ") };
 
     const cambios = describirCambios(facultad.config, c, n);
+    // 4A: si un asesor de aquí tiene cupos distintos en otras facultades, guardar sin otros cambios los iguala
+    const distintos = c.asesores.filter((p) => datos.cuposDistintos.includes(p.usuarioId));
+    if (cambios.length === 0) cambios.push(...distintos.map((p) => `Cupo de ${n.usuario(p.usuarioId)}: ${p.cupo ?? CUPO_POR_DEFECTO} procesos en todas sus facultades (un solo cupo por cohorte).`));
     if (facultad.config && cambios.length === 0) return { success: true, sinCambios: true };
 
     const iniciada = cohorteIniciada(datos.periodo.inicioRecepcion, isoDia(new Date()));
@@ -123,6 +157,7 @@ export async function guardarConfiguracionFacultad(
 
     await escribir(periodoId, facultadId, c);
     await db.insert(cohorteConfigBitacora).values({ periodoId, facultadId, adminId: s.userId, cambios, justificacion: texto || null });
+    await igualarCupos(periodoId, facultadId, facultad.nombre, c, n, s.userId, texto || null);
 
     revalidatePath(`/admin/periodos/${periodoId}/configuracion`);
     return { success: true };

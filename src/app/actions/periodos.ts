@@ -1,8 +1,8 @@
 "use server";
 
 import { db } from "@/lib/db";
-import { cohorteConfigBitacora, periodos, usuarios, propuestas } from "@/lib/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { cohorteConfigBitacora, periodos } from "@/lib/schema";
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/session";
 import { cambiosDeFechas, fechasInformesCohorte, revisarFechasCohorte, type FechasCriticas } from "@/lib/fechasCohorte";
@@ -107,57 +107,4 @@ export async function togglePeriodoActivo(id: number, current: boolean) {
   }
 }
 
-export async function deletePeriodo(id: number) {
-  try {
-    if (!(await exigirSuperadmin())) return { success: false, error: "Solo el superadministrador puede eliminar cohortes." };
-    const [periodo] = await db.select().from(periodos).where(eq(periodos.id, id)).limit(1);
-    if (!periodo) {
-      return { success: false, error: "El ciclo académico no existe." };
-    }
-
-    // 1. Validar usuarios activos en la cohorte
-    const activeUsers = await db
-      .select({ count: sql<number>`count(*)` })
-      .from(usuarios)
-      .where(and(eq(usuarios.cohorte, periodo.nombre), eq(usuarios.activo, true)));
-
-    const countActive = Number(activeUsers[0]?.count || 0);
-
-    // El antiguo «Historial de cohortes» (usuarios.cohortes_asignadas) ya no cuenta (specs/SUPERADMIN_AJUSTES.md, U3):
-    // quién trabaja en la cohorte está en cohorte_participantes, que se borra con ella.
-    const totalActive = countActive;
-
-    if (totalActive > 0) {
-      return {
-        success: false,
-        error: `No se puede eliminar la cohorte "${periodo.nombre}" porque existen ${totalActive} usuario(s) activo(s) asignados a ella.`,
-      };
-    }
-
-    // 2. Validar si existen propuestas en este periodo
-    const propRes = await db
-      .select({ count: sql<number>`count(*)` })
-      .from(propuestas)
-      .where(eq(propuestas.periodoId, id));
-
-    const propCount = Number(propRes[0]?.count || 0);
-    if (propCount > 0) {
-      return {
-        success: false,
-        error: `No se puede eliminar el ciclo "${periodo.nombre}" porque existen ${propCount} propuesta(s) de egresados vinculadas a este ciclo.`,
-      };
-    }
-
-    await db.delete(periodos).where(eq(periodos.id, id));
-    revalidatePath("/admin/periodos");
-    return { success: true };
-  } catch (error: any) {
-    if (error.code === "23503") {
-      return {
-        success: false,
-        error: "No se puede eliminar porque existen registros vinculados a este ciclo.",
-      };
-    }
-    return { success: false, error: error.message };
-  }
-}
+// No hay deletePeriodo: las cohortes no se eliminan, se cierran (specs/COHORTES_AJUSTES.md, CH1).

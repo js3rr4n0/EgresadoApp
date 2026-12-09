@@ -12,7 +12,7 @@ const CLASES: Record<VarianteBoton, string> = {
   enlace: "text-xs font-bold text-identidad underline-offset-2 hover:underline",
 };
 
-export const clasesBoton = (variante: VarianteBoton = "secundario") => `inline-flex shrink-0 items-center gap-1 ${CLASES[variante]}`;
+export const clasesBoton = (variante: VarianteBoton = "secundario") => `inline-flex shrink-0 items-center gap-1 disabled:cursor-not-allowed disabled:opacity-50 ${CLASES[variante]}`;
 
 export default function Boton({
   variante = "secundario",

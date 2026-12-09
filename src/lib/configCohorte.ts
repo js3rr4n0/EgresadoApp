@@ -164,3 +164,20 @@ export function coordinadoresPermitidos(c: ConfigFacultad, carreraId: number | n
 
 /** ¿La cohorte ya empezó? Desde ese día, cambiar la configuración pide justificación. */
 export const cohorteIniciada = (inicioRecepcion: string, hoy: string) => hoy >= inicioRecepcion;
+
+/**
+ * Lo que falta configurar en una facultad antes de iniciar la cohorte (specs/COHORTES_AJUSTES.md, CH2, respuesta 2):
+ * la facultad sin configurar, sin asesores habilitados o, con coordinador por carrera, carreras que nadie coordina
+ * (si el administrador de facultad coordina, las cubre él). Vacío = lista.
+ */
+export function pendientesFacultad(c: ConfigFacultad | null, carrerasFacultad: number[]): string[] {
+  if (!c) return ["sin configurar"];
+  const salida: string[] = [];
+  if (!c.asesores.some((p) => p.activo)) salida.push("sin asesores habilitados");
+  if (c.coordinacion === "por_carrera" && !c.adminCoordina) {
+    const activos = c.coordinadores.filter((p) => p.activo);
+    const sin = carrerasFacultad.filter((id) => !activos.some((p) => p.carreras.includes(id))).length;
+    if (sin) salida.push(`${sin} ${sin === 1 ? "carrera" : "carreras"} sin coordinador`);
+  }
+  return salida;
+}

@@ -2,6 +2,9 @@
 
 // Configuración de una facultad en una cohorte (entrega C1): administración, modo de coordinación, coordinadores con
 // sus carreras y asesores que participan.
+// CH3 (specs/COHORTES_AJUSTES.md): solo se eligen personas de la facultad (asesores con sus facultades de U4), con
+// buscador al escribir; los asesores atienden todas las carreras; un solo cupo por asesor en la cohorte; franja de
+// identidad y sistema de diseño (specs/SISTEMA_DISENO.md §7).
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -11,7 +14,11 @@ import {
   AYUDA_COORDINACION,
   NOMBRE_ADMINISTRACION,
   NOMBRE_COORDINACION,
+  CUPO_MAXIMO,
+  CUPO_MINIMO,
+  CUPO_POR_DEFECTO,
   configVacia,
+  cupoDe,
   describirCambios,
   validarConfig,
   type ConfigFacultad,
@@ -19,10 +26,15 @@ import {
   type Nombres,
   type Participante,
 } from "@/lib/configCohorte";
+import { CLASES_TONO } from "@/lib/tonos";
+import Aviso from "@/components/ui/Aviso";
+import Etiqueta from "@/components/ui/Etiqueta";
+import Boton from "@/components/ui/Boton";
+import SelectorBuscable from "@/components/ui/SelectorBuscable";
 import DialogoJustificacion from "./DialogoJustificacion";
-import { CUPO_MAXIMO, CUPO_MINIMO, CUPO_POR_DEFECTO, cupoDe } from "@/lib/configCohorte";
 
-const claseSelect = "w-full px-3 py-2 rounded-lg border border-border bg-white text-sm focus:border-brand-red outline-none";
+/** Puede participar en esta facultad: su facultad (coordinador, administrador) o una de sus facultades (asesor, U4). */
+const deLaFacultad = (u: UsuarioConfig, facultadId: number) => u.facultadIds.includes(facultadId);
 
 function Opcion({ activo, titulo, ayuda, onClick, deshabilitado }: { activo: boolean; titulo: string; ayuda: string; onClick: () => void; deshabilitado?: boolean }) {
   return (
@@ -30,10 +42,11 @@ function Opcion({ activo, titulo, ayuda, onClick, deshabilitado }: { activo: boo
       type="button"
       onClick={onClick}
       disabled={deshabilitado}
-      className={`text-left rounded-xl border p-3 transition-colors disabled:opacity-50 ${activo ? "border-brand-red bg-red-50/40 ring-1 ring-brand-red" : "border-border bg-white hover:border-gray-400"}`}
+      aria-pressed={activo}
+      className={`text-left rounded-xl border p-3 transition-colors disabled:opacity-50 ${activo ? "border-identidad bg-identidad-suave ring-1 ring-identidad" : "border-border bg-white hover:border-gray-400"}`}
     >
       <span className="flex items-center gap-2">
-        <span className={`w-3.5 h-3.5 rounded-full border-2 shrink-0 ${activo ? "border-brand-red bg-brand-red shadow-[inset_0_0_0_2px_white]" : "border-gray-300"}`} />
+        <span className={`w-3.5 h-3.5 rounded-full border-2 shrink-0 ${activo ? "border-identidad bg-identidad shadow-[inset_0_0_0_2px_white]" : "border-gray-300"}`} />
         <span className="text-sm font-bold text-gray-800">{titulo}</span>
       </span>
       <span className="block text-xs text-muted mt-1 pl-[22px]">{ayuda}</span>
@@ -43,43 +56,54 @@ function Opcion({ activo, titulo, ayuda, onClick, deshabilitado }: { activo: boo
 
 function Interruptor({ activo, onChange, etiqueta }: { activo: boolean; onChange: () => void; etiqueta: string }) {
   return (
-    <button type="button" role="switch" aria-checked={activo} aria-label={etiqueta} onClick={onChange} className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${activo ? "bg-green-600" : "bg-gray-300"}`}>
+    <button type="button" role="switch" aria-checked={activo} aria-label={etiqueta} onClick={onChange} className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${activo ? CLASES_TONO.hecho.solido : "bg-gray-300"}`}>
       <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${activo ? "left-[18px]" : "left-0.5"}`} />
     </button>
   );
 }
 
+const Titulo = ({ children }: { children: React.ReactNode }) => <p className="text-[11px] font-bold uppercase tracking-wider text-gray-700">{children}</p>;
+
 /** Lista editable de coordinadores o asesores de la facultad. */
 function ListaParticipantes({
   titulo,
   ayuda,
+  nombreRol,
   lista,
   disponibles,
   facultadId,
   carreras,
   conCarreras,
-  carrerasObligatorias,
   conCupo = false,
+  cuposDistintos = [],
   onChange,
 }: {
-  /** D5: cupo máximo de procesos por asesor. */
-  conCupo?: boolean;
   titulo: string;
   ayuda: string;
+  /** «coordinador» o «asesor», para los textos. */
+  nombreRol: string;
   lista: Participante[];
   disponibles: UsuarioConfig[];
   facultadId: number;
   carreras: { id: number; nombre: string }[];
+  /** Solo coordinadores por carrera: marcar las carreras que atiende cada uno. */
   conCarreras: boolean;
-  carrerasObligatorias: boolean;
+  /** D5: cupo máximo de procesos por asesor. */
+  conCupo?: boolean;
+  cuposDistintos?: number[];
   onChange: (l: Participante[]) => void;
 }) {
-  const [nuevo, setNuevo] = useState("");
   const usuario = (id: number) => disponibles.find((u) => u.id === id);
-  const libres = disponibles.filter((u) => !lista.some((p) => p.usuarioId === u.id));
-  const deEsta = libres.filter((u) => u.facultadId === facultadId);
-  const otras = libres.filter((u) => u.facultadId !== facultadId);
+  // Respuesta 3A: solo los de esta facultad
+  const elegibles = disponibles.filter((u) => deLaFacultad(u, facultadId) && !lista.some((p) => p.usuarioId === u.id));
   const actualizar = (i: number, cambio: Partial<Participante>) => onChange(lista.map((p, j) => (j === i ? { ...p, ...cambio } : p)));
+  const agregar = (id: number) => {
+    const u = usuario(id);
+    // Coordinador por carrera: se sugieren sus carreras que se ofrecen en esta facultad
+    const sugeridas = conCarreras && u ? u.carreraIds.filter((c) => carreras.some((x) => x.id === c)) : [];
+    onChange([...lista, { usuarioId: id, carreras: sugeridas, activo: true }]);
+  };
+  const activosLibres = elegibles.filter((u) => u.activo);
 
   return (
     <div className="space-y-3">
@@ -92,7 +116,7 @@ function ListaParticipantes({
       </div>
 
       {lista.length > 0 && (
-        <ul className="divide-y divide-border border border-border rounded-xl overflow-hidden">
+        <ul className="divide-y divide-border border border-border rounded-xl">
           {lista.map((p, i) => {
             const u = usuario(p.usuarioId);
             return (
@@ -103,12 +127,12 @@ function ListaParticipantes({
                     <p className={`text-sm font-semibold ${p.activo ? "text-gray-800" : "text-gray-400 line-through"}`}>{u?.nombre ?? `Usuario ${p.usuarioId}`}</p>
                     <p className="text-[11px] text-muted truncate">
                       {u?.correo}
-                      {u && u.facultadId !== facultadId && " · de otra facultad"}
+                      {u && !deLaFacultad(u, facultadId) && " · de otra facultad (se conserva; si lo quitas no se puede volver a agregar)"}
                       {u && !u.activo && " · cuenta inactiva"}
                     </p>
                   </div>
                   {conCupo && (
-                    <label className="flex shrink-0 items-center gap-1.5 text-[11px] font-bold text-gray-600" title={`Máximo de procesos en curso más solicitudes pendientes. Por defecto, ${CUPO_POR_DEFECTO}.`}>
+                    <label className="flex shrink-0 items-center gap-1.5 text-[11px] font-bold text-gray-600" title={`Máximo de procesos en curso más solicitudes pendientes, en toda la cohorte. Por defecto, ${CUPO_POR_DEFECTO}.`}>
                       Cupo
                       <input
                         type="number"
@@ -120,31 +144,28 @@ function ListaParticipantes({
                           if (Number.isFinite(n)) actualizar(i, { cupo: Math.min(CUPO_MAXIMO, Math.max(CUPO_MINIMO, n)) });
                         }}
                         aria-label={`Cupo de ${u?.nombre ?? "el asesor"}`}
-                        className="h-8 w-16 rounded-lg border border-border px-2 text-sm text-gray-800 focus:border-brand-red focus:outline-none"
+                        className="h-8 w-16 rounded-lg border border-border px-2 text-sm text-gray-800 focus:border-identidad focus:outline-none"
                       />
                     </label>
                   )}
-                  <button type="button" onClick={() => onChange(lista.filter((_, j) => j !== i))} className="text-xs font-bold text-gray-400 hover:text-brand-red">Quitar</button>
+                  <Boton variante="enlace" onClick={() => onChange(lista.filter((_, j) => j !== i))} aria-label={`Quitar a ${u?.nombre ?? "este usuario"}`}>Quitar</Boton>
                 </div>
+                {conCupo && cuposDistintos.includes(p.usuarioId) && (
+                  <p className={`mt-1 ml-12 text-[11px] font-semibold ${CLASES_TONO.atencion.texto}`}>
+                    Tenía cupos distintos en sus facultades; se muestra el mayor. Al guardar queda uno solo para toda la cohorte.
+                  </p>
+                )}
                 {conCarreras && (
                   <div className="flex flex-wrap gap-1.5 mt-2 ml-12">
-                    {!carrerasObligatorias && (
-                      <button
-                        type="button"
-                        onClick={() => actualizar(i, { carreras: [] })}
-                        className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${p.carreras.length === 0 ? "bg-brand-red text-white border-brand-red" : "border-border text-gray-600 hover:border-brand-red"}`}
-                      >
-                        Todas
-                      </button>
-                    )}
                     {carreras.map((c) => {
                       const sel = p.carreras.includes(c.id);
                       return (
                         <button
                           key={c.id}
                           type="button"
+                          aria-pressed={sel}
                           onClick={() => actualizar(i, { carreras: sel ? p.carreras.filter((x) => x !== c.id) : [...p.carreras, c.id] })}
-                          className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold transition-colors ${sel ? "bg-brand-red text-white border-brand-red" : "border-border text-gray-600 hover:border-brand-red"}`}
+                          className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold transition-colors ${sel ? "bg-identidad text-white border-identidad" : "border-border text-gray-600 hover:border-identidad"}`}
                         >
                           {c.nombre}
                         </button>
@@ -159,42 +180,17 @@ function ListaParticipantes({
       )}
 
       <div className="flex gap-2">
-        <select value={nuevo} onChange={(e) => setNuevo(e.target.value)} className={claseSelect}>
-          <option value="">Agregar...</option>
-          {deEsta.length > 0 && (
-            <optgroup label="De esta facultad">
-              {deEsta.map((u) => <option key={u.id} value={u.id}>{u.nombre}{u.activo ? "" : " (inactivo)"}</option>)}
-            </optgroup>
-          )}
-          {otras.length > 0 && (
-            <optgroup label="De otras facultades">
-              {otras.map((u) => <option key={u.id} value={u.id}>{u.nombre}{u.activo ? "" : " (inactivo)"}</option>)}
-            </optgroup>
-          )}
-        </select>
-        <button
-          type="button"
-          disabled={!nuevo}
-          onClick={() => {
-            const u = usuario(Number(nuevo));
-            // Sugerencia de carreras: las del usuario que se ofrecen en esta facultad
-            const sugeridas = carrerasObligatorias && u ? u.carreraIds.filter((id) => carreras.some((c) => c.id === id)) : [];
-            onChange([...lista, { usuarioId: Number(nuevo), carreras: sugeridas, activo: true }]);
-            setNuevo("");
-          }}
-          className="shrink-0 px-4 py-2 rounded-lg bg-gray-800 hover:bg-gray-900 text-white text-sm font-bold disabled:opacity-40"
-        >
-          Agregar
-        </button>
-        {deEsta.length > 1 && (
-          <button
-            type="button"
-            onClick={() => onChange([...lista, ...deEsta.filter((u) => u.activo).map((u) => ({ usuarioId: u.id, carreras: [], activo: true }))])}
-            className="shrink-0 px-3 py-2 rounded-lg border border-border text-sm font-bold text-gray-700 hover:border-brand-red hover:text-brand-red"
-            title="Agrega todos los usuarios activos de esta facultad"
-          >
-            Agregar todos
-          </button>
+        <SelectorBuscable
+          etiqueta={`Agregar ${nombreRol}`}
+          placeholder={`Agregar ${nombreRol}: escribe un nombre o correo...`}
+          opciones={elegibles.map((u) => ({ id: u.id, nombre: u.nombre + (u.activo ? "" : " (inactivo)"), detalle: u.correo }))}
+          vacio={`Ningún ${nombreRol} de esta facultad coincide.`}
+          onElegir={agregar}
+        />
+        {activosLibres.length > 1 && (
+          <Boton onClick={() => onChange([...lista, ...activosLibres.map((u) => ({ usuarioId: u.id, carreras: [], activo: true }))])} title={`Agrega los ${activosLibres.length} usuarios activos de esta facultad`}>
+            Agregar todos ({activosLibres.length})
+          </Boton>
         )}
       </div>
     </div>
@@ -209,6 +205,7 @@ export default function TarjetaFacultad({
   asesores,
   nombres,
   iniciada,
+  cuposDistintos,
 }: {
   periodoId: number;
   facultad: FacultadConfig;
@@ -217,6 +214,8 @@ export default function TarjetaFacultad({
   asesores: UsuarioConfig[];
   nombres: Record<"usuarios" | "carreras", Record<number, string>>;
   iniciada: boolean;
+  /** Respuesta 4A: asesores con cupos distintos en la cohorte. */
+  cuposDistintos: number[];
 }) {
   const inicial = facultad.config ?? configVacia();
   const [c, setC] = useState<ConfigFacultad>(inicial);
@@ -234,7 +233,8 @@ export default function TarjetaFacultad({
   const carrerasIds = facultad.carreras.map((x) => x.id);
   const { errores, avisos } = validarConfig(c, carrerasIds, n);
   const cambios = describirCambios(facultad.config, c, n);
-  const sucio = !facultad.config || cambios.length > 0;
+  const distintosAqui = c.asesores.filter((p) => cuposDistintos.includes(p.usuarioId));
+  const sucio = !facultad.config || cambios.length > 0 || distintosAqui.length > 0;
   const set = (cambio: Partial<ConfigFacultad>) => { setC((x) => ({ ...x, ...cambio })); setAviso(null); };
 
   const guardar = async (justificacion: string | null) => {
@@ -259,22 +259,23 @@ export default function TarjetaFacultad({
         `${facultad.config.coordinadores.filter((p) => p.activo).length} coordinadores`,
         `${facultad.config.asesores.filter((p) => p.activo).length} asesores`,
       ].join(" · ")
-    : "Sin configurar";
+    : "Todavía no se ha configurado en esta cohorte";
 
-  const adminsEsta = admins.filter((u) => u.facultadId === facultad.id);
-  const adminsOtras = admins.filter((u) => u.facultadId !== facultad.id);
+  // Respuesta 3A: el administrador de facultad, de esta facultad
+  const adminsEsta = admins.filter((u) => deLaFacultad(u, facultad.id));
 
   return (
-    <section className={`bg-white rounded-xl border shadow-sm overflow-hidden ${facultad.config ? "border-border" : "border-amber-300"}`}>
-      <button type="button" onClick={() => setAbierta(!abierta)} className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-gray-50">
+    <section className="bg-white rounded-xl border border-border border-t-[3px] border-t-identidad shadow-sm">
+      <button type="button" onClick={() => setAbierta(!abierta)} aria-expanded={abierta} className="w-full rounded-t-xl px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-gray-50">
         <div className="min-w-0">
           <h2 className="font-bold text-card-dark">{facultad.nombre}</h2>
-          <p className={`text-xs mt-0.5 ${facultad.config ? "text-muted" : "text-amber-700 font-semibold"}`}>{resumen}</p>
+          <p className="text-xs mt-0.5 text-muted">{resumen}</p>
         </div>
         <div className="flex items-center gap-3 shrink-0">
-          {facultad.config && sucio && <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-bold">Cambios sin guardar</span>}
+          {!facultad.config && <Etiqueta tono="atencion">Sin configurar</Etiqueta>}
+          {facultad.config && sucio && <Etiqueta tono="atencion">Cambios sin guardar</Etiqueta>}
           <span className="text-xs text-muted">{facultad.carreras.length} carreras</span>
-          <svg className={`w-4 h-4 text-gray-400 transition-transform ${abierta ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+          <svg className={`w-4 h-4 text-gray-400 transition-transform ${abierta ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
         </div>
       </button>
 
@@ -282,26 +283,29 @@ export default function TarjetaFacultad({
         <div className="border-t border-border p-5 space-y-6">
           {/* 1. Administración */}
           <div className="space-y-3">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-brand-red">1. Administración de la facultad</p>
+            <Titulo>1. Administración de la facultad</Titulo>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <Opcion activo={c.administracion === "central"} titulo="Administración central" ayuda="El superadministrador administra la facultad en esta cohorte." onClick={() => set({ administracion: "central", adminFacultadId: null, adminCoordina: false })} />
               <Opcion activo={c.administracion === "facultad"} titulo="Administrador de facultad" ayuda="Un usuario de la facultad administra sus propuestas y asignaciones." onClick={() => set({ administracion: "facultad" })} />
             </div>
             {c.administracion === "facultad" && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-center">
-                <select value={c.adminFacultadId ?? ""} onChange={(e) => set({ adminFacultadId: e.target.value ? Number(e.target.value) : null })} className={claseSelect}>
-                  <option value="">Elige el administrador de facultad</option>
-                  {adminsEsta.length > 0 && <optgroup label="De esta facultad">{adminsEsta.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}</optgroup>}
-                  {adminsOtras.length > 0 && <optgroup label="De otras facultades">{adminsOtras.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}</optgroup>}
-                </select>
-                {admins.length === 0 && <p className="text-xs text-amber-700">No hay usuarios con rol de administrador de facultad. Créalos en Usuarios.</p>}
+                <SelectorBuscable
+                  etiqueta="Administrador de facultad"
+                  placeholder="Elige el administrador: escribe un nombre o correo..."
+                  seleccionado={c.adminFacultadId ? n.usuario(c.adminFacultadId) : null}
+                  opciones={adminsEsta.filter((u) => u.id !== c.adminFacultadId).map((u) => ({ id: u.id, nombre: u.nombre, detalle: u.correo }))}
+                  vacio="Ningún administrador de esta facultad coincide."
+                  onElegir={(id) => set({ adminFacultadId: id })}
+                />
+                {adminsEsta.length === 0 && <p className={`text-xs ${CLASES_TONO.atencion.texto}`}>Esta facultad no tiene usuarios con rol de administrador de facultad. Créalos en Usuarios.</p>}
               </div>
             )}
           </div>
 
           {/* 2. Coordinación */}
           <div className="space-y-3">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-brand-red">2. Coordinación</p>
+            <Titulo>2. Coordinación</Titulo>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {(["sin_coordinador", "general", "por_carrera"] as Coordinacion[]).map((m) => (
                 <Opcion key={m} activo={c.coordinacion === m} titulo={NOMBRE_COORDINACION[m]} ayuda={AYUDA_COORDINACION[m]} onClick={() => set({ coordinacion: m, adminCoordina: m === "sin_coordinador" ? false : c.adminCoordina })} />
@@ -309,7 +313,7 @@ export default function TarjetaFacultad({
             </div>
             {c.administracion === "facultad" && c.coordinacion !== "sin_coordinador" && (
               <label className="flex items-start gap-3 rounded-xl border border-border p-3 cursor-pointer hover:border-gray-400">
-                <input type="checkbox" checked={c.adminCoordina} onChange={(e) => set({ adminCoordina: e.target.checked })} className="mt-0.5 accent-[var(--brand-red)]" />
+                <input type="checkbox" checked={c.adminCoordina} onChange={(e) => set({ adminCoordina: e.target.checked })} className="mt-0.5 accent-identidad" />
                 <span>
                   <span className="block text-sm font-bold text-gray-800">El administrador de facultad también es coordinador</span>
                   <span className="block text-xs text-muted">
@@ -321,13 +325,13 @@ export default function TarjetaFacultad({
             {c.coordinacion !== "sin_coordinador" && (
               <ListaParticipantes
                 titulo="Coordinadores"
+                nombreRol="coordinador"
                 ayuda={c.coordinacion === "por_carrera" ? "Marca las carreras que atiende cada uno. Una carrera puede tener un solo coordinador." : "Atienden todas las carreras de la facultad."}
                 lista={c.coordinadores}
                 disponibles={coordinadores}
                 facultadId={facultad.id}
                 carreras={facultad.carreras}
                 conCarreras={c.coordinacion === "por_carrera"}
-                carrerasObligatorias
                 onChange={(l) => set({ coordinadores: l })}
               />
             )}
@@ -335,47 +339,41 @@ export default function TarjetaFacultad({
 
           {/* 3. Asesores */}
           <div className="space-y-3">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-brand-red">3. Asesores que participan</p>
+            <Titulo>3. Asesores que participan</Titulo>
             <ListaParticipantes
               titulo="Asesores"
-              ayuda={`Solo estos asesores podrán recibir propuestas de esta facultad en la cohorte. Las carreras son opcionales. El cupo es el máximo de procesos en curso más solicitudes pendientes (por defecto, ${CUPO_POR_DEFECTO}).`}
+              nombreRol="asesor"
+              ayuda={`Solo estos asesores podrán recibir propuestas de esta facultad en la cohorte; atienden todas sus carreras. El cupo es el máximo de procesos en curso más solicitudes pendientes, uno solo en toda la cohorte: al guardarlo se copia a sus otras facultades (por defecto, ${CUPO_POR_DEFECTO}).`}
               lista={c.asesores}
               disponibles={asesores}
               facultadId={facultad.id}
               carreras={facultad.carreras}
-              conCarreras
-              carrerasObligatorias={false}
+              conCarreras={false}
               conCupo
-              onChange={(l) => set({ asesores: l })}
+              cuposDistintos={cuposDistintos}
+              onChange={(l) => set({ asesores: l.map((p) => ({ ...p, carreras: [] })) })}
             />
           </div>
 
-          {(errores.length > 0 || avisos.length > 0) && (
+          {(errores.length > 0 || avisos.length > 0 || (error && !pidiendo)) && (
             <div className="space-y-2">
-              {errores.map((e, i) => <p key={`e${i}`} className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{e}</p>)}
-              {avisos.map((a, i) => <p key={`a${i}`} className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{a}</p>)}
+              {error && !pidiendo && <Aviso tono="urgente" titulo="No se guardó">{error}</Aviso>}
+              {errores.map((e, i) => <Aviso key={`e${i}`} tono="urgente" titulo={e} />)}
+              {avisos.map((a, i) => <Aviso key={`a${i}`} tono="atencion" titulo={a} />)}
             </div>
           )}
-          {error && !pidiendo && <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
 
-          <div className="flex items-center justify-between gap-3 pt-2 border-t border-border">
+          <div className="flex items-center justify-between gap-3 pt-3 border-t border-border">
             <p className="text-xs text-muted">
               {aviso ?? (iniciada ? "La cohorte ya inició: al guardar se pedirá una justificación." : "La cohorte aún no inicia: los cambios se guardan sin justificación.")}
             </p>
             <div className="flex gap-2">
               {facultad.config && sucio && (
-                <button type="button" onClick={() => { setC(inicial); setError(null); }} disabled={guardando} className="px-4 py-2 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">
-                  Descartar
-                </button>
+                <Boton onClick={() => { setC(inicial); setError(null); }} disabled={guardando}>Descartar</Boton>
               )}
-              <button
-                type="button"
-                disabled={guardando || errores.length > 0 || !sucio}
-                onClick={() => (iniciada ? setPidiendo(true) : guardar(null))}
-                className="px-5 py-2 rounded-xl bg-brand-red hover:bg-brand-red-hover text-white text-sm font-bold disabled:opacity-50"
-              >
+              <Boton variante="principal" disabled={guardando || errores.length > 0 || !sucio} onClick={() => (iniciada ? setPidiendo(true) : guardar(null))}>
                 {guardando ? "Guardando..." : "Guardar facultad"}
-              </button>
+              </Boton>
             </div>
           </div>
         </div>
@@ -384,7 +382,7 @@ export default function TarjetaFacultad({
       {pidiendo && (
         <DialogoJustificacion
           titulo={facultad.nombre}
-          cambios={cambios}
+          cambios={cambios.length ? cambios : distintosAqui.map((p) => `Cupo de ${n.usuario(p.usuarioId)}: ${cupoDe(p)} procesos en todas sus facultades.`)}
           guardando={guardando}
           error={error}
           onConfirmar={(j) => guardar(j)}
