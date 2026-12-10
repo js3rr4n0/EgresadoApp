@@ -90,6 +90,7 @@ import { finProyectado } from "../../src/lib/seguimientoCoordinacion";
 import { estadoInformeCierre, inicioPrevisto } from "../../src/lib/seguimientoCohortes";
 import { fechasPeriodos } from "../../src/lib/seguimientoCoordinacion";
 import { adelantable, periodosPlanificados, ganttPlan, responsables, actividadesDelPeriodo, arrastradasAlPeriodo, avancePorNodo, validarRegistroProyecto, faltaParaAvance, aplanar, cambioNoPermitido, cargaPorIntegrante, numerar, planEjemplo, planIndividual, productosDe, totalesNodo, validarPlanEquipo, type NodoPlan } from "../../src/lib/fichas/planTrabajo";
+import { fechaEntregaInforme as entregaInformeConMargen, MARGEN_ENTREGA_INFORME } from "../../src/lib/entregaInforme";
 
 let fallas = 0;
 function comprobar(descripcion: string, ok: boolean, detalle = "") {
@@ -136,19 +137,17 @@ comprobar(
   "Los pasos de la propuesta de pasantía coinciden con el asistente actual",
   pasantia.etapas.filter(esEtapaPropuesta)[0].espacios.map((e) => e.titulo).join(" | ") ===
     // Sin «Datos de supervisor»: se elige en la carta (specs/EMPRESA_SUPERVISOR_FIRMANTE.md, E2)
-    "Portada | Datos empresariales | Carta de Aceptación | Descripción de actividades | Justificación del proceso | Documentos del estudiante"
+    // Sin «Justificación del proceso» (ajustes de redacción de pasantía, RP)
+    "Portada | Datos empresariales | Carta de Aceptación | Descripción de actividades | Documentos del estudiante"
 );
 comprobar("El proyecto tiene 8 pasos", definicionBase("proyecto").etapas.filter(esEtapaPropuesta)[0].espacios.length === 8);
 comprobar("La investigación tiene 7 pasos", definicionBase("investigacion").etapas.filter(esEtapaPropuesta)[0].espacios.length === 7);
 
 // 2. Valores copiados de la fase 1
+// Las cartas de las tres modalidades usan las reglas comunes de src/lib/reglasCarta.ts (antes, CartaForm y CartaProyectoForm).
 comprobar(
-  `La carta de pasantía sigue pidiendo ${V.diasAnticipacionCarta} días de anticipación`,
-  contiene("src/components/CartaForm.tsx", new RegExp(`addDays\\(val, ${V.diasAnticipacionCarta}\\)`))
-);
-comprobar(
-  `La carta de proyecto sigue pidiendo ${V.diasAnticipacionCarta} días de anticipación`,
-  contiene("src/components/proyecto/CartaProyectoForm.tsx", new RegExp(`addDays\\(val, ${V.diasAnticipacionCarta}\\)`))
+  `La carta sigue pidiendo ${V.diasAnticipacionCarta} días de anticipación`,
+  contiene("src/lib/reglasCarta.ts", new RegExp(`DIAS_ANTICIPACION_FASE1 = ${V.diasAnticipacionCarta};`))
 );
 comprobar(
   `El primer contacto sigue venciendo a los ${V.diasPrimerContacto} días`,
@@ -212,7 +211,7 @@ comprobar("Dos definiciones iguales no tienen cambios", compararDefiniciones(def
   ejec(nueva).periodos = 4;
   propuesta(nueva).espacios.splice(4, 1);
   const cambios = compararDefiniciones(definicionBase("pasantia"), nueva);
-  comprobar("Detecta un espacio quitado", cambios.some((c) => c.includes('Se quitó el espacio "Justificación del proceso"')), cambios.join(" | "));
+  comprobar("Detecta un espacio quitado", cambios.some((c) => c.includes('Se quitó el espacio "Documentos del estudiante"')), cambios.join(" | "));
   comprobar("Detecta un cambio en la ejecución", cambios.some((c) => c.includes("períodos, 5 → 4")), cambios.join(" | "));
 }
 comprobar("Una definición mal formada se rechaza", !tieneFormaDeDefinicion({ formato: 1, modalidad: "pasantia", etapas: "x" }));
@@ -1936,7 +1935,8 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   const prop = pas.etapas.find(esEtapaPropuesta)!;
   const conTexto = JSON.parse(JSON.stringify(pas)) as DefinicionFicha;
   const propTexto = conTexto.etapas.find(esEtapaPropuesta)!;
-  propTexto.espacios.splice(6, 0, { ...prop.espacios.find((e) => e.elemento === "texto")!, id: "objetivos_pasantia", titulo: "Objetivos de la pasantía", origenFase1: undefined });
+  propTexto.espacios.splice(6, 0, // La pasantía ya no tiene pasos de texto (sin justificación): se copia uno de la ficha base de proyecto.
+    { ...(prop.espacios.find((e) => e.elemento === "texto") ?? definicionBase("proyecto").etapas.find(esEtapaPropuesta)!.espacios.find((e) => e.elemento === "texto")!), id: "objetivos_pasantia", titulo: "Objetivos de la pasantía", origenFase1: undefined });
   comprobar("W1: una ficha de pasantía con un paso nuevo es válida", validarDefinicion(conTexto).length === 0, validarDefinicion(conTexto).map((x) => x.mensaje).join(" | "));
   const desordenada = JSON.parse(JSON.stringify(pas)) as DefinicionFicha;
   const esp = desordenada.etapas.find(esEtapaPropuesta)!.espacios;
@@ -2264,7 +2264,9 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
 
   const prox = { nombre: "Informe #3", limite: "2027-03-01", cumplida: false, quien: "egresado" as const };
   const e1 = turnosEjecucion({ revisiones: [1, 2, 5], diasPlazo: 3, proxima: prox, hoy: "2027-02-01" });
-  comprobar("SC3: «Le toca» solo lleva lo que está a tiempo: entregas dentro del plazo y la próxima etapa lejana", e1.length === 2 && e1[0].quien === "asesor" && e1[0].texto.startsWith("2 entregas") && e1[0].dias === 2 && e1[1].texto.includes("Informe #3"));
+  comprobar("SC3: «Le toca» solo lleva lo que está a tiempo: entregas dentro del plazo y la próxima etapa lejana", e1.length === 2 && e1[0].quien === "asesor" && e1[0].texto.includes("2 entregas") && e1[0].dias === 2 && e1[1].texto.includes("Informe #3"));
+  comprobar("10-dic-2026: con entregas vencidas, «Le toca» aclara que las del plazo son otras", e1[0].texto.startsWith("además, 2 entregas") && turnosEjecucion({ revisiones: [1, 2], diasPlazo: 3, proxima: null, hoy: "2027-02-01" })[0].texto.startsWith("2 entregas por revisar"));
+  comprobar("10-dic-2026: el informe del período vence 5 días después del cierre, sin pasar el límite de la cohorte", MARGEN_ENTREGA_INFORME === 5 && entregaInformeConMargen("2026-11-29") === "2026-12-04" && entregaInformeConMargen("2026-12-29", "2027-01-01") === "2027-01-01" && entregaInformeConMargen("2026-12-29", "2026-12-20") === "2026-12-29" && entregaInformeConMargen("2026-12-29", "2027-02-01") === "2027-01-03");
   comprobar("SC3: una etapa a 7 días o menos no va en «Le toca» (es un atraso por vencer)", turnosEjecucion({ revisiones: [], diasPlazo: 3, proxima: prox, hoy: "2027-02-25" }).length === 0);
 }
 

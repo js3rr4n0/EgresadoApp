@@ -214,7 +214,12 @@ export interface EtapaEjecucion {
 /** "subperiodo": un registro por subperíodo (pasantía). "actividad": un registro por actividad del plan, con su avance (proyecto). */
 export type ModoRegistro = "subperiodo" | "actividad";
 export type ExigenciaMarco = "obligatorio" | "opcional" | "no";
-/** "unico": un informe por trabajo. "individual_y_general": cada integrante redacta el suyo y con ellos se arma el general. */
+/**
+ * "unico": un informe por trabajo. "individual_y_general": cada integrante redactaba el suyo y con ellos se armaba el general.
+ * Decisión del 10-dic-2026: ya no se usa. Los informes individuales servían para comprobar que todos trabajaban por igual;
+ * el sistema ya muestra el avance de cada integrante, y revisar 3 individuales más el general era trabajo de más para el
+ * asesor. Las versiones guardadas con "individual_y_general" se leen como "unico" (ver opcionesRegistro).
+ */
 export type ModoInforme = "unico" | "individual_y_general";
 
 /** Valores efectivos del registro y del informe, con los valores de la pasantía para las versiones guardadas antes. */
@@ -226,7 +231,8 @@ export function opcionesRegistro(et: EtapaEjecucion) {
     evidencias: et.registro.evidencias ?? { min: 0, max: (et.registro.modo ?? "subperiodo") === "actividad" ? 5 : 0 },
     modificaciones: et.registro.modificaciones ?? false,
     adelantar: et.registro.adelantar ?? false,
-    informe: et.informe.modo ?? "unico",
+    // 10-dic-2026: siempre un solo informe del período por trabajo (ver ModoInforme).
+    informe: "unico" as ModoInforme,
   } as const;
 }
 

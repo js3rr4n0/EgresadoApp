@@ -4,6 +4,7 @@
 // encabezado, tarjeta de avance, actividades por pestañas (Período actual / Próximas / Completadas / Equipo) con su
 // estado y apartados, y tarjetas de los informes del período. Cada actividad se registra en su propia página
 // (RegistroActividadProyecto). Reglas: etapa de ejecución de la ficha; el servidor valida todo otra vez.
+import { fechaEntregaInforme, TEXTO_ENTREGA_INFORME } from "@/lib/entregaInforme";
 import Link from "next/link";
 import { Fragment, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -104,7 +105,7 @@ function ProductosPorObjetivo({ datos }: { datos: DatosEjecucion }) {
               <p className="text-[10px] text-slate-500 font-semibold">
                 {av.alCien} de {av.actividades} actividades al 100 %{plan.equipo.length > 1 ? ` · ${quienesEntregan(plan.plan.arbol, o.id).map(nombre).join(", ")}` : ""}
               </p>
-              {productos.length > 0 && <p className="text-[11px] text-sky-900 font-semibold">📦 {productos.join(" · ")}</p>}
+              {productos.length > 0 && <p className="text-[11px] text-slate-700 font-semibold">Productos: {productos.join(" · ")}</p>}
               <div className="flex justify-end">
                 <Link href={enlaceObjetivo(datos, o.id)} className={`text-[11px] font-extrabold ${accion === "Ver" ? "text-slate-600" : "text-unicaes"} hover:underline`}>{accion}</Link>
               </div>
@@ -661,8 +662,8 @@ export function InformesDelPeriodo({ datos }: { datos: DatosEjecucion }) {
           {modo === "individual_y_general"
             ? "Cada integrante entrega su informe individual y, con todos, el líder envía el informe general a su asesor designado. La fecha de entrega es el último día del período."
             : solo
-              ? "Envíe el informe del período a su asesor designado. La fecha de entrega es el último día del período."
-              : "El líder envía el informe del período a su asesor designado. La fecha de entrega es el último día del período."}
+              ? `Envíe el informe del período a su asesor designado. ${TEXTO_ENTREGA_INFORME}`
+              : `El líder envía el informe del período a su asesor designado. ${TEXTO_ENTREGA_INFORME}`}
         </p>
       </div>
 
@@ -680,7 +681,14 @@ export function InformesDelPeriodo({ datos }: { datos: DatosEjecucion }) {
                 <Pastilla clase={est.badge}>{est.label}</Pastilla>
               </div>
               <div className="text-[11px] text-slate-500 font-semibold space-y-0.5">
-                <p>Entrega: {fechaLarga(x.hasta)}</p>
+                <p>Entrega: {x.hasta ? fechaLarga(fechaEntregaInforme(x.hasta)) : "—"}</p>
+                {/* 10-dic-2026: como en pasantía, cuándo se envió y si fue a tiempo (cierre del período más el margen). */}
+                {g?.enviado && g.estado !== "pendiente" && (
+                  <p>
+                    Enviado: {fechaLarga(g.enviado)}
+                    <span className="block">{!x.hasta || g.enviado <= fechaEntregaInforme(x.hasta) ? "Entregado a tiempo" : "Entregado fuera de tiempo"}</span>
+                  </p>
+                )}
                 {modo === "individual_y_general" && abierto && <p>Individuales: {individuales} de {plan.equipo.length}</p>}
                 {!abierto && <p>Se habilita el {fechaCorta(x.desde)}</p>}
               </div>
@@ -709,7 +717,7 @@ export function InformesDelPeriodo({ datos }: { datos: DatosEjecucion }) {
 
       {periodos.length > 0 && (
       <div className="rounded-xl border border-slate-200 p-4 space-y-3">
-        <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">Informe {periodo}{solo ? "" : ": entregas del equipo"}</h3>
+        <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">Informe {periodo}</h3>
         <ul className="divide-y divide-slate-100 text-xs">
           {modo === "individual_y_general" && plan.equipo.map((i) => {
             const e = de(i.id, periodo);
@@ -724,7 +732,7 @@ export function InformesDelPeriodo({ datos }: { datos: DatosEjecucion }) {
             );
           })}
           <li className="py-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="font-extrabold text-slate-800">{solo ? "Informe del período" : "Informe general del período"}</span>
+            <span className="font-extrabold text-slate-800">Informe del período</span>
             <span className="flex items-center gap-3">
               <Pastilla clase={ESTADO_INFORME[general?.estado ?? "pendiente"].badge}>{ESTADO_INFORME[general?.estado ?? "pendiente"].label}</Pastilla>
               <a href={enlace("general", periodo)} className="text-[11px] font-bold text-unicaes hover:underline">Ver documento</a>
@@ -747,9 +755,9 @@ export function InformesDelPeriodo({ datos }: { datos: DatosEjecucion }) {
           )}
           {plan.rol === "lider" && (!general || general.estado === "observado") && (
             <button type="button" disabled={pendiente}
-              onClick={() => { if (window.confirm(solo ? "¿Enviar al asesor el informe del período?" : "¿Enviar al asesor el informe general del período?")) ejecutar(() => enviarInformeGeneral(plan.propuesta.id, periodo), "Informe general enviado al asesor."); }}
+              onClick={() => { if (window.confirm("¿Enviar al asesor el informe del período?")) ejecutar(() => enviarInformeGeneral(plan.propuesta.id, periodo), "Informe general enviado al asesor."); }}
               className="px-5 py-2.5 rounded-xl bg-unicaes hover:bg-unicaes-hover text-white font-extrabold text-xs shadow-md disabled:opacity-50">
-              {solo ? "Enviar informe" : "Enviar informe general"}
+              Enviar informe
             </button>
           )}
         </div>

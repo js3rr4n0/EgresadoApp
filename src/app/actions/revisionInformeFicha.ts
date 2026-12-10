@@ -2,6 +2,7 @@
 // Revisión del informe de período con fichas (R4f, specs/fichas/REVISION_ASESOR.md §6): la rúbrica de proyecto e
 // investigación (14 puntos), las casillas del informe que marca el asesor y sus preguntas para el decanato.
 
+import { fechaEntregaInforme } from "@/lib/entregaInforme";
 import { trabajoHabilitado } from "@/lib/reglasCohorteServidor";
 import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -66,7 +67,9 @@ async function rubricaDelPeriodo(datos: DatosEjecucion, periodo: number, fila: t
   for (const r of delPeriodo) for (const id of r.comentariosRevision?.estandar ?? []) (observadas[id] ??= []).push(cod(r.nodoId));
 
   const hasta = periodos[periodo - 1]?.hasta ?? null;
-  const cumplimiento = !fila ? null : !hasta || fila.enviadoEn.toISOString().slice(0, 10) <= hasta ? "a_tiempo" : "tarde";
+  // 10-dic-2026: a tiempo hasta el cierre del período más el margen (lib/entregaInforme.ts).
+  const enviado = fila?.enviadoEn.toLocaleDateString("en-CA", { timeZone: "America/El_Salvador" });
+  const cumplimiento = !fila ? null : !hasta || enviado! <= fechaEntregaInforme(hasta) ? "a_tiempo" : "tarde";
   const dudosas = [...new Set((await Promise.all(delPeriodo.map((r) => palabrasDudosas(r.acciones, r.resultado, r.marcoTeorico)))).flat())];
 
   return rubricaPeriodoFicha({

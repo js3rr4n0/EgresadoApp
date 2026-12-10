@@ -185,7 +185,7 @@ export default function AsesorDashboardClient({
     p.tipo === "pasantia" ? (
       <Boton href={`/asesor/seguimiento/${p.id}`}>Seguimiento de actividades</Boton>
     ) : (
-      <Boton href={`/asesor/ejecucion/${p.id}`}>Ejecución del equipo</Boton>
+      <Boton href={`/asesor/ejecucion/${p.id}`}>Ejecución del trabajo</Boton>
     );
   const avance = new Map<number, AvancePasantia>(
     seguimiento.map((x: { propuestaId: number; estatus?: { id: string; label: string }[]; mesActual: number | null; semanaActual: number | null; porcentajeAvance: number }) => [

@@ -1,5 +1,6 @@
 "use server";
 
+import { fechaEntregaInforme as entregaConMargen } from "@/lib/entregaInforme";
 import { trabajoHabilitadoInformeMensual } from "@/lib/reglasCohorteServidor";
 import { contarPalabras } from "@/lib/reglasRegistroActividad";
 import { db } from "@/lib/db";
@@ -118,7 +119,8 @@ export async function ensureInformesMensuales(propuestaId: number) {
  */
 async function fechaEntregaInforme(propuestaId: number, numero: number, fechaLimiteCohorte: string) {
   const periodo = (await getPeriodosPropuesta(propuestaId)).find((p) => p.num === numero);
-  return periodo?.fin ?? fechaLimiteCohorte;
+  // 10-dic-2026: con margen después del cierre del período (lib/entregaInforme.ts).
+  return periodo?.fin ? entregaConMargen(periodo.fin, fechaLimiteCohorte) : fechaLimiteCohorte;
 }
 
 export async function getInformesMensuales(propuestaId: number) {
@@ -615,7 +617,7 @@ export async function getEnvioInformeMensual(informeId: number) {
       rubrica,
       propuestaId: access.prop.id,
       periodo,
-      fechaEntrega: periodo?.fin ?? informe.fechaLimite,
+      fechaEntrega: periodo?.fin ? entregaConMargen(periodo.fin, informe.fechaLimite) : informe.fechaLimite,
       requisitos,
       advertencias,
       paginasEstimadas,

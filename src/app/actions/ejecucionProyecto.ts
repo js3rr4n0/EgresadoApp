@@ -91,7 +91,8 @@ export interface DatosEjecucion {
   periodoEnFinal: number | null;
   registros: RegistroPlan[];
   /** Informes del período ya entregados. egresadoId null = informe general del equipo. */
-  informes: { periodo: number; egresadoId: number | null; estado: string; comentarioAsesor: string | null }[];
+  /** enviado: fecha (AAAA-MM-DD, El Salvador) del último envío, para decir si fue a tiempo (10-dic-2026). */
+  informes: { periodo: number; egresadoId: number | null; estado: string; comentarioAsesor: string | null; enviado: string | null }[];
   /** La ficha exige que las actividades estén aprobadas antes de entregar el informe. */
   exigirAprobadas: boolean;
   /** Productos por objetivo específico (notas del 13-nov-2026): "no" si la ficha no los pide. */
@@ -209,7 +210,10 @@ export async function getEjecucionProyecto(propuestaId: number): Promise<Resulta
       periodos,
       periodoActual,
       periodoEnFinal: plan.informeFinal ? periodos.length : null,
-      informes: informes.map((i) => ({ periodo: i.periodo, egresadoId: i.egresadoId, estado: i.estado, comentarioAsesor: i.comentarioAsesor })),
+      informes: informes.map((i) => ({
+        periodo: i.periodo, egresadoId: i.egresadoId, estado: i.estado, comentarioAsesor: i.comentarioAsesor,
+        enviado: i.enviadoEn ? i.enviadoEn.toLocaleDateString("en-CA", { timeZone: "America/El_Salvador" }) : null,
+      })),
       exigirAprobadas: ejec.informe.exigirActividadesAprobadas,
       productos: productosObjetivo(plan.etapa),
       modificaciones: op.modo === "actividad" && op.modificaciones,

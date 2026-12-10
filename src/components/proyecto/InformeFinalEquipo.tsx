@@ -62,6 +62,8 @@ export default function InformeFinalEquipo({ datos, capitulo, base, exportar, ru
   const cap = datos.capitulos[actual - 1];
   const esAsesor = plan.rol === "asesor";
   const enEquipo = plan.rol === "lider" || plan.rol === "integrante";
+  // Trabajo individual (10-dic-2026): sin «todo el equipo» ni «el líder».
+  const individual = plan.equipo.length === 1;
   const [mensaje, setMensaje] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [pendiente, iniciar] = useTransition();
   const [comentario, setComentario] = useState("");
@@ -93,8 +95,10 @@ export default function InformeFinalEquipo({ datos, capitulo, base, exportar, ru
           </div>
           <p className="text-sm text-muted mt-1">Propuesta #{plan.propuesta.numero} · {plan.propuesta.titulo}</p>
           <p className="text-xs text-muted mt-1">
-            {enEquipo && "Todo el equipo redacta cualquier capítulo. Cada guardado queda como versión, con su autor: puedes ver el historial y volver a una versión anterior."}
-            {esAsesor && (etapa.revision.porCapitulo ? "Revisa cada capítulo enviado; al final apruebas la versión completa que entrega el equipo." : "Revisa el documento completo enviado por el equipo.")}
+            {enEquipo && (individual ? "Cada guardado queda como versión: puedes ver el historial y volver a una versión anterior." : "Todo el equipo redacta cualquier capítulo. Cada guardado queda como versión, con su autor: puedes ver el historial y volver a una versión anterior.")}
+            {esAsesor && (etapa.revision.porCapitulo
+              ? `Revisa cada capítulo enviado; al final apruebas la versión completa que entrega ${individual ? "el egresado" : "el equipo"}.`
+              : `Revisa el documento completo enviado por ${individual ? "el egresado" : "el equipo"}.`)}
           </p>
           {datos.fechaLimite && <p className="text-sm font-bold text-blue-800 mt-1">Revisión final del asesor a más tardar el {new Date(datos.fechaLimite).toLocaleDateString("es-SV", { day: "numeric", month: "long", year: "numeric" })}.</p>}
           {datos.huellaFinal && <p className="text-[11px] text-muted mt-1 font-mono break-all">Huella de la versión entregada: {datos.huellaFinal.slice(0, 16)}…</p>}
@@ -185,7 +189,7 @@ export default function InformeFinalEquipo({ datos, capitulo, base, exportar, ru
       <section className="bg-white border border-border rounded-xl p-5 shadow-xs space-y-3">
         <h2 className="font-bold text-card-dark">Entrega de la versión final</h2>
         <p className="text-xs text-muted">
-          Cuando el asesor aprueba todos los capítulos{datos.pendientesAprobacion.some((x) => x.startsWith("Productos del objetivo")) || plan.etapa.productosObjetivo && plan.etapa.productosObjetivo !== "no" ? " y los productos de cada objetivo" : ""}, {datos.ratificacion.requerida ? "cada integrante ratifica la versión completa y" : ""} el líder la entrega.
+          Cuando el asesor aprueba todos los capítulos{datos.pendientesAprobacion.some((x) => x.startsWith("Productos del objetivo")) || plan.etapa.productosObjetivo && plan.etapa.productosObjetivo !== "no" ? " y los productos de cada objetivo" : ""}, {!individual && datos.ratificacion.requerida ? "cada integrante ratifica la versión completa y" : ""} {individual ? "la entregas" : "el líder la entrega"}.
           La versión entregada queda congelada con su huella: lo que se imprime y presenta es exactamente lo aprobado.
         </p>
         {!etapa.revision.porCapitulo && enEquipo && estado === "redactando" && (

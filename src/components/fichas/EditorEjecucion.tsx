@@ -273,24 +273,16 @@ export default function EditorEjecucion({
                 <Tarjeta titulo="Informe de cada período">
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap gap-3">
-                      <div>
-                        <label htmlFor={`${pre}-inf`} className={etiquetaCompacta}>Quién redacta</label>
-                        <select id={`${pre}-inf`} className={`${campoCompacto} w-64 max-w-full`} disabled={!editable} value={op.informe}
-                          onChange={(e) => reemplazar(et.id, { informe: { ...et.informe, modo: e.target.value as typeof op.informe } })}>
-                          <option value="unico">Un informe por trabajo</option>
-                          <option value="individual_y_general">Cada integrante + informe general</option>
-                        </select>
+                      <div className="max-w-md">
+                        <span className={etiquetaCompacta}>Quién redacta</span>
+                        <p className="text-[11px] text-gray-600">
+                          Un informe por trabajo{equipo ? ", que envía el líder" : ""}. {equipo ? "No hay informes individuales: el sistema muestra el avance de cada integrante." : ""}
+                        </p>
                       </div>
                       <div>
                         <Numero id={`${pre}-pag`} etiqueta="Páginas mínimas" valor={et.informe.paginasMinimas} max={200} editable={editable} onChange={(v) => reemplazar(et.id, { informe: { ...et.informe, paginasMinimas: v } })} />
                       </div>
                     </div>
-                    {op.informe === "individual_y_general" && (
-                      <p className="text-[11px] text-gray-500">
-                        {equipo ? "Cada integrante redacta su informe del período y con ellos se arma el informe general del período." : "En trabajo individual, el informe del egresado es también el general."}
-                        {et.informe.paginasMinimas === 0 && " Sin mínimo de páginas."}
-                      </p>
-                    )}
                     <div className="flex items-center justify-between gap-3 text-sm text-gray-700">
                       <span>Exigir todas las actividades aprobadas</span>
                       <Interruptor etiqueta="Exigir actividades aprobadas" activo={et.informe.exigirActividadesAprobadas} deshabilitado={!editable}

@@ -1,3 +1,4 @@
+import { fechaEntregaInforme, TEXTO_ENTREGA_INFORME } from "@/lib/entregaInforme";
 import { reglasPasantiaDePropuesta } from "@/lib/reglasPasantiaPropuesta";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -158,7 +159,8 @@ export default async function SeguimientoEgresadoPage({
   const informePresentado = informeActual?.estado === "enviado" || informeActual?.estado === "aprobado";
   const hoy = hoyISOElSalvador();
   const entregaDe = (im: (typeof informesMensualesList)[number]) => {
-    const fecha = periodosProp.find((p) => p.num === im.numero)?.fin ?? im.fechaLimite;
+    const fin = periodosProp.find((p) => p.num === im.numero)?.fin;
+    const fecha = fin ? fechaEntregaInforme(fin, im.fechaLimite) : im.fechaLimite;
     if (im.estado === "enviado" || im.estado === "aprobado") return { fecha, texto: null, tono: "", limite: null };
     const dias = Math.round((Date.parse(fecha) - Date.parse(hoy)) / (1000 * 60 * 60 * 24));
     if (im.cerrado) return { fecha, texto: "Límite de la cohorte vencido", tono: "text-slate-900 font-extrabold", limite: null };
@@ -658,8 +660,8 @@ export default async function SeguimientoEgresadoPage({
           <h2 className="text-sm font-extrabold text-slate-900">Informes del período</h2>
           <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
             Cada informe se compone automáticamente con las actividades registradas. Puede enviarlo en cuanto su asesor designado
-            apruebe todos los subperíodos del período. La fecha de entrega es el último día del período: hasta ese día cuenta
-            como entregado a tiempo. El límite de la cohorte es el plazo máximo: al vencer, el período se cierra.
+            apruebe todos los subperíodos del período. {TEXTO_ENTREGA_INFORME} El límite de la cohorte es el plazo máximo: al
+            vencer, el período se cierra.
           </p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">

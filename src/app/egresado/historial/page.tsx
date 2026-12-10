@@ -161,7 +161,8 @@ export default async function HistorialEgresadoPage({ searchParams }: { searchPa
                   )}
                 </div>
               </li>
-              {docs.map((d) => (
+              {/* «pdf_oficial_enviado» es la misma propuesta enviada de la primera fila (y del enlace del encabezado). */}
+              {docs.filter((d) => d.tipo !== "pdf_oficial_enviado").map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-gray-900">{nombreDoc(d.tipo)}</p>

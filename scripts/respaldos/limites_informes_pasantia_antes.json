@@ -1,0 +1,247 @@
+[
+ {
+  "id": 1,
+  "propuesta_id": 40,
+  "numero": 1,
+  "antes": "2026-10-10",
+  "app": "2026-11-10"
+ },
+ {
+  "id": 2,
+  "propuesta_id": 40,
+  "numero": 2,
+  "antes": "2026-11-10",
+  "app": "2026-12-10"
+ },
+ {
+  "id": 3,
+  "propuesta_id": 40,
+  "numero": 3,
+  "antes": "2026-12-10",
+  "app": "2027-01-09"
+ },
+ {
+  "id": 4,
+  "propuesta_id": 40,
+  "numero": 4,
+  "antes": "2027-01-10",
+  "app": "2027-02-08"
+ },
+ {
+  "id": 6,
+  "propuesta_id": 40,
+  "numero": 5,
+  "antes": "2027-02-10",
+  "app": "2027-03-10"
+ },
+ {
+  "id": 77,
+  "propuesta_id": 47,
+  "numero": 1,
+  "antes": "2026-10-10",
+  "app": "2026-11-10"
+ },
+ {
+  "id": 78,
+  "propuesta_id": 47,
+  "numero": 2,
+  "antes": "2026-11-10",
+  "app": "2026-12-10"
+ },
+ {
+  "id": 79,
+  "propuesta_id": 47,
+  "numero": 3,
+  "antes": "2026-12-10",
+  "app": "2027-01-09"
+ },
+ {
+  "id": 80,
+  "propuesta_id": 47,
+  "numero": 4,
+  "antes": "2027-01-10",
+  "app": "2027-02-08"
+ },
+ {
+  "id": 81,
+  "propuesta_id": 47,
+  "numero": 5,
+  "antes": "2027-02-10",
+  "app": "2027-03-10"
+ },
+ {
+  "id": 67,
+  "propuesta_id": 65,
+  "numero": 1,
+  "antes": "2026-11-22",
+  "app": "2026-12-23"
+ },
+ {
+  "id": 68,
+  "propuesta_id": 65,
+  "numero": 2,
+  "antes": "2026-12-22",
+  "app": "2027-01-22"
+ },
+ {
+  "id": 69,
+  "propuesta_id": 65,
+  "numero": 3,
+  "antes": "2027-01-22",
+  "app": "2027-02-21"
+ },
+ {
+  "id": 70,
+  "propuesta_id": 65,
+  "numero": 4,
+  "antes": "2027-02-22",
+  "app": "2027-03-23"
+ },
+ {
+  "id": 71,
+  "propuesta_id": 65,
+  "numero": 5,
+  "antes": "2027-03-22",
+  "app": "2027-04-22"
+ },
+ {
+  "id": 72,
+  "propuesta_id": 66,
+  "numero": 1,
+  "antes": "2026-05-20",
+  "app": "2026-06-22"
+ },
+ {
+  "id": 73,
+  "propuesta_id": 66,
+  "numero": 2,
+  "antes": "2026-06-20",
+  "app": "2026-07-22"
+ },
+ {
+  "id": 74,
+  "propuesta_id": 66,
+  "numero": 3,
+  "antes": "2026-07-20",
+  "app": "2026-08-21"
+ },
+ {
+  "id": 75,
+  "propuesta_id": 66,
+  "numero": 4,
+  "antes": "2026-08-20",
+  "app": "2026-09-20"
+ },
+ {
+  "id": 76,
+  "propuesta_id": 66,
+  "numero": 5,
+  "antes": "2026-09-20",
+  "app": "2026-10-20"
+ },
+ {
+  "id": 127,
+  "propuesta_id": 112,
+  "numero": 1,
+  "antes": "2026-04-24",
+  "app": "2026-07-08"
+ },
+ {
+  "id": 128,
+  "propuesta_id": 112,
+  "numero": 2,
+  "antes": "2026-05-29",
+  "app": "2026-08-07"
+ },
+ {
+  "id": 129,
+  "propuesta_id": 112,
+  "numero": 3,
+  "antes": "2026-06-26",
+  "app": "2026-09-06"
+ },
+ {
+  "id": 130,
+  "propuesta_id": 112,
+  "numero": 4,
+  "antes": "2026-07-31",
+  "app": "2026-10-06"
+ },
+ {
+  "id": 131,
+  "propuesta_id": 112,
+  "numero": 5,
+  "antes": "2026-10-16",
+  "app": "2026-11-05"
+ },
+ {
+  "id": 132,
+  "propuesta_id": 113,
+  "numero": 1,
+  "antes": "2026-04-24",
+  "app": "2026-07-08"
+ },
+ {
+  "id": 133,
+  "propuesta_id": 113,
+  "numero": 2,
+  "antes": "2026-05-29",
+  "app": "2026-08-07"
+ },
+ {
+  "id": 134,
+  "propuesta_id": 113,
+  "numero": 3,
+  "antes": "2026-06-26",
+  "app": "2026-09-06"
+ },
+ {
+  "id": 135,
+  "propuesta_id": 113,
+  "numero": 4,
+  "antes": "2026-07-31",
+  "app": "2026-10-06"
+ },
+ {
+  "id": 136,
+  "propuesta_id": 113,
+  "numero": 5,
+  "antes": "2026-10-16",
+  "app": "2026-11-05"
+ },
+ {
+  "id": 137,
+  "propuesta_id": 116,
+  "numero": 1,
+  "antes": "2026-04-24",
+  "app": "2026-07-08"
+ },
+ {
+  "id": 138,
+  "propuesta_id": 116,
+  "numero": 2,
+  "antes": "2026-05-29",
+  "app": "2026-08-07"
+ },
+ {
+  "id": 139,
+  "propuesta_id": 116,
+  "numero": 3,
+  "antes": "2026-06-26",
+  "app": "2026-09-06"
+ },
+ {
+  "id": 140,
+  "propuesta_id": 116,
+  "numero": 4,
+  "antes": "2026-07-31",
+  "app": "2026-10-06"
+ },
+ {
+  "id": 141,
+  "propuesta_id": 116,
+  "numero": 5,
+  "antes": "2026-10-16",
+  "app": "2026-11-05"
+ }
+]

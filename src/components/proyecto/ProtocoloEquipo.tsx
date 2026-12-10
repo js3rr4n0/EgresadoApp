@@ -39,7 +39,8 @@ export default function ProtocoloEquipo({ datos, plan, paso, base }: { datos: Da
   const total = etapa.espacios.length;
   const actual = Math.min(Math.max(paso, 1), total);
   const e = etapa.espacios[actual - 1];
-  const pendientesDe = (id: string) => problemas.filter((p) => p.espacioId === id).length + (precargas[id] ? 1 : 0);
+  // 10-dic-2026: con el protocolo enviado o aprobado ya no se marcan pendientes (las reglas pudieron cambiar después).
+  const pendientesDe = (id: string) => (editable ? problemas.filter((p) => p.espacioId === id).length + (precargas[id] ? 1 : 0) : 0);
   const miFirma = ratificacion.firmas.find((f) => f.usuarioId === plan.miId);
   // R6: comentarios del asesor por capítulo y capítulos que cambiaron desde su revisión.
   const revisando = plan.rol === "asesor" && estado === "enviado";
@@ -162,6 +163,13 @@ export default function ProtocoloEquipo({ datos, plan, paso, base }: { datos: Da
         </div>
       </div>
 
+      {!editable && plan.rol !== "asesor" ? (
+        <section className="bg-white border border-border rounded-xl p-5 shadow-xs">
+          <p className={`text-sm font-semibold ${estado === "aprobado" ? "text-estado-hecho" : "text-estado-espera"}`}>
+            {estado === "aprobado" ? "El protocolo y el plan de trabajo están aprobados por el asesor." : "El protocolo y el plan de trabajo están en revisión del asesor."}
+          </p>
+        </section>
+      ) : (
       <section className="bg-white border border-border rounded-xl p-5 shadow-xs space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -196,6 +204,7 @@ export default function ProtocoloEquipo({ datos, plan, paso, base }: { datos: Da
           </ul>
         )}
       </section>
+      )}
     </div>
   );
 }

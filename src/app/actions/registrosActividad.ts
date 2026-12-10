@@ -1,5 +1,6 @@
 "use server";
 
+import { fechaEntregaInforme } from "@/lib/entregaInforme";
 import { trabajoHabilitado, trabajoHabilitadoActividad } from "@/lib/reglasCohorteServidor";
 import { db } from "@/lib/db";
 import {
@@ -137,7 +138,7 @@ export async function getSeguimientoEgresado(propuestaId: number) {
     const fechaLimiteMesActual = grupoActual && periodo ? limiteInforme(periodo.maxAprobacionFinal, reglasFicha, grupoActual.periodo) : null;
     // Entrega esperada: último día del período de 30 días; el límite de la cohorte es el máximo permitido.
     const periodoActual = grupoActual ? (await getPeriodosPropuesta(propuestaId)).find((p) => p.num === grupoActual.periodo) : undefined;
-    const fechaEntregaMesActual = periodoActual?.fin ?? fechaLimiteMesActual ?? null;
+    const fechaEntregaMesActual = periodoActual?.fin ? fechaEntregaInforme(periodoActual.fin, fechaLimiteMesActual) : fechaLimiteMesActual ?? null;
 
     const [egresado] = await db.select().from(usuarios).where(eq(usuarios.id, prop.egresadoId)).limit(1);
     const asesor = prop.asesorId

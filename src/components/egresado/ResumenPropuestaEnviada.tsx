@@ -108,7 +108,13 @@ export default function ResumenPropuestaEnviada({
             <span className="text-muted">No aplica</span>
           )}
         </Dato>
-        <Dato etiqueta="Supervisor empresarial">{supervisor ?? <span className="text-muted">Sin supervisor</span>}</Dato>
+        {/* 10-dic-2026: el supervisor empresarial es de pasantía; en proyecto e investigación solo se muestra el contacto
+            si el trabajo tiene institución. */}
+        {tipo === "pasantia" ? (
+          <Dato etiqueta="Supervisor empresarial">{supervisor ?? <span className="text-muted">Sin supervisor</span>}</Dato>
+        ) : (
+          empresa && supervisor && <Dato etiqueta="Contacto en la institución">{supervisor}</Dato>
+        )}
       </dl>
 
       {children && <div className="border-t border-border px-6 py-5">{children}</div>}

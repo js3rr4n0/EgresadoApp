@@ -92,11 +92,11 @@ export default async function InformePeriodoProyecto({ propuestaId, periodo, de,
           <img src="/unicaes-logo.png" alt="UNICAES" className="w-24 h-24 object-contain mx-auto" />
           <p className="font-bold uppercase tracking-wide">Universidad Católica de El Salvador</p>
           <p className="uppercase text-xs">Trabajo de graduación · Modalidad {t.nombre}</p>
-          <h1 className="text-lg font-bold uppercase mt-4">{integrante === null ? "Informe general" : "Informe individual"} de avances del período {periodo}</h1>
+          <h1 className="text-lg font-bold uppercase mt-4">{integrante === null ? "Informe" : "Informe individual"} de avances del período {periodo}</h1>
           <p className="font-bold">{plan.propuesta.titulo}</p>
           <p className="text-xs">Del {fecha(p?.desde ?? null)} al {fecha(p?.hasta ?? null)}</p>
           <div className="text-xs pt-2">
-            <p className="font-bold">{integrante === null ? "Integrantes" : "Presenta"}:</p>
+            <p className="font-bold">{autores.length > 1 ? "Integrantes" : "Presenta"}:</p>
             {autores.map((a) => <p key={a.id}>{a.nombre}{a.carnet ? ` (${a.carnet})` : ""}</p>)}
             {asesor && <p className="pt-2"><span className="font-bold">Docente asesor:</span> {asesor.nombre}</p>}
           </div>

@@ -97,7 +97,7 @@ export default function EncabezadoProgreso({
       <div className="flex flex-wrap items-center gap-2 border-t border-border bg-gray-50 px-5 py-3">
         {ejecucionHref && (
           <Link href={ejecucionHref} className={clasesBoton(enEjecucion ? "principal" : "secundario")}>
-            Ejecución del equipo
+            Ejecución del trabajo
           </Link>
         )}
         {ganttHref && (

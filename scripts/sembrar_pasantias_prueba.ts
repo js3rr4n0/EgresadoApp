@@ -31,6 +31,8 @@ import {
 import sharp from "sharp";
 import { generarPeriodosPasantia, fechaLocalDesdeISO, aISOLocal, nombreInforme } from "../src/lib/periodosPasantia";
 import { textoCitaApa } from "../src/lib/citaApa";
+import { fechasMaximasInformes } from "../src/lib/fechasCohorte";
+import { reglasPasantiaDePropuesta } from "../src/lib/reglasPasantiaPropuesta";
 import { validarContenidoRegistro } from "../src/lib/reglasRegistroActividad";
 import { validarComentariosCompletos, resumenNotaSemanal } from "../src/lib/comentariosAsesor";
 import { validarOrigenImagen } from "../src/lib/fuenteImagen";
@@ -173,13 +175,14 @@ const PASANTIA_ANA: ConfigPasantia = {
       finRecepcion: "2026-07-15",
       maxAprobacionPropuesta: "2026-08-05",
       maxInicioProceso: "2026-09-01",
-      maxPrimerInforme: "2026-10-10",
-      maxSegundoInforme: "2026-11-09",
-      maxTercerInforme: "2026-12-09",
-      maxCuartoInforme: "2027-01-08",
-      visitaAsesorInicio: "2026-11-15",
-      visitaAsesorFin: "2026-12-15",
-      maxInformeFinal: "2027-02-07",
+      // Derivadas de la aprobación final como en la pantalla de cohortes (fechasInformesCohorte), 10-dic-2026.
+      maxPrimerInforme: "2026-11-07",
+      maxSegundoInforme: "2026-12-07",
+      maxTercerInforme: "2027-01-06",
+      maxCuartoInforme: "2027-02-05",
+      visitaAsesorInicio: "2026-12-07",
+      visitaAsesorFin: "2027-01-06",
+      maxInformeFinal: "2027-03-07",
       maxAprobacionFinal: "2027-03-07",
       finPeriodoAdministrativo: "2027-03-22",
       activo: true,
@@ -1062,7 +1065,9 @@ async function sembrar(c: ConfigPasantia, hoy: string) {
   const periodosP = generarPeriodosPasantia(fechaLocalDesdeISO(c.inicio)).map((p) => ({ num: p.num, inicio: aISOLocal(p.inicio), fin: aISOLocal(p.fin) }));
   const [cohorte] = await db.select().from(periodos).where(eq(periodos.id, periodoId));
   const cartaFinalizacion = await generarCarta(c);
-  const limites = [cohorte.maxPrimerInforme, cohorte.maxSegundoInforme, cohorte.maxTercerInforme, cohorte.maxCuartoInforme, cohorte.maxInformeFinal];
+  // Límite de la cohorte de cada informe, como lo calcula la app (F2): hacia atrás desde la aprobación final, con la forma
+  // de la ficha. Antes se copiaban las fechas maxPrimerInforme… de la cohorte, que la app ya no usa (10-dic-2026).
+  const limites = fechasMaximasInformes(cohorte.maxAprobacionFinal, await reglasPasantiaDePropuesta(ids.propuestaId)).map((x) => x.limite);
 
   const eventos: (typeof bitacoraEventos.$inferInsert)[] = [];
   const evento = (actorRol: string, tipo: string, descripcion: string, creadoEn: Date, extra: Partial<typeof bitacoraEventos.$inferInsert> = {}) =>

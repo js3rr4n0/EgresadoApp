@@ -154,7 +154,16 @@ export function turnosEjecucion(d: { revisiones: number[]; diasPlazo: number; pr
   const turnos: Turno[] = [];
   const enPlazo = d.revisiones.filter((x) => x < d.diasPlazo);
   if (enPlazo.length) {
-    turnos.push({ quien: "asesor", texto: `${plural(enPlazo.length, "entrega")} por revisar, dentro del plazo`, dias: Math.max(...enPlazo), clave: "revision" });
+    // 10-dic-2026: si además hay entregas vencidas (en «Atrasos»), se aclara que estas son otras.
+    const otras = d.revisiones.length > enPlazo.length;
+    turnos.push({
+      quien: "asesor",
+      texto: otras
+        ? `además, ${plural(enPlazo.length, "entrega")} todavía dentro del plazo`
+        : `${plural(enPlazo.length, "entrega")} por revisar, dentro del plazo`,
+      dias: Math.max(...enPlazo),
+      clave: "revision",
+    });
   }
   if (d.proxima && diasHasta(d.hoy, d.proxima.limite) > DIAS_RIESGO_ETAPA) {
     turnos.push({ quien: d.proxima.quien, texto: `Próxima entrega: ${d.proxima.nombre}, a más tardar el ${fechaCorta(d.proxima.limite)}`, clave: "proxima" });
