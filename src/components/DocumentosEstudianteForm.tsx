@@ -7,6 +7,12 @@ import { useRouter } from "next/navigation";
 import { openDocument } from "@/lib/pdfViewer";
 import TablaDocumentosEquipo from "@/components/proyecto/TablaDocumentosEquipo";
 import type { DocumentosIntegrante } from "@/lib/revisionPropuestaServidor";
+import TarjetaPaso from "@/components/redaccion/TarjetaPaso";
+import PieRedaccion, { BOTON_PASO } from "@/components/redaccion/PieRedaccion";
+import Aviso from "@/components/ui/Aviso";
+import Etiqueta from "@/components/ui/Etiqueta";
+import { CLASES_TONO } from "@/lib/tonos";
+// EL4 (specs/REDACTAR_FECHAS_ELEMENTOS.md): tarjeta, pie y colores comunes (antes este paso no tenía tarjeta).
 
 interface DocumentosEstudianteFormProps {
   propuestaId: number;
@@ -17,9 +23,12 @@ interface DocumentosEstudianteFormProps {
   equipo?: DocumentosIntegrante[];
   /** R6: con paso siguiente, este paso ya no envía; se envía en «Revisión y envío». */
   pasoSiguiente?: number;
+  /** EL4: título y descripción del paso, de la ficha. */
+  titulo?: string;
+  descripcion?: string | null;
 }
 
-export default function DocumentosEstudianteForm({ propuestaId, isLocked, documentosSubidos, prevStep = 6, equipo, pasoSiguiente }: DocumentosEstudianteFormProps) {
+export default function DocumentosEstudianteForm({ propuestaId, isLocked, documentosSubidos, prevStep = 6, equipo, pasoSiguiente, titulo = "Documentos del estudiante", descripcion }: DocumentosEstudianteFormProps) {
   const router = useRouter();
   const [uploading, setUploading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -112,13 +121,8 @@ export default function DocumentosEstudianteForm({ propuestaId, isLocked, docume
   };
 
   return (
+    <TarjetaPaso titulo={titulo} descripcion={descripcion || "Sube los documentos que pide la universidad (PDF o imagen)."}>
     <form onSubmit={handleSubmit} className="w-full space-y-8">
-      {error && (
-        <div className="p-4 bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm font-bold flex items-center gap-2">
-          <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
-          {error}
-        </div>
-      )}
 
       <div className="space-y-4">
         {docs.map(doc => {
@@ -126,9 +130,9 @@ export default function DocumentosEstudianteForm({ propuestaId, isLocked, docume
           const isDone = !!uploadedDoc;
           
           return (
-            <div key={doc.id} className={`flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-xl border transition-colors ${isDone ? 'bg-emerald-50/50 border-emerald-200' : 'bg-white border-border hover:border-brand-red/30'}`}>
+            <div key={doc.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-xl border border-border bg-white">
               <div className="flex items-start gap-4 mb-4 sm:mb-0">
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isDone ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-100 text-slate-400'}`}>
+                <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isDone ? `${CLASES_TONO.hecho.fondo} ${CLASES_TONO.hecho.texto}` : 'bg-slate-100 text-slate-400'}`}>
                   {isDone ? (
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
                   ) : (
@@ -136,7 +140,7 @@ export default function DocumentosEstudianteForm({ propuestaId, isLocked, docume
                   )}
                 </div>
                 <div>
-                  <h3 className={`font-bold text-sm ${isDone ? 'text-emerald-900' : 'text-card-dark'}`}>{doc.title}</h3>
+                  <h3 className="font-bold text-sm text-card-dark">{doc.title} {isDone && <Etiqueta tono="hecho">Subido</Etiqueta>}</h3>
                   <p className="text-xs text-muted mt-1">{doc.desc}</p>
                 </div>
               </div>
@@ -147,13 +151,13 @@ export default function DocumentosEstudianteForm({ propuestaId, isLocked, docume
                     <button 
                       onClick={() => openBase64Pdf(uploadedDoc.archivoUrl)}
                       type="button"
-                      className="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-50 transition-colors shadow-sm text-xs font-bold"
+                      className={BOTON_PASO.chico}
                     >
                       Ver
                     </button>
                     {!isLocked && (
                       <>
-                        <label className={`inline-flex items-center justify-center px-4 py-2 rounded-lg bg-white border border-blue-200 text-blue-600 hover:bg-blue-50 transition-colors shadow-sm cursor-pointer text-xs font-bold ${uploading === doc.id ? 'opacity-50 pointer-events-none' : ''}`}>
+                        <label className={`${BOTON_PASO.chico} cursor-pointer ${uploading === doc.id ? 'opacity-50 pointer-events-none' : ''}`}>
                           <input type="file" className="hidden" accept=".pdf,image/*" onChange={(e) => handleUpload(e, doc.id)} disabled={uploading === doc.id} />
                           {uploading === doc.id ? "Subiendo..." : "Reemplazar"}
                         </label>
@@ -161,7 +165,7 @@ export default function DocumentosEstudianteForm({ propuestaId, isLocked, docume
                           onClick={() => handleDelete(doc.id)}
                           disabled={uploading === doc.id}
                           type="button"
-                          className="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-white border border-red-200 text-red-600 hover:bg-red-50 transition-colors shadow-sm text-xs font-bold disabled:opacity-50"
+                          className={BOTON_PASO.chico}
                         >
                           Borrar
                         </button>
@@ -170,7 +174,7 @@ export default function DocumentosEstudianteForm({ propuestaId, isLocked, docume
                   </>
                 ) : (
                   <div>
-                    <label className={`inline-flex items-center justify-center px-4 py-2 rounded-lg bg-white border border-border text-card-dark hover:bg-slate-50 transition-colors shadow-sm cursor-pointer text-xs font-bold ${uploading === doc.id ? 'opacity-50 pointer-events-none' : ''}`}>
+                    <label className={`${BOTON_PASO.chico} cursor-pointer ${uploading === doc.id || isLocked ? 'opacity-50 pointer-events-none' : ''}`}>
                       <input type="file" className="hidden" accept=".pdf,image/*" onChange={(e) => handleUpload(e, doc.id)} disabled={uploading === doc.id || isLocked} />
                       {uploading === doc.id ? "Subiendo..." : "Seleccionar archivo"}
                     </label>
@@ -182,18 +186,10 @@ export default function DocumentosEstudianteForm({ propuestaId, isLocked, docume
         })}
       </div>
 
-      {!allUploaded && (
-        <div className="bg-[#fffdf7] border-2 border-amber-300 rounded-xl p-5 shadow-sm mt-8 flex flex-col sm:flex-row items-start sm:items-center gap-4">
-          <div className="flex items-center justify-center w-12 h-12 bg-amber-100 text-amber-600 rounded-full shrink-0">
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
-          </div>
-          <div>
-            <h3 className="font-bold text-amber-900 text-sm uppercase tracking-wide mb-1">Aviso Importante</h3>
-            <p className="text-sm text-amber-800 leading-relaxed font-medium">
-              Faltan documentos necesarios y/o quedan etapas por completar. Sube todos los archivos requeridos para habilitar el envío de tu propuesta.
-            </p>
-          </div>
-        </div>
+      {!allUploaded && !isLocked && (
+        <Aviso tono="atencion" titulo="Faltan documentos">
+          Sube todos los archivos requeridos para habilitar el envío de tu propuesta.
+        </Aviso>
       )}
 
       {equipo && equipo.length > 0 && (
@@ -206,38 +202,21 @@ export default function DocumentosEstudianteForm({ propuestaId, isLocked, docume
         </section>
       )}
 
-      <div className="flex justify-between items-center pt-6 border-t border-border mt-8">
-        <div className="flex items-center gap-4">
-          <button type="button" onClick={() => router.push(`?id=${propuestaId}&step=${prevStep}`)} className="px-4 py-2 text-sm font-bold text-muted hover:text-card-dark transition-colors cursor-pointer">
-            ← Volver al paso anterior
-          </button>
-          
-          <button 
-            type="button" 
-            onClick={() => window.open(`/egresado/redactar/imprimir?id=${propuestaId}`, '_blank')}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-bold bg-white border border-brand-red text-brand-red rounded-lg hover:bg-red-50 transition-colors shadow-sm"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-            Vista Previa
-          </button>
-        </div>
+      {error && <Aviso tono="urgente" titulo={error} />}
 
-        {pasoSiguiente ? (
-          <button type="submit" className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-brand-red hover:bg-brand-red-hover text-white font-bold text-sm transition-colors">
-            Continuar
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
-          </button>
-        ) : (
-        <button
-          type="submit"
-          disabled={pending || isLocked || !allUploaded}
-          className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition-colors disabled:opacity-50"
-        >
-          {pending ? "Enviando..." : (isLocked ? "Propuesta Bloqueada" : "Mandar propuesta")}
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+      <PieRedaccion propuestaId={propuestaId} pasoAnterior={prevStep} bloqueado={isLocked}>
+        <button type="button" onClick={() => window.open(`/egresado/redactar/imprimir?id=${propuestaId}`, "_blank")} className={BOTON_PASO.secundario}>
+          Vista previa
         </button>
+        {pasoSiguiente ? (
+          <button type="submit" className={BOTON_PASO.principal}>Continuar</button>
+        ) : (
+          <button type="submit" disabled={pending || !allUploaded} className={BOTON_PASO.principal}>
+            {pending ? "Enviando..." : "Mandar propuesta"}
+          </button>
         )}
-      </div>
+      </PieRedaccion>
     </form>
+    </TarjetaPaso>
   );
 }

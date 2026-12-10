@@ -8,6 +8,11 @@ import { useRouter } from "next/navigation";
 import { guardarRespuestaRecursos } from "@/app/actions/respuestasEspacios";
 import { CATEGORIAS_RECURSO, formatoMonto, leerRecursos, presupuesto, problemasRecursos, reglasRecursos, totalRecurso, type CategoriaRecurso, type Recurso } from "@/lib/fichas/recursos";
 import type { Espacio } from "@/lib/fichas/tipos";
+import TarjetaPaso from "@/components/redaccion/TarjetaPaso";
+import PieRedaccion, { BOTON_PASO } from "@/components/redaccion/PieRedaccion";
+import Aviso from "@/components/ui/Aviso";
+import { CLASES_TONO } from "@/lib/tonos";
+// EL5 (specs/REDACTAR_FECHAS_ELEMENTOS.md): marco, pie y tonos comunes, como los demás pasos del protocolo.
 
 interface Props {
   propuestaId: number;
@@ -20,7 +25,7 @@ interface Props {
   hrefPaso: (n: number) => string;
 }
 
-const campo = "w-full p-2 rounded-md border border-border bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-red/25 disabled:bg-slate-50 disabled:text-slate-600";
+const campo = "w-full p-2 rounded-md border border-border bg-white text-sm focus:outline-none focus:ring-2 focus:ring-identidad/25 disabled:bg-slate-50 disabled:text-slate-600";
 
 export default function RecursosPresupuestoForm({ propuestaId, espacio, initialData, isLocked, isReadOnly = false, pasoSiguiente, pasoAnterior, hrefPaso }: Props) {
   const router = useRouter();
@@ -50,20 +55,20 @@ export default function RecursosPresupuestoForm({ propuestaId, espacio, initialD
   }
 
   return (
-    <div className="bg-white border border-border rounded-xl p-5 lg:p-7 shadow-sm space-y-5">
-      <div className="border-b border-border pb-4">
-        <p className="text-[11px] font-bold uppercase tracking-wide text-brand-red">Recursos y presupuesto</p>
-        <h2 className="text-xl font-bold text-card-dark">{espacio.titulo} {!espacio.obligatorio && <span className="text-xs font-medium text-muted">(opcional)</span>}</h2>
-        {espacio.descripcion && <p className="text-sm text-muted mt-1">{espacio.descripcion}</p>}
-        <p className="text-xs text-muted mt-2">
-          Identifique los recursos que necesita la investigación, por categoría.
-          {reglas.conCostos ? " Indique la cantidad y el costo unitario: el presupuesto se calcula solo." : ""}
-          {reglas.minimo ? ` Al menos ${reglas.minimo} recurso(s).` : ""}
-        </p>
-      </div>
+    <TarjetaPaso
+      titulo={`${espacio.titulo}${espacio.obligatorio ? "" : " (opcional)"}`}
+      descripcion={espacio.descripcion}
+      etiqueta={<span className="text-[11px] font-bold uppercase tracking-wide text-muted">Recursos y presupuesto</span>}
+    >
+    <div className="space-y-5">
+      <p className="text-xs text-muted">
+        Identifique los recursos que necesita la investigación, por categoría.
+        {reglas.conCostos ? " Indique la cantidad y el costo unitario: el presupuesto se calcula solo." : ""}
+        {reglas.minimo ? ` Al menos ${reglas.minimo} recurso(s).` : ""}
+      </p>
 
       {mensaje && (
-        <div role="status" className={`p-3 rounded-lg text-sm font-medium border ${mensaje.tipo === "ok" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-red-50 text-red-600 border-red-200"}`}>{mensaje.texto}</div>
+        <div role="status"><Aviso tono={mensaje.tipo === "ok" ? "hecho" : "atencion"} titulo={mensaje.texto} /></div>
       )}
 
       {CATEGORIAS_RECURSO.filter((c) => reglas.categorias.includes(c.valor)).map((c) => {
@@ -96,14 +101,14 @@ export default function RecursosPresupuestoForm({ propuestaId, espacio, initialD
                       </>
                     )}
                     {!disabled && (
-                      <button type="button" aria-label="Quitar el recurso" onClick={() => cambiar(recursos.filter((_, k) => k !== i))} className="text-gray-400 hover:text-red-700 font-bold px-2">✕</button>
+                      <button type="button" aria-label="Quitar el recurso" onClick={() => cambiar(recursos.filter((_, k) => k !== i))} className="text-gray-400 hover:text-card-dark font-bold px-2">✕</button>
                     )}
                   </div>
                 );
               })}
               {!disabled && (
                 <button type="button" onClick={() => cambiar([...recursos, { categoria: c.valor as CategoriaRecurso, descripcion: "" }])}
-                  className="text-xs font-bold text-gray-600 hover:text-brand-red px-1">+ Agregar recurso</button>
+                  className={BOTON_PASO.chico}>+ Agregar recurso</button>
               )}
             </div>
           </section>
@@ -134,22 +139,18 @@ export default function RecursosPresupuestoForm({ propuestaId, espacio, initialD
         </section>
       )}
 
-      {problemas.length > 0 && <ul className="text-xs text-amber-800 list-disc pl-5">{problemas.map((p) => <li key={p}>{p}</li>)}</ul>}
-
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-border">
-        {pasoAnterior !== null ? (
-          <button type="button" onClick={() => router.push(hrefPaso(pasoAnterior))} className="px-4 py-2 text-sm font-bold text-muted hover:text-card-dark">← Volver al paso anterior</button>
-        ) : <span />}
-        {!disabled && (
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            {cambios && <span className="text-xs text-amber-700">Cambios sin guardar</span>}
-            <button type="button" disabled={pending} onClick={() => guardar(false)}
-              className="px-5 py-2.5 rounded-lg border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 font-bold text-sm disabled:opacity-50">Guardar borrador</button>
-            <button type="button" disabled={pending} onClick={() => guardar(true)}
-              className="px-5 py-2.5 rounded-lg bg-brand-red hover:bg-brand-red-hover text-white font-bold text-sm shadow-sm disabled:opacity-50">{pending ? "Guardando…" : "Guardar y continuar"}</button>
-          </div>
-        )}
-      </div>
+      {problemas.length > 0 && (
+        <Aviso tono="atencion" titulo="Falta para completar este paso">
+          <ul className="list-disc pl-5">{problemas.map((p) => <li key={p}>{p}</li>)}</ul>
+        </Aviso>
+      )}
     </div>
+
+      <PieRedaccion propuestaId={propuestaId} pasoAnterior={pasoAnterior} bloqueado={disabled} hrefPaso={hrefPaso}>
+        {cambios && <span className={`text-xs ${CLASES_TONO.espera.texto}`}>Cambios sin guardar</span>}
+        <button type="button" disabled={pending} onClick={() => guardar(false)} className={BOTON_PASO.secundario}>Guardar borrador</button>
+        <button type="button" disabled={pending} onClick={() => guardar(true)} className={BOTON_PASO.principal}>{pending ? "Guardando…" : "Guardar y continuar"}</button>
+      </PieRedaccion>
+    </TarjetaPaso>
   );
 }

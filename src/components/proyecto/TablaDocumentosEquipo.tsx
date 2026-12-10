@@ -2,6 +2,9 @@
 // servidor y cliente. Los nombres de los documentos son los de DOCUMENTOS_SOPORTE (revisionPropuestaServidor.ts).
 
 import type { DocumentosIntegrante } from "@/lib/revisionPropuestaServidor";
+import Etiqueta from "@/components/ui/Etiqueta";
+import { CLASES_TONO } from "@/lib/tonos";
+// EL4: tonos del sistema de diseño.
 
 const COLUMNAS = [
   { tipo: "pago_tg", nombre: "Inscripción" },
@@ -30,19 +33,17 @@ export default function TablaDocumentosEquipo({ equipo }: { equipo: DocumentosIn
               {COLUMNAS.map((c) => (
                 <td key={c.tipo} className="px-3 py-2 text-center">
                   {u.documentos[c.tipo] ? (
-                    <span className="text-xs font-bold text-green-700">Subido</span>
+                    <span className={`text-xs font-bold ${CLASES_TONO.hecho.texto}`}>Subido</span>
                   ) : (
-                    <span className="text-xs font-bold text-brand-red">Falta</span>
+                    <span className={`text-xs font-bold ${CLASES_TONO.espera.texto}`}>Falta</span>
                   )}
                 </td>
               ))}
               <td className="px-3 py-2">
                 {u.faltan.length === 0 ? (
-                  <span className="inline-flex rounded-full border border-green-200 bg-green-50 px-2 py-0.5 text-xs font-bold text-green-800">Completo</span>
+                  <Etiqueta tono="hecho">Completo</Etiqueta>
                 ) : (
-                  <span className="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800">
-                    {u.faltan.length} pendiente{u.faltan.length > 1 ? "s" : ""}
-                  </span>
+                  <Etiqueta tono="espera">{u.faltan.length} pendiente{u.faltan.length > 1 ? "s" : ""}</Etiqueta>
                 )}
               </td>
             </tr>

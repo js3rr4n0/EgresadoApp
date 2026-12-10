@@ -1,7 +1,10 @@
 // Siembra pasantías de prueba completas (fase de inicio, cronograma, actividades, revisión del asesor, informes y visita).
-// Uso: npx tsx --env-file=.env.local scripts/sembrar_pasantias_prueba.ts [a|b|todos]
+// Uso: npx tsx --env-file=.env.local scripts/sembrar_pasantias_prueba.ts [a|b|todos|ana]
 // Es idempotente: elimina primero los usuarios sembrados (por correo) y todo lo que depende de ellos.
-import { readFileSync } from "fs";
+// «ana» (10-dic-2026) no crea un usuario: avanza la pasantía 117 de ana.recinos@catolica.edu.sv hasta el período 4 de la
+// ejecución, en una cohorte de demostración. Guarda antes un respaldo en scripts/respaldos/ y se deshace con
+// «ana --restaurar». Guía: specs/fichas/DEMO_PASANTIA_AVANZADA.md.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { createHash } from "crypto";
 import path from "path";
 import { db } from "../src/lib/db";
@@ -52,14 +55,17 @@ import {
   notaSemanal,
 } from "./datos_pasantias_prueba";
 
-const ASESOR_ID = 39;
-const COORDINADOR_ID = 38;
+// Asesor y coordinación de las pasantías A y B; la de Ana usa los de su facultad (ver main).
+let ASESOR_ID = 39;
+let COORDINADOR_ID = 38;
 const ADMIN_ID = 1;
 const EGRESADO_PLANTILLA_ID = 40; // de aquí se copian la contraseña de demostración y los documentos de la fase de inicio
 const PROPUESTA_PLANTILLA_ID = 40;
 
 // Imagen de ejemplo recortada en cuadro (como la deja el recortador); ruta en IMAGEN_PRUEBA.
-const IMAGEN = `data:image/png;base64,${readFileSync(process.env.IMAGEN_PRUEBA || path.join(process.cwd(), "images", "2.png")).toString("base64")}`;
+// Sin images/2.png, se usa la imagen neutra de scripts/datos (10-dic-2026).
+const RUTA_IMAGEN = process.env.IMAGEN_PRUEBA || [path.join(process.cwd(), "images", "2.png"), path.join(process.cwd(), "scripts", "datos", "imagen_prueba.png")].find((r) => existsSync(r))!;
+const IMAGEN = `data:image/png;base64,${readFileSync(RUTA_IMAGEN).toString("base64")}`;
 
 const filas = <T = any>(r: unknown) => ((r as any).rows ?? r) as T[];
 
@@ -75,12 +81,15 @@ function en(iso: string, hora: string) {
 }
 
 interface ConfigPasantia {
-  clave: "a" | "b";
+  clave: "a" | "b" | "ana";
   nombre: string;
   primerNombre: string;
   correo: string;
   carnet: string;
-  cohorte: { id?: number; nombre: string };
+  /** Con `fechas`, la cohorte se crea con esas fechas; con `facultadId`, se configura para esa facultad. */
+  cohorte: { id?: number; nombre: string; fechas?: Partial<typeof periodos.$inferInsert>; facultadId?: number };
+  /** Pasantía que ya existe: se avanza en su lugar, sin crear el usuario ni la propuesta. */
+  existente?: { propuestaId: number; asesorId: number };
   inicio: string;
   empresaId: number;
   supervisorId: number;
@@ -144,6 +153,190 @@ const PASANTIA_B: ConfigPasantia = {
   escenarioEnCurso: true,
 };
 
+/**
+ * Pasantía de Ana (10-dic-2026): la propuesta 117 ya existe (Ciencias Empresariales, sin ficha). Se pasa a una cohorte de
+ * demostración con fechas pasadas para que hoy (10-dic-2026) esté a mitad del período 4: los períodos 1 a 3 y sus informes
+ * aprobados, la visita hecha, el subperíodo 4.1 devuelto y reenviado, el 4.2 en borrador y una solicitud de cambio.
+ * El contenido de las actividades es el de la pasantía A (desarrollo de software): sirve para revisar las pantallas.
+ */
+const PASANTIA_ANA: ConfigPasantia = {
+  clave: "ana",
+  nombre: "Ana Esmeralda Recinos",
+  primerNombre: "Ana",
+  correo: "ana.recinos@catolica.edu.sv",
+  carnet: "",
+  cohorte: {
+    nombre: "DEMO-PASANTIA-2026",
+    facultadId: 6,
+    fechas: {
+      inicioRecepcion: "2026-06-15",
+      finRecepcion: "2026-07-15",
+      maxAprobacionPropuesta: "2026-08-05",
+      maxInicioProceso: "2026-09-01",
+      maxPrimerInforme: "2026-10-10",
+      maxSegundoInforme: "2026-11-09",
+      maxTercerInforme: "2026-12-09",
+      maxCuartoInforme: "2027-01-08",
+      visitaAsesorInicio: "2026-11-15",
+      visitaAsesorFin: "2026-12-15",
+      maxInformeFinal: "2027-02-07",
+      maxAprobacionFinal: "2027-03-07",
+      finPeriodoAdministrativo: "2027-03-22",
+      activo: true,
+    },
+  },
+  inicio: "2026-09-01",
+  empresaId: 21,
+  supervisorId: 22,
+  titulo: "Sistema de seguimiento de solicitudes de servicio al cliente para AES CLESA",
+  justificacion: [
+    "AES CLESA recibe cada mes miles de solicitudes de servicio de sus clientes: reconexiones, revisiones de medidor, cambios de tarifa y reclamos por facturación. Hoy se registran en hojas de cálculo por agencia y por canal, lo que impide saber en qué etapa está cada solicitud y cuánto tarda en resolverse.",
+    "La jefatura no cuenta con indicadores confiables del tiempo de respuesta ni de las causas más frecuentes de reclamo, y los clientes deben llamar varias veces para conocer el estado de su trámite, lo que afecta la percepción del servicio.",
+    "Se propone desarrollar un sistema de seguimiento de solicitudes que centralice su registro, las asigne a los equipos responsables, informe al cliente del avance y genere reportes de tiempos y causas. La pasantía permitirá aplicar en un entorno real los conocimientos de la carrera y dejará a la empresa una herramienta para mejorar la atención al cliente.",
+  ].join("\n\n"),
+  cronograma: CRONOGRAMA_CREDITOS,
+  semanasAprobadas: 12,
+  informesAprobados: 3,
+  escenarioEnCurso: true,
+  existente: { propuestaId: 117, asesorId: 100 },
+};
+
+const RESPALDOS = path.join(process.cwd(), "scripts", "respaldos");
+const respaldoDe = (c: ConfigPasantia) => path.join(RESPALDOS, `pasantia_${c.clave}_${c.existente!.propuestaId}.json`);
+/** Tablas de la ejecución que llena este script (todas con propuesta_id). */
+const TABLAS_EJECUCION = [
+  "actividades",
+  "bitacora_eventos",
+  "borradores_revision",
+  "historial_estados",
+  "informes_mensuales",
+  "informes_primer_contacto",
+  "informes_visita",
+  "notas_seguimiento_asesor",
+  "solicitudes_asesor",
+  "solicitudes_cambio_actividad",
+  "documentos_propuesta",
+];
+
+interface Respaldo {
+  usuario: { id: number; cohorte: string | null };
+  propuesta: Record<string, unknown>;
+  carta: { fechaEmision: string | null; fechaInicio: string | null; fechaFin: string | null; bloqueada: boolean | null } | null;
+  /** Mayor id de cada tabla al respaldar: lo que se agregue después es de este script. */
+  maxIds: Record<string, number>;
+}
+
+const maxId = async (tabla: string) => Number(filas<{ m: number | null }>(await db.execute(sql.raw(`SELECT max(id) AS m FROM ${tabla}`)))[0]?.m ?? 0);
+
+/** Respalda la pasantía existente la primera vez (las siguientes corridas conservan el respaldo original). */
+async function respaldar(c: ConfigPasantia): Promise<Respaldo> {
+  const archivo = respaldoDe(c);
+  if (existsSync(archivo)) return JSON.parse(readFileSync(archivo, "utf8"));
+  const [u] = await db.select({ id: usuarios.id, cohorte: usuarios.cohorte }).from(usuarios).where(eq(usuarios.correo, c.correo));
+  if (!u) throw new Error(`No existe el usuario ${c.correo}.`);
+  const [p] = await db.select().from(propuestas).where(eq(propuestas.id, c.existente!.propuestaId));
+  if (!p || p.egresadoId !== u.id || p.tipo !== "pasantia") throw new Error(`La propuesta ${c.existente!.propuestaId} no es una pasantía de ${c.correo}.`);
+  const [carta] = await db.select().from(cartasAceptacion).where(eq(cartasAceptacion.propuestaId, p.id));
+  const maxIds: Record<string, number> = {};
+  for (const t of [...TABLAS_EJECUCION, "registros_actividad", "imagenes_actividad", "notificaciones", "documentos_egresado"]) maxIds[t] = await maxId(t);
+  const respaldo: Respaldo = {
+    usuario: u,
+    propuesta: {
+      estado: p.estado,
+      periodoId: p.periodoId,
+      asesorId: p.asesorId,
+      coordinadorId: p.coordinadorId,
+      titulo: p.titulo,
+      justificacionProceso: p.justificacionProceso,
+      enviadaEn: p.enviadaEn,
+      fechaAprobacion: p.fechaAprobacion,
+    },
+    carta: carta ? { fechaEmision: carta.fechaEmision, fechaInicio: carta.fechaInicio, fechaFin: carta.fechaFin, bloqueada: carta.bloqueada } : null,
+    maxIds,
+  };
+  mkdirSync(RESPALDOS, { recursive: true });
+  writeFileSync(archivo, JSON.stringify(respaldo, null, 2));
+  console.log(`  Respaldo guardado en ${path.relative(process.cwd(), archivo)}.`);
+  return respaldo;
+}
+
+/** Quita lo que este script agregó a la pasantía existente (lo posterior al respaldo). */
+async function limpiarExistente(c: ConfigPasantia, r: Respaldo) {
+  const pid = c.existente!.propuestaId;
+  for (const t of TABLAS_EJECUCION) await db.execute(sql.raw(`DELETE FROM ${t} WHERE propuesta_id = ${pid} AND id > ${r.maxIds[t]}`));
+  await db.execute(sql.raw(`DELETE FROM notificaciones WHERE usuario_id IN (${r.usuario.id}, ${c.existente!.asesorId}) AND id > ${r.maxIds.notificaciones}`));
+  await db.execute(sql.raw(`DELETE FROM documentos_egresado WHERE egresado_id = ${r.usuario.id} AND id > ${r.maxIds.documentos_egresado}`));
+}
+
+/** Avanza la pasantía existente hasta el inicio de la ejecución (lo que en las otras hace faseInicio). */
+async function prepararExistente(c: ConfigPasantia, periodoId: number) {
+  const r = await respaldar(c);
+  await limpiarExistente(c, r);
+  const usuarioId = r.usuario.id;
+  const propuestaId = c.existente!.propuestaId;
+  const t0 = mas(c.inicio, -28);
+  await db.update(usuarios).set({ cohorte: c.cohorte.nombre }).where(eq(usuarios.id, usuarioId));
+  await db
+    .update(propuestas)
+    .set({
+      estado: "en_ejecucion",
+      periodoId,
+      asesorId: c.existente!.asesorId,
+      coordinadorId: null,
+      empresaId: c.empresaId,
+      supervisorId: c.supervisorId,
+      titulo: c.titulo,
+      justificacionProceso: c.justificacion,
+      enviadaEn: en(mas(t0, 2), "10:30"),
+      fechaAprobacion: en(mas(t0, 9), "11:00"),
+    })
+    .where(eq(propuestas.id, propuestaId));
+  // Documentos del egresado que falten (servicio social, notas, pago): los PDF de demostración.
+  await db.execute(sql`
+    INSERT INTO documentos_egresado (egresado_id, tipo, archivo_url, subido_en)
+    SELECT ${usuarioId}, d.tipo, d.archivo_url, ${en(t0, "09:00")} FROM documentos_egresado d
+    WHERE d.egresado_id = ${EGRESADO_PLANTILLA_ID}
+      AND NOT EXISTS (SELECT 1 FROM documentos_egresado x WHERE x.egresado_id = ${usuarioId} AND x.tipo = d.tipo)`);
+  return faseInicioComun(c, usuarioId, propuestaId, t0);
+}
+
+/** Deja la pasantía existente como estaba antes de la primera corrida. */
+async function restaurarExistente(c: ConfigPasantia) {
+  const archivo = respaldoDe(c);
+  if (!existsSync(archivo)) return console.log(`No hay respaldo (${path.relative(process.cwd(), archivo)}): nada que restaurar.`);
+  const r: Respaldo = JSON.parse(readFileSync(archivo, "utf8"));
+  await limpiarExistente(c, r);
+  const p = r.propuesta;
+  await db
+    .update(propuestas)
+    .set({
+      estado: p.estado as string,
+      periodoId: p.periodoId as number,
+      asesorId: p.asesorId as number | null,
+      coordinadorId: p.coordinadorId as number | null,
+      titulo: p.titulo as string | null,
+      justificacionProceso: p.justificacionProceso as string | null,
+      enviadaEn: p.enviadaEn ? new Date(p.enviadaEn as string) : null,
+      fechaAprobacion: p.fechaAprobacion ? new Date(p.fechaAprobacion as string) : null,
+    })
+    .where(eq(propuestas.id, c.existente!.propuestaId));
+  await db.update(usuarios).set({ cohorte: r.usuario.cohorte }).where(eq(usuarios.id, r.usuario.id));
+  if (r.carta) await db.update(cartasAceptacion).set({ ...r.carta, bloqueada: r.carta.bloqueada ?? false }).where(eq(cartasAceptacion.propuestaId, c.existente!.propuestaId));
+  // La cohorte de demostración se quita si ya nadie la usa.
+  const [cohorte] = await db.select({ id: periodos.id }).from(periodos).where(eq(periodos.nombre, c.cohorte.nombre));
+  if (cohorte) {
+    const [uso] = filas<{ n: number }>(await db.execute(sql`SELECT count(*)::int AS n FROM propuestas WHERE periodo_id = ${cohorte.id}`));
+    if (!uso.n) {
+      await db.execute(sql`DELETE FROM cohorte_facultades WHERE periodo_id = ${cohorte.id}`);
+      await db.delete(periodos).where(eq(periodos.id, cohorte.id));
+    }
+  }
+  writeFileSync(archivo.replace(/\.json$/, `.restaurado-${Date.now()}.json`), JSON.stringify(r, null, 2));
+  const { unlinkSync } = await import("fs");
+  unlinkSync(archivo);
+  console.log(`Pasantía ${c.existente!.propuestaId} restaurada como estaba antes de la primera corrida.`);
+}
+
 // ── Limpieza ──
 
 async function eliminarSembrado(correo: string) {
@@ -160,7 +353,18 @@ async function eliminarSembrado(correo: string) {
 async function asegurarCohorte(c: ConfigPasantia) {
   if (c.cohorte.id) return c.cohorte.id;
   const [existe] = await db.select({ id: periodos.id }).from(periodos).where(eq(periodos.nombre, c.cohorte.nombre));
-  if (existe) return existe.id;
+  const id = existe?.id ?? (await crearCohorte(c));
+  // Configuración de la cohorte para la facultad del egresado (como la de su cohorte real: administración central).
+  if (c.cohorte.facultadId) {
+    await db.execute(sql`
+      INSERT INTO cohorte_facultades (periodo_id, facultad_id, administracion, coordinacion, admin_coordina)
+      SELECT ${id}, ${c.cohorte.facultadId}, 'central', 'sin_coordinador', false
+      WHERE NOT EXISTS (SELECT 1 FROM cohorte_facultades WHERE periodo_id = ${id} AND facultad_id = ${c.cohorte.facultadId})`);
+  }
+  return id;
+}
+
+async function crearCohorte(c: ConfigPasantia) {
   const [nueva] = await db
     .insert(periodos)
     .values({
@@ -179,6 +383,7 @@ async function asegurarCohorte(c: ConfigPasantia) {
       maxAprobacionFinal: "2026-10-20",
       finPeriodoAdministrativo: "2026-11-04",
       activo: false,
+      ...c.cohorte.fechas,
     })
     .returning({ id: periodos.id });
   console.log(`  Cohorte ${c.cohorte.nombre} creada (id ${nueva.id}).`);
@@ -231,6 +436,13 @@ async function faseInicio(c: ConfigPasantia, periodoId: number) {
     })
     .returning({ id: propuestas.id });
 
+  return faseInicioComun(c, u.id, p.id, t0);
+}
+
+/** Lo que comparten una pasantía nueva y una existente: documentos, asesor, carta, primer contacto e historial. */
+async function faseInicioComun(c: ConfigPasantia, usuarioId: number, propuestaId: number, t0: string) {
+  const u = { id: usuarioId };
+  const p = { id: propuestaId };
   // Documentos de la propuesta: revisiones del egresado y documentos firmados (se copian los PDF de demostración).
   await db.execute(sql`
     INSERT INTO documentos_propuesta (propuesta_id, tipo, archivo_url, nombre_archivo, subido_en)
@@ -249,8 +461,15 @@ async function faseInicio(c: ConfigPasantia, periodoId: number) {
     respondidoEn: en(mas(t0, 4), "14:00"),
   });
 
-  // Carta de aceptación (se copia el PDF y la firma de demostración con las fechas de esta pasantía).
-  await db.execute(sql`
+  // Carta de aceptación (se copia el PDF y la firma de demostración con las fechas de esta pasantía). Si la pasantía ya
+  // tiene carta, se conserva y solo se ajustan sus fechas.
+  const [cartaPrevia] = await db.select({ id: cartasAceptacion.id }).from(cartasAceptacion).where(eq(cartasAceptacion.propuestaId, p.id));
+  if (cartaPrevia) {
+    await db
+      .update(cartasAceptacion)
+      .set({ fechaEmision: mas(c.inicio, -21), fechaInicio: c.inicio, fechaFin: mas(c.inicio, 149), bloqueada: true })
+      .where(eq(cartasAceptacion.id, cartaPrevia.id));
+  } else await db.execute(sql`
     INSERT INTO cartas_aceptacion (propuesta_id, archivo_url, fecha_emision, fecha_inicio, fecha_fin, emisor_nombre, emisor_cargo, emisor_firma_url, bloqueada)
     SELECT ${p.id}, archivo_url, ${mas(c.inicio, -14)}, ${c.inicio}, ${mas(c.inicio, 149)}, emisor_nombre, emisor_cargo, emisor_firma_url, true
     FROM cartas_aceptacion WHERE propuesta_id = ${PROPUESTA_PLANTILLA_ID}`);
@@ -274,8 +493,13 @@ async function faseInicio(c: ConfigPasantia, periodoId: number) {
     WHERE i.propuesta_id = ${PROPUESTA_PLANTILLA_ID}`);
 
   await db.insert(historialEstados).values([
-    { propuestaId: p.id, de: "enviada", a: "coordinador_asignado", usuarioId: ADMIN_ID, creadoEn: en(mas(t0, 3), "09:00") },
-    { propuestaId: p.id, de: "coordinador_asignado", a: "solicitud_asesor_enviada", usuarioId: COORDINADOR_ID, creadoEn: en(mas(t0, 4), "08:30") },
+    // Sin coordinación (pasantía existente en una cohorte sin coordinador): la administración solicita el asesor directamente.
+    ...(c.existente
+      ? [{ propuestaId: p.id, de: "enviada", a: "asesor_solicitado_directo", usuarioId: ADMIN_ID, creadoEn: en(mas(t0, 4), "08:30") }]
+      : [
+          { propuestaId: p.id, de: "enviada", a: "coordinador_asignado", usuarioId: ADMIN_ID, creadoEn: en(mas(t0, 3), "09:00") },
+          { propuestaId: p.id, de: "coordinador_asignado", a: "solicitud_asesor_enviada", usuarioId: COORDINADOR_ID, creadoEn: en(mas(t0, 4), "08:30") },
+        ]),
     { propuestaId: p.id, de: "coordinador_asignado", a: "ajustes_solicitados", usuarioId: ASESOR_ID, creadoEn: en(mas(t0, 6), "10:00") },
     { propuestaId: p.id, de: "redactando", a: "ajustes_completados", usuarioId: u.id, creadoEn: en(mas(t0, 8), "17:00") },
     { propuestaId: p.id, de: "coordinador_asignado", a: "aprobada", usuarioId: ASESOR_ID, creadoEn: en(mas(t0, 9), "11:00") },
@@ -763,11 +987,12 @@ async function sembrarEnCurso(
     },
   ]);
 
-  // Solicitud de cambio pendiente: agregar una actividad en la última semana.
-  const ultimaSemana = plan[plan.length - 1];
+  // Solicitud de cambio pendiente: agregar una actividad en la última semana del período en curso (los cambios solo
+  // aplican al período actual).
+  const ultimaSemana = plan.filter((s) => s.periodo === revision.periodo).at(-1)!;
   const tituloPropuesto = "Elaboración del plan de mantenimiento del sistema";
   const justificacionCambio =
-    "El director médico solicitó que, además de las recomendaciones, se entregue un plan de mantenimiento del sistema para el área de informática.";
+    "El supervisor empresarial solicitó que, además de las recomendaciones, se entregue un plan de mantenimiento del sistema para el área de informática.";
   await db.insert(solicitudesCambioActividad).values({
     propuestaId: ids.propuestaId,
     tipo: "agregar",
@@ -830,9 +1055,9 @@ async function sembrarEnCurso(
 
 async function sembrar(c: ConfigPasantia, hoy: string) {
   console.log(`\n== Pasantía ${c.clave.toUpperCase()}: ${c.nombre}`);
-  await eliminarSembrado(c.correo);
+  if (!c.existente) await eliminarSembrado(c.correo);
   const periodoId = await asegurarCohorte(c);
-  const ids = await faseInicio(c, periodoId);
+  const ids = c.existente ? await prepararExistente(c, periodoId) : await faseInicio(c, periodoId);
   const { plan, acts } = await sembrarCronograma(c, ids);
   const periodosP = generarPeriodosPasantia(fechaLocalDesdeISO(c.inicio)).map((p) => ({ num: p.num, inicio: aISOLocal(p.inicio), fin: aISOLocal(p.fin) }));
   const [cohorte] = await db.select().from(periodos).where(eq(periodos.id, periodoId));
@@ -1072,6 +1297,13 @@ async function main() {
   const hoy = aISOLocal(new Date());
   if (cual === "a" || cual === "todos") await sembrar(PASANTIA_A, hoy);
   if (cual === "b" || cual === "todos") await sembrar(PASANTIA_B, hoy);
+  if (cual === "ana") {
+    // Asesor de su facultad (Ciencias Empresariales); su cohorte no tiene coordinación: la administración hace esos pasos.
+    ASESOR_ID = PASANTIA_ANA.existente!.asesorId;
+    COORDINADOR_ID = ADMIN_ID;
+    if (process.argv.includes("--restaurar")) return restaurarExistente(PASANTIA_ANA);
+    await sembrar(PASANTIA_ANA, hoy);
+  }
   console.log("\nListo. Contraseña de los usuarios sembrados: la misma del egresado de demostración.");
 }
 

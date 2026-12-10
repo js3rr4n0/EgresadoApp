@@ -9,6 +9,11 @@ import { confirmarRevision } from "@/app/actions/revisionPropuesta";
 import { fechaCortaSV, horaSV } from "@/lib/fechasTexto";
 import type { DocumentosIntegrante, EstadoRevision } from "@/lib/revisionPropuestaServidor";
 import TablaDocumentosEquipo from "./TablaDocumentosEquipo";
+import TarjetaPaso from "@/components/redaccion/TarjetaPaso";
+import PieRedaccion, { BOTON_PASO } from "@/components/redaccion/PieRedaccion";
+import Aviso from "@/components/ui/Aviso";
+import Seccion from "@/components/redaccion/Seccion";
+// EL4 (specs/REDACTAR_FECHAS_ELEMENTOS.md): marco, secciones y pie comunes, colores del sistema de diseño.
 
 export default function RevisionEnvio({
   propuestaId,
@@ -62,61 +67,44 @@ export default function RevisionEnvio({
   };
 
   return (
-    <div className="bg-white border border-border rounded-xl p-6 lg:p-8 shadow-sm space-y-8">
-      <div className="border-b border-border pb-4">
-        <h2 className="text-xl font-bold text-card-dark">Revisión y envío</h2>
-        <p className="text-sm text-muted mt-1">
-          Revisa el documento completo tal como lo recibirá la universidad. Para enviar, confirma que lo revisaste; si cambias algo después,
-          tendrás que confirmarlo de nuevo.
-        </p>
-      </div>
-
-      {error && <div className="p-4 bg-red-50 text-red-700 border border-red-200 rounded-lg text-sm font-medium">{error}</div>}
-
+    <TarjetaPaso
+      titulo="Revisión y envío"
+      descripcion="Revisa el documento completo tal como lo recibirá la universidad. Para enviar, confirma que lo revisaste; si cambias algo después, tendrás que confirmarlo de nuevo."
+    >
+      <div className="space-y-6">
       {/* Lo que falta */}
-      <section>
-        <h3 className="font-bold text-card-dark mb-2">Antes de enviar</h3>
-        {pendientes.length === 0 ? (
-          <p className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold text-green-800">
-            Todo lo necesario está completo.
-          </p>
-        ) : (
-          <ul className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 space-y-1.5 list-disc pl-8">
-            {pendientes.map((p, i) => <li key={i}>{p}</li>)}
-          </ul>
-        )}
-      </section>
+      {pendientes.length === 0 ? (
+        <Aviso tono="hecho" titulo="Todo lo necesario está completo." />
+      ) : (
+        <Aviso tono="atencion" titulo="Antes de enviar falta">
+          <ul className="list-disc space-y-1 pl-5">{pendientes.map((p, i) => <li key={i}>{p}</li>)}</ul>
+        </Aviso>
+      )}
 
-      {/* Documentos por integrante */}
-      <section>
-        <h3 className="font-bold text-card-dark mb-1">Documentos de soporte por integrante</h3>
-        <p className="text-xs text-muted mb-2">Cada integrante sube los suyos desde su panel principal.</p>
+      <Seccion titulo="Documentos de soporte por integrante" ayuda="Cada integrante sube los suyos desde su panel principal.">
         <TablaDocumentosEquipo equipo={equipo} />
-      </section>
+      </Seccion>
 
-      {/* Documento completo */}
-      <section>
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-          <h3 className="font-bold text-card-dark">Documento completo</h3>
-          <a href={urlDocumento} target="_blank" rel="noopener" className="text-xs font-bold text-brand-red hover:underline">
-            Abrir en otra pestaña
-          </a>
-        </div>
+      <Seccion
+        titulo="Documento completo"
+        accion={<a href={urlDocumento} target="_blank" rel="noopener" className={BOTON_PASO.chico}>Abrir en otra pestaña</a>}
+      >
         <iframe src={`${urlDocumento}&embebido=1`} title="Documento completo de la propuesta" className="w-full h-[70vh] rounded-lg border border-border bg-gray-50" />
-      </section>
+      </Seccion>
 
-      {/* Confirmación y envío */}
-      <section className="rounded-xl border border-border bg-gray-50 p-5 space-y-4">
+      {/* Confirmación */}
+      <Seccion titulo="Confirmación">
         {revision.cambioDespues && !confirmada && (
-          <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            La propuesta cambió después de tu última confirmación{revision.confirmadaEn ? ` (${fechaCortaSV(revision.confirmadaEn)}, ${horaSV(revision.confirmadaEn)})` : ""}.
-            Revisa el documento otra vez y confirma de nuevo.
-          </p>
+          <div className="mb-4">
+            <Aviso tono="atencion" titulo="La propuesta cambió después de tu última confirmación">
+              {revision.confirmadaEn ? `Confirmaste el ${fechaCortaSV(revision.confirmadaEn)}, ${horaSV(revision.confirmadaEn)}. ` : ""}Revisa el documento otra vez y confirma de nuevo.
+            </Aviso>
+          </div>
         )}
         <label className={`flex items-start gap-3 ${esLider && !bloqueada ? "cursor-pointer" : "cursor-not-allowed opacity-75"}`}>
           <input
             type="checkbox"
-            className="mt-1 h-4 w-4 accent-brand-red"
+            className="mt-1 h-4 w-4 accent-identidad"
             checked={confirmada}
             disabled={!esLider || bloqueada || guardando}
             onChange={(e) => alternar(e.target.checked)}
@@ -129,23 +117,24 @@ export default function RevisionEnvio({
             {!esLider && <span className="block text-xs text-muted">Lo confirma el líder del equipo.</span>}
           </span>
         </label>
-        <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-border">
-          <button type="button" onClick={() => router.push(`?id=${propuestaId}&step=${pasoAnterior}`)} className="px-4 py-2 text-sm font-bold text-muted hover:text-card-dark">
-            ← Paso anterior
+      </Seccion>
+
+      {error && <Aviso tono="urgente" titulo={error} />}
+      </div>
+
+      <PieRedaccion propuestaId={propuestaId} pasoAnterior={pasoAnterior}>
+        {esLider && (
+          <button
+            type="button"
+            onClick={enviar}
+            disabled={!puedeEnviar || enviando}
+            title={!confirmada ? "Primero confirma que revisaste el documento" : pendientes.length ? "Completa lo que falta antes de enviar" : undefined}
+            className={BOTON_PASO.principal}
+          >
+            {enviando ? "Enviando..." : "Enviar propuesta"}
           </button>
-          {esLider && (
-            <button
-              type="button"
-              onClick={enviar}
-              disabled={!puedeEnviar || enviando}
-              title={!confirmada ? "Primero confirma que revisaste el documento" : pendientes.length ? "Completa lo que falta antes de enviar" : undefined}
-              className="px-6 py-2.5 rounded-lg bg-brand-red hover:bg-brand-red-hover text-white font-bold text-sm shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {enviando ? "Enviando..." : "Enviar propuesta"}
-            </button>
-          )}
-        </div>
-      </section>
-    </div>
+        )}
+      </PieRedaccion>
+    </TarjetaPaso>
   );
 }

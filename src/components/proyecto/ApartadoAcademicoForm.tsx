@@ -12,6 +12,11 @@ import {
   type ContenidoApartado, type ContextoRevision, type OpcionesRevision, type ParteApartado, type Revision, type TipoApartado,
 } from "@/lib/fichas/apartadosAcademicos";
 import type { Espacio } from "@/lib/fichas/tipos";
+import TarjetaPaso from "@/components/redaccion/TarjetaPaso";
+import PieRedaccion, { BOTON_PASO } from "@/components/redaccion/PieRedaccion";
+import AvisoCaja from "@/components/ui/Aviso";
+import { CLASES_TONO } from "@/lib/tonos";
+// EL5 (specs/REDACTAR_FECHAS_ELEMENTOS.md): marco, pie y tonos comunes, como los demás pasos del protocolo.
 import { ParrafosCitados, ReferenciasRegistro, useFuentes } from "./FuentesCitas";
 import { FigurasParte, PropuestaApartado, TablasParte } from "./FigurasTablasParte";
 
@@ -30,12 +35,12 @@ interface Props {
 }
 
 const ESTILO_NIVEL: Record<Revision["nivel"], { icono: string; clase: string }> = {
-  falta: { icono: "✕", clase: "text-red-700 bg-red-50 border-red-200" },
-  aviso: { icono: "!", clase: "text-amber-800 bg-amber-50 border-amber-200" },
-  ok: { icono: "✓", clase: "text-emerald-800 bg-emerald-50 border-emerald-200" },
+  falta: { icono: "!", clase: `${CLASES_TONO.atencion.texto} ${CLASES_TONO.atencion.fondo} ${CLASES_TONO.atencion.borde}` },
+  aviso: { icono: "·", clase: `${CLASES_TONO.espera.texto} ${CLASES_TONO.espera.fondo} ${CLASES_TONO.espera.borde}` },
+  ok: { icono: "✓", clase: `${CLASES_TONO.hecho.texto} ${CLASES_TONO.hecho.fondo} ${CLASES_TONO.hecho.borde}` },
 };
 
-const campo = "w-full p-3 rounded-lg border border-border bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-red text-sm leading-relaxed disabled:opacity-75";
+const campo = "w-full p-3 rounded-lg border border-border bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-identidad text-sm leading-relaxed disabled:opacity-75";
 
 function Aviso({ r }: { r: Revision }) {
   const e = ESTILO_NIVEL[r.nivel];
@@ -60,7 +65,7 @@ export default function ApartadoAcademicoForm({
   const opciones = opcionesDeEspacio(espacio, etapa);
   const revisiones = useMemo(() => (tipo ? revisarApartado(tipo, contenido, opciones, contexto) : []), [tipo, contenido, opciones, contexto]);
 
-  if (!tipo) return <div className="p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm">El tipo de este apartado no existe en el catálogo.</div>;
+  if (!tipo) return <AvisoCaja tono="atencion" titulo="El tipo de este apartado no existe en el catálogo." />;
 
   const avance = avanceApartado(tipo, contenido);
   const faltas = revisiones.filter((r) => r.nivel === "falta").length;
@@ -90,53 +95,39 @@ export default function ApartadoAcademicoForm({
 
   return (
     <div className="grid xl:grid-cols-[minmax(0,1fr)_20rem] gap-4 items-start">
-      <div className="bg-white border border-border rounded-xl p-5 lg:p-7 shadow-sm min-w-0">
-        <div className="mb-5 border-b border-border pb-4 flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-brand-red">{tipo.nombre}</p>
-            <h2 className="text-xl font-bold text-card-dark">
-              {espacio.titulo} {!espacio.obligatorio && <span className="text-xs font-medium text-muted">(opcional)</span>}
-            </h2>
-            {espacio.descripcion && <p className="text-sm text-muted mt-1">{espacio.descripcion}</p>}
-          </div>
+      <div className="min-w-0">
+      <TarjetaPaso
+        titulo={`${espacio.titulo}${espacio.obligatorio ? "" : " (opcional)"}`}
+        descripcion={espacio.descripcion}
+        etiqueta={
           <div className="text-right shrink-0">
-            <p className="text-xs text-muted">Subapartados completos</p>
-            <p className="text-lg font-bold text-card-dark">{avance.completas}/{avance.total}</p>
-            <div className="w-28 h-1.5 bg-gray-100 rounded-full overflow-hidden" aria-hidden>
-              <div className="h-full bg-emerald-500" style={{ width: `${avance.total ? (avance.completas / avance.total) * 100 : 0}%` }} />
+            <p className="text-[11px] font-bold uppercase tracking-wide text-muted">{tipo.nombre}</p>
+            <p className="text-xs text-muted">Subapartados completos <strong className="text-card-dark">{avance.completas}/{avance.total}</strong></p>
+            <div className="ml-auto mt-1 w-28 h-1.5 bg-gray-100 rounded-full overflow-hidden" aria-hidden>
+              <div className={`h-full ${CLASES_TONO.hecho.solido}`} style={{ width: `${avance.total ? (avance.completas / avance.total) * 100 : 0}%` }} />
             </div>
           </div>
-        </div>
-
-        {aviso && <div className="mb-5 p-3 bg-blue-50 border border-blue-100 text-blue-900 rounded-lg text-sm">{aviso}</div>}
+        }
+      >
+        {aviso && <div className="mb-5"><AvisoCaja tono="espera" titulo={aviso} /></div>}
         {mensaje && (
-          <div role="status" className={`mb-5 p-3 rounded-lg text-sm font-medium border ${mensaje.tipo === "ok" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-red-50 text-red-600 border-red-200"}`}>{mensaje.texto}</div>
+          <div role="status" className="mb-5"><AvisoCaja tono={mensaje.tipo === "ok" ? "hecho" : "atencion"} titulo={mensaje.texto} /></div>
         )}
 
         <PropuestaApartado.Provider value={propuestaId}>
           <PartesApartado tipo={tipo} contenido={contenido} revisiones={revisiones} disabled={disabled} onCambiar={cambiar} />
         </PropuestaApartado.Provider>
 
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-border mt-8">
-          {pasoAnterior !== null ? (
-            <button type="button" onClick={() => router.push(hrefPaso(pasoAnterior))} className="px-4 py-2 text-sm font-bold text-muted hover:text-card-dark whitespace-nowrap cursor-pointer">
-              ← Volver al paso anterior
-            </button>
-          ) : <span />}
-          {!disabled && (
-            <div className="flex flex-wrap items-center justify-end gap-3">
-              {cambios && <span className="text-xs text-amber-700 whitespace-nowrap">Cambios sin guardar</span>}
-              <button type="button" disabled={pending} onClick={() => guardar(false)}
-                className="px-5 py-2.5 rounded-lg border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 font-bold text-sm whitespace-nowrap disabled:opacity-50 cursor-pointer">
-                Guardar borrador
-              </button>
-              <button type="button" disabled={pending} onClick={() => guardar(true)}
-                className="px-5 py-2.5 rounded-lg bg-brand-red hover:bg-brand-red-hover text-white font-bold text-sm shadow-sm whitespace-nowrap disabled:opacity-50 cursor-pointer">
-                {pending ? "Guardando…" : "Guardar y continuar"}
-              </button>
-            </div>
-          )}
-        </div>
+        <PieRedaccion propuestaId={propuestaId} pasoAnterior={pasoAnterior} bloqueado={disabled} hrefPaso={hrefPaso}>
+          {cambios && <span className={`text-xs whitespace-nowrap ${CLASES_TONO.espera.texto}`}>Cambios sin guardar</span>}
+          <button type="button" disabled={pending} onClick={() => guardar(false)} className={BOTON_PASO.secundario}>
+            Guardar borrador
+          </button>
+          <button type="button" disabled={pending} onClick={() => guardar(true)} className={BOTON_PASO.principal}>
+            {pending ? "Guardando…" : "Guardar y continuar"}
+          </button>
+        </PieRedaccion>
+      </TarjetaPaso>
       </div>
 
       <GuiaApartado tipo={tipo} contenido={contenido} revisiones={revisiones} opciones={opciones} disabled={disabled}
@@ -180,7 +171,7 @@ export function GuiaApartado({ tipo, contenido, revisiones, opciones, disabled, 
         <div className="mt-1.5 space-y-1">
           {tipo.autoevaluacion.map((a, i) => (
             <label key={i} className="flex items-start gap-2 text-xs text-gray-700">
-              <input type="checkbox" className="mt-0.5 accent-brand-red" checked={contenido.autoevaluacion.includes(i)} disabled={disabled} onChange={() => marcar(i)} />
+              <input type="checkbox" className="mt-0.5 accent-identidad" checked={contenido.autoevaluacion.includes(i)} disabled={disabled} onChange={() => marcar(i)} />
               <span>{a}</span>
             </label>
           ))}
@@ -241,7 +232,7 @@ function Subapartado({ n, parte: p, valor, disabled, onChange, revisiones }: {
   return (
     <div>
       <div className="flex items-start gap-2 mb-1">
-        <span className={`w-5 h-5 shrink-0 rounded-full text-[10px] font-bold flex items-center justify-center mt-0.5 ${vacia ? "bg-gray-100 text-gray-500" : revisiones.some((r) => r.nivel === "falta") ? "bg-amber-100 text-amber-800" : "bg-emerald-500 text-white"}`}>
+        <span className={`w-5 h-5 shrink-0 rounded-full text-[10px] font-bold flex items-center justify-center mt-0.5 ${vacia ? "bg-gray-100 text-gray-500" : revisiones.some((r) => r.nivel === "falta") ? `${CLASES_TONO.atencion.fondo} ${CLASES_TONO.atencion.texto}` : `${CLASES_TONO.hecho.solido} text-white`}`}>
           {vacia || revisiones.some((r) => r.nivel === "falta") ? n : "✓"}
         </span>
         <div className="min-w-0">
@@ -267,11 +258,11 @@ function Subapartado({ n, parte: p, valor, disabled, onChange, revisiones }: {
           <textarea id={id} rows={Math.max(4, Math.min(14, items.length + 2))} value={valor} disabled={disabled} onChange={(e) => onChange(e.target.value)}
             placeholder={p.formato === "referencias" ? "Apellido, A. A. (2020). Título del libro. Editorial." : "Uno por línea"} className={`${campo} ${p.formato === "referencias" ? "font-mono text-xs" : ""}`} />
           <div className="flex items-center justify-between text-xs text-muted mt-1">
-            <span className={(p.minItems && items.length < p.minItems) || (p.maxItems && items.length > p.maxItems) ? "text-amber-700 font-bold" : ""}>
+            <span className={(p.minItems && items.length < p.minItems) || (p.maxItems && items.length > p.maxItems) ? `${CLASES_TONO.atencion.texto} font-bold` : ""}>
               {items.length} {p.formato === "referencias" ? "referencia(s)" : "elemento(s)"}{rangoItems(p)} · uno por línea
             </span>
             {p.formato === "referencias" && !disabled && items.length > 1 && (
-              <button type="button" className="font-bold text-gray-600 hover:text-brand-red"
+              <button type="button" className="font-bold text-gray-600 hover:text-card-dark"
                 onClick={() => onChange([...items].sort((a, b) => a.localeCompare(b, "es", { sensitivity: "base" })).join("\n"))}>
                 Ordenar alfabéticamente
               </button>
@@ -284,7 +275,7 @@ function Subapartado({ n, parte: p, valor, disabled, onChange, revisiones }: {
       {p.formato === "tablas" && <TablasParte valor={valor} disabled={disabled} onChange={onChange} />}
 
       {(p.formato === "texto" || p.formato === "pregunta") && (
-        <div className={`flex justify-between text-xs mt-1 ${bajo ? "text-red-600 font-bold" : sobre ? "text-amber-700 font-bold" : "text-muted"}`}>
+        <div className={`flex justify-between text-xs mt-1 ${bajo || sobre ? `${CLASES_TONO.atencion.texto} font-bold` : "text-muted"}`}>
           <span>{p.min && p.max ? `Entre ${p.min} y ${p.max} palabras` : p.min ? `Al menos ${p.min} palabras` : p.max ? `Hasta ${p.max} palabras` : ""}</span>
           <span>{cuenta} palabra{cuenta === 1 ? "" : "s"}</span>
         </div>
@@ -322,12 +313,12 @@ function TablaParte({ parte: p, valor, disabled, onChange }: { parte: ParteApart
                 <td key={j} className="p-1 border-b border-border min-w-36">
                   <textarea aria-label={`${columnas[j]}, fila ${i + 1}`} rows={2} value={celda} disabled={disabled}
                     onChange={(e) => guardar(lista.map((x, k) => (k === i ? x.map((y, m) => (m === j ? e.target.value : y)) : x)))}
-                    className="w-full p-1.5 rounded border border-transparent hover:border-border focus:border-brand-red focus:outline-none text-xs bg-transparent" />
+                    className="w-full p-1.5 rounded border border-transparent hover:border-border focus:border-identidad focus:outline-none text-xs bg-transparent" />
                 </td>
               ))}
               {!disabled && (
                 <td className="p-1 border-b border-border text-center">
-                  <button type="button" aria-label={`Quitar fila ${i + 1}`} onClick={() => guardar(lista.filter((_, k) => k !== i))} className="text-gray-400 hover:text-red-700 font-bold">✕</button>
+                  <button type="button" aria-label={`Quitar fila ${i + 1}`} onClick={() => guardar(lista.filter((_, k) => k !== i))} className="text-gray-400 hover:text-card-dark font-bold">✕</button>
                 </td>
               )}
             </tr>
@@ -336,9 +327,9 @@ function TablaParte({ parte: p, valor, disabled, onChange }: { parte: ParteApart
       </table>
       <div className="flex items-center justify-between mt-1.5 text-xs">
         {!disabled && (!p.maxItems || lista.length < p.maxItems)
-          ? <button type="button" onClick={() => guardar([...lista, columnas.map(() => "")])} className="font-bold text-gray-600 hover:text-brand-red">+ Agregar fila</button>
+          ? <button type="button" onClick={() => guardar([...lista, columnas.map(() => "")])} className="font-bold text-gray-600 hover:text-card-dark">+ Agregar fila</button>
           : <span />}
-        <span className={`text-muted ${(p.maxItems && conTexto > p.maxItems) || (p.minItems && conTexto < p.minItems) ? "text-amber-700 font-bold" : ""}`}>{conTexto} fila(s){rangoItems(p)}</span>
+        <span className={`text-muted ${(p.maxItems && conTexto > p.maxItems) || (p.minItems && conTexto < p.minItems) ? `${CLASES_TONO.atencion.texto} font-bold` : ""}`}>{conTexto} fila(s){rangoItems(p)}</span>
       </div>
     </div>
   );
@@ -357,14 +348,14 @@ export function CapituloApartado({ espacio, contenido, disabled, onChange, conte
   const c = useMemo(() => (tipo ? leerApartado(tipo, contenido) : null), [tipo, contenido]);
   const opciones = opcionesDeEspacio(espacio, "informe_final");
   const revisiones = useMemo(() => (tipo && c ? revisarApartado(tipo, c, opciones, contexto) : []), [tipo, c, opciones, contexto]);
-  if (!tipo || !c) return <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">El tipo de este apartado no existe en el catálogo.</div>;
+  if (!tipo || !c) return <AvisoCaja tono="atencion" titulo="El tipo de este apartado no existe en el catálogo." />;
   const avance = avanceApartado(tipo, c);
   const cambiar = (nuevo: ContenidoApartado) => onChange(guardarComoTexto(nuevo));
   return (
     <div className="grid xl:grid-cols-[minmax(0,1fr)_18rem] gap-4 items-start">
       <div className="min-w-0 space-y-3">
         <div className="flex items-center justify-between gap-3 text-xs text-muted">
-          <span className="font-bold uppercase tracking-wide text-brand-red">{tipo.nombre}</span>
+          <span className="font-bold uppercase tracking-wide text-muted">{tipo.nombre}</span>
           <span>Subapartados completos: <strong className="text-card-dark">{avance.completas}/{avance.total}</strong></span>
         </div>
         <PropuestaApartado.Provider value={propuestaId ?? null}>

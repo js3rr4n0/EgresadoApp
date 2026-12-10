@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
+import { nombrePeriodoDesde } from "@/lib/periodosPasantia";
 import {
   empresas,
   supervisores,
@@ -502,12 +503,15 @@ export default async function PrintPropuestaPage({
                   )}
                 </section>
 
-                <section className="print:break-inside-avoid mb-6">
-                  <h3 className="text-lg font-bold text-gray-800 mb-2 uppercase">5. Justificación del Proyecto</h3>
-                  <div className="text-sm border p-4 rounded bg-gray-50 whitespace-pre-wrap">
-                    {propuesta.justificacionProceso || <span className="italic text-gray-500">Pendiente</span>}
-                  </div>
-                </section>
+                {/* RP4: la pasantía ya no pide justificación; solo se imprime si una propuesta anterior la tiene */}
+                {propuesta.justificacionProceso && (
+                  <section className="print:break-inside-avoid mb-6">
+                    <h3 className="text-lg font-bold text-gray-800 mb-2 uppercase">5. Justificación del proceso</h3>
+                    <div className="text-sm border p-4 rounded bg-gray-50 whitespace-pre-wrap">
+                      {propuesta.justificacionProceso}
+                    </div>
+                  </section>
+                )}
               </div>
             </div>
 
@@ -574,20 +578,11 @@ export default async function PrintPropuestaPage({
                             <th className="py-1 px-1.5 text-center w-12 border-r border-slate-700">Cód.</th>
                             <th className="py-1 px-2 text-left w-2/5 border-r border-slate-700">Actividad</th>
                              {Array.from(new Set(actividadesList.map((a) => a.periodo))).map((pNum) => {
-                              const startDate = carta?.fechaInicio || propuesta.fechaAprobacion || propuesta.enviadaEn;
-                              let baseDate = new Date();
-                              if (startDate) {
-                                const d = new Date(startDate);
-                                if (!isNaN(d.getTime())) baseDate = d;
-                              }
-                              const target = new Date(baseDate.getFullYear(), baseDate.getMonth() + (pNum - 1), 1);
-                              const mName = target.toLocaleDateString("es-SV", { month: "long" });
-                              const mCap = mName.charAt(0).toUpperCase() + mName.slice(1);
-                              const monthYearStr = `${mCap} ${target.getFullYear()}`;
+                              const monthYearStr = nombrePeriodoDesde(carta?.fechaInicio || propuesta.fechaAprobacion || propuesta.enviadaEn, pNum);
 
                               return (
                                 <th key={pNum} colSpan={4} className="py-1 px-1 text-center border-r border-slate-700 bg-slate-900 font-extrabold">
-                                  <div className="text-[9px] text-white font-extrabold">MES {pNum}</div>
+                                  <div className="text-[9px] text-white font-extrabold">PERÍODO {pNum}</div>
                                   <div className="text-[8px] text-rose-300 font-semibold uppercase tracking-normal">
                                     ({monthYearStr})
                                   </div>

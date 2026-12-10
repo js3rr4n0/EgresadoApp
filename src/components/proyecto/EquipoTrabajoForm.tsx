@@ -3,10 +3,15 @@
 // Paso «Equipo de trabajo» (specs/REDACTAR_PROPUESTA_AJUSTES.md, R1): antes de la portada se decide si el proyecto o la
 // investigación es individual o en grupo, porque eso define cómo se comporta la ficha (cantidad de objetivos, firmas,
 // documentos por integrante). Siempre se puede volver a este paso para agregar o quitar integrantes.
-// La sección de integrantes salió de ProyectoPortadaForm sin cambiar su comportamiento.
+// La sección de integrantes salió de la portada de proyecto (hoy redaccion/PortadaElemento) sin cambiar su comportamiento.
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import TarjetaPaso from "@/components/redaccion/TarjetaPaso";
+import PieRedaccion, { BOTON_PASO } from "@/components/redaccion/PieRedaccion";
+import Aviso from "@/components/ui/Aviso";
+import Etiqueta from "@/components/ui/Etiqueta";
+// EL4 (specs/REDACTAR_FECHAS_ELEMENTOS.md): marco y pie comunes, colores del sistema de diseño.
 import {
   invitarIntegrante,
   expulsarIntegrante,
@@ -32,10 +37,10 @@ function Opcion({ activo, bloqueado, titulo, texto, onClick }: { activo: boolean
       type="button"
       onClick={onClick}
       disabled={bloqueado && !activo}
-      className={`text-left rounded-xl border p-4 transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${activo ? "border-brand-red bg-red-50/40 ring-1 ring-brand-red" : "border-border bg-white hover:border-gray-400"}`}
+      className={`text-left rounded-xl border p-4 transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${activo ? "border-identidad bg-identidad-suave ring-1 ring-identidad" : "border-border bg-white hover:border-gray-400"}`}
     >
       <span className="flex items-center gap-2">
-        <span className={`w-4 h-4 rounded-full border-2 shrink-0 ${activo ? "border-brand-red bg-brand-red shadow-[inset_0_0_0_2px_white]" : "border-gray-300"}`} />
+        <span className={`w-4 h-4 rounded-full border-2 shrink-0 ${activo ? "border-identidad bg-identidad shadow-[inset_0_0_0_2px_white]" : "border-gray-300"}`} />
         <span className="font-bold text-gray-800">{titulo}</span>
       </span>
       <span className="block text-xs text-muted mt-1 pl-6">{texto}</span>
@@ -151,22 +156,13 @@ export default function EquipoTrabajoForm({
     : { nombre: memberInfo?.liderNombre ?? "", carnet: memberInfo?.liderCarnet ?? null };
 
   return (
-    <div className="bg-white border border-border rounded-xl p-6 lg:p-8 shadow-sm">
-      <div className="mb-6 border-b border-border pb-4 flex justify-between items-start gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-card-dark">Equipo de trabajo</h2>
-          <p className="text-sm text-muted">
-            Decide si {isInvestigacion ? "la investigación" : "el proyecto"} será individual o en grupo. Puedes volver a este paso más adelante para
-            agregar o quitar integrantes.
-          </p>
-        </div>
-        {!isLeader && memberInfo && (
-          <span className="shrink-0 bg-amber-50 text-amber-800 text-xs px-3 py-1.5 rounded-lg border border-amber-200 font-bold">Modo lectura (integrante)</span>
-        )}
-      </div>
-
-      {error && <div className="mb-6 p-4 bg-red-50 text-red-700 border border-red-200 rounded-lg text-sm font-medium">{error}</div>}
-      {success && <div className="mb-6 p-4 bg-green-50 text-green-800 border border-green-200 rounded-lg text-sm font-medium">{success}</div>}
+    <TarjetaPaso
+      titulo="Equipo de trabajo"
+      descripcion={`Decide si ${isInvestigacion ? "la investigación" : "el proyecto"} será individual o en grupo. Puedes volver a este paso más adelante para agregar o quitar integrantes.`}
+      etiqueta={!isLeader && memberInfo ? <Etiqueta tono="espera">Integrante del equipo: lo edita el líder</Etiqueta> : undefined}
+    >
+      {error && <div className="mb-6"><Aviso tono="urgente" titulo={error} /></div>}
+      {success && <div className="mb-6"><Aviso tono="hecho" titulo={success} /></div>}
 
       {!isLeader && memberInfo && (
         <div className="mb-6 p-4 bg-gray-50 border border-border rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -177,7 +173,7 @@ export default function EquipoTrabajoForm({
               editas los campos.
             </p>
           </div>
-          <button onClick={handleLeaveGroup} type="button" className="shrink-0 border border-red-300 text-red-700 hover:bg-red-50 font-bold text-xs px-4 py-2 rounded-lg transition-colors">
+          <button onClick={handleLeaveGroup} type="button" className={`shrink-0 ${BOTON_PASO.chico}`}>
             Salir del grupo
           </button>
         </div>
@@ -189,9 +185,9 @@ export default function EquipoTrabajoForm({
         <Opcion activo={modo === "grupo"} bloqueado={!editable} onClick={() => setModo("grupo")} titulo="En grupo" texto="Invitas a otros egresados con su carnet o correo; cada uno acepta la invitación desde su panel." />
       </div>
       {modo === "individual" && vigentes.length > 0 && (
-        <p className="mb-6 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
-          Tienes integrantes en el equipo. Para trabajar de forma individual, retíralos primero.
-        </p>
+        <div className="mb-6">
+          <Aviso tono="atencion" titulo="Tienes integrantes en el equipo">Para trabajar de forma individual, retíralos primero.</Aviso>
+        </div>
       )}
 
       {modo === "individual" ? (
@@ -208,12 +204,12 @@ export default function EquipoTrabajoForm({
                 value={invitingInput}
                 onChange={(e) => setInvitingInput(e.target.value)}
                 placeholder="Carnet o correo del egresado (Ej: 2020-PM-605 o correo@ejemplo.com)"
-                className="flex-1 w-full px-4 py-2 rounded-lg border border-border bg-white text-sm focus:ring-2 focus:ring-brand-red focus:outline-none"
+                className="flex-1 w-full px-4 py-2 rounded-lg border border-border bg-white text-sm focus:ring-2 focus:ring-identidad/20 focus:border-identidad focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={inviting || !invitingInput.trim()}
-                className="w-full sm:w-auto bg-gray-800 hover:bg-gray-900 text-white font-bold text-sm px-5 py-2 rounded-lg transition-colors shrink-0 disabled:opacity-50"
+                className={`w-full sm:w-auto shrink-0 justify-center ${BOTON_PASO.secundario}`}
               >
                 {inviting ? "Enviando..." : "Añadir integrante"}
               </button>
@@ -233,10 +229,10 @@ export default function EquipoTrabajoForm({
               <tbody className="divide-y divide-border">
                 <tr className="bg-gray-50/50">
                   <td className="px-5 py-3.5 font-bold text-card-dark">
-                    {lider.nombre} <span className="ml-2 text-[11px] bg-brand-red text-white px-2 py-0.5 rounded font-semibold">Líder {isInvestigacion ? "de la investigación" : "del proyecto"}</span>
+                    {lider.nombre} <span className="ml-2 rounded border border-border bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-700">Líder {isInvestigacion ? "de la investigación" : "del proyecto"}</span>
                   </td>
                   <td className="px-5 py-3.5 text-muted">{lider.carnet || "N/A"}</td>
-                  <td className="px-5 py-3.5"><span className="text-xs font-bold px-2.5 py-1 rounded-full bg-green-100 text-green-800">Aceptado</span></td>
+                  <td className="px-5 py-3.5"><Etiqueta tono="hecho">Aceptado</Etiqueta></td>
                   {editable && <td className="px-5 py-3.5 text-right text-xs text-muted">Creador</td>}
                 </tr>
                 {teamMembers.map((m) => (
@@ -248,22 +244,22 @@ export default function EquipoTrabajoForm({
                     </td>
                     <td className="px-5 py-3.5">
                       {m.estado === "aceptado" ? (
-                        <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-green-100 text-green-800">Aceptado</span>
+                        <Etiqueta tono="hecho">Aceptado</Etiqueta>
                       ) : m.estado === "pendiente" ? (
-                        <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Invitación pendiente</span>
+                        <Etiqueta tono="espera">Invitación pendiente</Etiqueta>
                       ) : (
-                        <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-red-100 text-red-800">Rechazado</span>
+                        <Etiqueta tono="cerrado">Rechazado</Etiqueta>
                       )}
                     </td>
                     {editable && (
                       <td className="px-5 py-3.5 text-right">
                         <div className="flex items-center justify-end gap-3">
                           {m.estado === "aceptado" && (
-                            <button onClick={() => handleTransferir(m.egresadoId, m.nombreCompleto)} type="button" className="text-gray-600 hover:text-brand-red font-semibold text-xs hover:underline" title="Transferir el rol de líder a este integrante">
+                            <button onClick={() => handleTransferir(m.egresadoId, m.nombreCompleto)} type="button" className="text-gray-600 hover:text-gray-900 font-semibold text-xs hover:underline" title="Transferir el rol de líder a este integrante">
                               Transferir rol
                             </button>
                           )}
-                          <button onClick={() => handleExpulsar(m.id)} type="button" className="text-red-600 hover:text-red-800 font-bold text-xs hover:underline">
+                          <button onClick={() => handleExpulsar(m.id)} type="button" className="text-gray-600 hover:text-gray-900 font-bold text-xs hover:underline">
                             Quitar
                           </button>
                         </div>
@@ -298,12 +294,12 @@ export default function EquipoTrabajoForm({
                     type="button"
                     onClick={handleRatificar}
                     disabled={ratifying}
-                    className="w-full sm:w-auto bg-green-700 hover:bg-green-800 text-white font-bold text-xs px-4 py-2.5 rounded-lg transition-colors disabled:opacity-50"
+                    className={`w-full sm:w-auto justify-center ${BOTON_PASO.secundario}`}
                   >
                     {ratifying ? "Ratificando..." : "Ratificar versión actual"}
                   </button>
                   {(!isLeader || teamMembers.length > 0) && (
-                    <button type="button" onClick={handleLeaveGroup} className="w-full sm:w-auto border border-red-300 text-red-700 hover:bg-red-50 font-semibold text-xs px-3 py-2.5 rounded-lg transition-colors">
+                    <button type="button" onClick={handleLeaveGroup} className={`w-full sm:w-auto justify-center ${BOTON_PASO.chico}`}>
                       Retirarse del equipo
                     </button>
                   )}
@@ -317,13 +313,11 @@ export default function EquipoTrabajoForm({
                   </p>
                   <ul className="flex flex-wrap gap-2">
                     {firmas.miembros.map((m) => (
-                      <li
-                        key={m.usuarioId}
-                        className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${m.firmado ? "bg-green-50 text-green-800 border-green-200" : m.vencida ? "bg-amber-50 text-amber-800 border-amber-200" : "bg-white text-gray-600 border-border"}`}
-                      >
-                        {m.nombre}
-                        {m.esLider ? " (líder)" : ""}
-                        <span className="font-normal"> · {m.firmado ? "firmó" : m.vencida ? "debe volver a firmar" : "falta firmar"}</span>
+                      <li key={m.usuarioId}>
+                        <Etiqueta tono={m.firmado ? "hecho" : m.vencida ? "atencion" : "espera"}>
+                          {m.nombre}
+                          {m.esLider ? " (líder)" : ""} · {m.firmado ? "firmó" : m.vencida ? "debe volver a firmar" : "falta firmar"}
+                        </Etiqueta>
                       </li>
                     ))}
                   </ul>
@@ -334,17 +328,16 @@ export default function EquipoTrabajoForm({
         </div>
       )}
 
-      <div className="flex justify-end mt-8 pt-6 border-t border-border">
+      <PieRedaccion propuestaId={propuestaId} pasoAnterior={null}>
         <button
           type="button"
           onClick={() => router.push(`?id=${propuestaId}&step=${pasoSiguiente}`)}
           disabled={editable && modo === "individual" && vigentes.length > 0}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-brand-red hover:bg-brand-red-hover text-white font-bold text-sm transition-colors disabled:opacity-50"
+          className={BOTON_PASO.principal}
         >
           Continuar a la portada
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
         </button>
-      </div>
-    </div>
+      </PieRedaccion>
+    </TarjetaPaso>
   );
 }

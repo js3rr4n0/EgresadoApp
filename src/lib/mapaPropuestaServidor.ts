@@ -183,7 +183,7 @@ export async function mapaPropuesta(propuestaId: number): Promise<PasoMapa[]> {
     clave: "ejecucion",
     titulo: "En ejecución",
     fecha: iso(ejecucion?.creadoEn),
-    detalle: ejecucion ? "La coordinación dio inicio a la ejecución." : null,
+    detalle: ejecucion ? (sinCoordinador || !p.coordinadorId ? "Se dio inicio a la ejecución." : "La coordinación dio inicio a la ejecución.") : null,
     eventos: [],
     hecho: estado === "en_ejecucion",
   });

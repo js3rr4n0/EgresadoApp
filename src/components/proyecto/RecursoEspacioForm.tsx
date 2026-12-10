@@ -24,6 +24,10 @@ import { notaImagen, validarOrigenImagen } from "@/lib/fuenteImagen";
 import { MAX_CARACTERES_LEYENDA } from "@/lib/reglasRegistroActividad";
 import { reducirImagen } from "@/lib/reducirImagen";
 import { openDocument } from "@/lib/pdfViewer";
+import TarjetaPaso from "@/components/redaccion/TarjetaPaso";
+import PieRedaccion, { BOTON_PASO } from "@/components/redaccion/PieRedaccion";
+import Aviso from "@/components/ui/Aviso";
+// EL4 (specs/REDACTAR_FECHAS_ELEMENTOS.md): marco y pie comunes, colores del sistema de diseño.
 
 interface Props {
   propuestaId: number;
@@ -37,7 +41,7 @@ interface Props {
   hrefPaso?: (n: number) => string;
 }
 
-const campo = "w-full p-2.5 rounded-lg border border-border bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-red text-sm disabled:opacity-75";
+const campo = "w-full p-2.5 rounded-lg border border-border bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-identidad/20 focus:border-identidad text-sm disabled:opacity-75";
 
 export default function RecursoEspacioForm({ propuestaId, espacio, initialData, isLocked, isReadOnly = false, pasoSiguiente, pasoAnterior, hrefPaso }: Props) {
   const router = useRouter();
@@ -124,18 +128,9 @@ export default function RecursoEspacioForm({ propuestaId, espacio, initialData, 
     !!archivo && (espacio.elemento !== "imagen" || (leyenda.trim().length >= 3 && (!pedirOrigen || validarOrigenImagen(origen.origen, origen.fuente).length === 0)));
 
   return (
-    <div className="bg-white border border-border rounded-xl p-6 lg:p-8 shadow-sm">
-      <div className="mb-6 border-b border-border pb-4">
-        <h2 className="text-xl font-bold text-card-dark">
-          {espacio.titulo} {espacio.obligatorio ? <span className="text-red-500">*</span> : <span className="text-xs font-medium text-muted">(opcional)</span>}
-        </h2>
-        {espacio.descripcion && <p className="text-sm text-muted mt-1">{espacio.descripcion}</p>}
-        {espacio.ayuda && <p className="text-xs text-muted mt-1">{espacio.ayuda}</p>}
-        <ul className="mt-2 text-xs text-gray-600 list-disc pl-5">{reglasRecurso(espacio).map((r) => <li key={r}>{r}</li>)}</ul>
-      </div>
-
-      {error && <div className="mb-6 p-4 bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm font-medium">{error}</div>}
-      {success && <div className="mb-6 p-4 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-sm font-medium">{success}</div>}
+    <TarjetaPaso titulo={`${espacio.titulo}${espacio.obligatorio ? "" : " (opcional)"}`} descripcion={espacio.descripcion}>
+      {espacio.ayuda && <p className="mb-2 text-xs text-muted">{espacio.ayuda}</p>}
+      <ul className="mb-6 text-xs text-gray-600 list-disc pl-5">{reglasRecurso(espacio).map((r) => <li key={r}>{r}</li>)}</ul>
 
       <div className="space-y-4">
         {espacio.elemento === "lista" && (
@@ -144,11 +139,11 @@ export default function RecursoEspacioForm({ propuestaId, espacio, initialData, 
               <div key={i} className="flex items-center gap-2">
                 <span className="text-xs font-bold text-muted w-6 text-right">{i + 1}.</span>
                 <input aria-label={`Elemento ${i + 1}`} value={t} disabled={disabled} onChange={(e) => setLista(lista.map((x, k) => (k === i ? e.target.value : x)))} className={campo} />
-                {!disabled && <button type="button" onClick={() => setLista(lista.filter((_, k) => k !== i))} className="text-xs font-bold text-red-600 hover:underline">Quitar</button>}
+                {!disabled && <button type="button" onClick={() => setLista(lista.filter((_, k) => k !== i))} className="text-xs font-bold text-gray-600 hover:text-gray-900 hover:underline">Quitar</button>}
               </div>
             ))}
             {!disabled && lista.length < max && (
-              <button type="button" onClick={() => setLista([...lista, ""])} className="text-sm font-bold text-brand-red hover:underline">+ Agregar elemento</button>
+              <button type="button" onClick={() => setLista([...lista, ""])} className={BOTON_PASO.chico}>+ Agregar elemento</button>
             )}
           </div>
         )}
@@ -175,12 +170,12 @@ export default function RecursoEspacioForm({ propuestaId, espacio, initialData, 
                         <td key={c} className="px-1 py-1">
                           <textarea aria-label={`${c}, fila ${i + 1}`} rows={2} value={f[j] ?? ""} disabled={disabled}
                             onChange={(e) => setFilas(filas.map((x, k) => (k === i ? columnas.map((_, m) => (m === j ? e.target.value : x[m] ?? "")) : x)))}
-                            className="w-full p-2 rounded-md border border-border bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-red text-sm disabled:opacity-75" />
+                            className="w-full p-2 rounded-md border border-border bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-identidad/20 focus:border-identidad text-sm disabled:opacity-75" />
                         </td>
                       ))}
                       {!disabled && (
                         <td className="px-1 py-1 text-center">
-                          <button type="button" onClick={() => setFilas(filas.filter((_, k) => k !== i))} className="text-xs font-bold text-red-600 hover:underline">Quitar</button>
+                          <button type="button" onClick={() => setFilas(filas.filter((_, k) => k !== i))} className="text-xs font-bold text-gray-600 hover:text-gray-900 hover:underline">Quitar</button>
                         </td>
                       )}
                     </tr>
@@ -189,7 +184,7 @@ export default function RecursoEspacioForm({ propuestaId, espacio, initialData, 
               </table>
             </div>
             {!disabled && filas.length < max && (
-              <button type="button" onClick={() => setFilas([...filas, columnas.map(() => "")])} className="text-sm font-bold text-brand-red hover:underline">+ Agregar fila</button>
+              <button type="button" onClick={() => setFilas([...filas, columnas.map(() => "")])} className={BOTON_PASO.chico}>+ Agregar fila</button>
             )}
           </div>
         )}
@@ -202,11 +197,11 @@ export default function RecursoEspacioForm({ propuestaId, espacio, initialData, 
                   onChange={(e) => setEnlaces(enlaces.map((y, k) => (k === i ? { ...y, url: e.target.value } : y)))} className={campo} />
                 <input aria-label={`Descripción del enlace ${i + 1}`} placeholder="Qué es (video, repositorio, sitio…)" value={x.descripcion} disabled={disabled}
                   onChange={(e) => setEnlaces(enlaces.map((y, k) => (k === i ? { ...y, descripcion: e.target.value } : y)))} className={campo} />
-                {!disabled && <button type="button" onClick={() => setEnlaces(enlaces.filter((_, k) => k !== i))} className="text-xs font-bold text-red-600 hover:underline">Quitar</button>}
+                {!disabled && <button type="button" onClick={() => setEnlaces(enlaces.filter((_, k) => k !== i))} className="text-xs font-bold text-gray-600 hover:text-gray-900 hover:underline">Quitar</button>}
               </div>
             ))}
             {!disabled && enlaces.length < max && (
-              <button type="button" onClick={() => setEnlaces([...enlaces, { url: "", descripcion: "" }])} className="text-sm font-bold text-brand-red hover:underline">+ Agregar enlace</button>
+              <button type="button" onClick={() => setEnlaces([...enlaces, { url: "", descripcion: "" }])} className={BOTON_PASO.chico}>+ Agregar enlace</button>
             )}
           </div>
         )}
@@ -231,11 +226,11 @@ export default function RecursoEspacioForm({ propuestaId, espacio, initialData, 
                           {nota.length > 0 && <p className="text-xs text-muted">{nota.map((s, k) => (s.cursiva ? <em key={k}>{s.texto}</em> : <span key={k}>{s.texto}</span>))}</p>}
                         </>
                       ) : (
-                        <button type="button" onClick={() => openDocument(arc.url, arc.nombre)} className="text-sm font-bold text-brand-red hover:underline break-all text-left">
+                        <button type="button" onClick={() => openDocument(arc.url, arc.nombre)} className="text-sm font-bold text-gray-800 hover:underline break-all text-left">
                           {arc.nombre}
                         </button>
                       )}
-                      {!disabled && <button type="button" disabled={pending} onClick={() => quitar(i)} className="text-xs font-bold text-red-600 hover:underline">Quitar</button>}
+                      {!disabled && <button type="button" disabled={pending} onClick={() => quitar(i)} className="text-xs font-bold text-gray-600 hover:text-gray-900 hover:underline">Quitar</button>}
                     </li>
                   );
                 })}
@@ -255,7 +250,7 @@ export default function RecursoEspacioForm({ propuestaId, espacio, initialData, 
                   </>
                 )}
                 <button type="button" disabled={!listoAdjuntar || pending} onClick={adjuntar}
-                  className="px-4 py-2 rounded-lg bg-brand-red hover:bg-brand-red-hover text-white font-bold text-sm disabled:opacity-50">
+                  className={BOTON_PASO.secundario}>
                   {pending ? "Adjuntando..." : "Adjuntar"}
                 </button>
               </div>
@@ -263,31 +258,22 @@ export default function RecursoEspacioForm({ propuestaId, espacio, initialData, 
           </>
         )}
 
-        {problemas.length > 0 && !disabled && <p className="text-xs text-amber-800 font-semibold">Para continuar: {problemas.join(" ")}</p>}
-
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-border mt-8">
-          {pasoAnterior !== null ? (
-            <button type="button" onClick={() => router.push(ir(pasoAnterior))}
-              className="px-4 py-2 text-sm font-bold text-muted hover:text-card-dark transition-colors cursor-pointer">
-              ← Volver al paso anterior
-            </button>
-          ) : <span />}
-          {!disabled && (
-            <div className="flex items-center gap-3">
-              {editable && (
-                <button type="button" disabled={pending} onClick={() => guardar(false)}
-                  className="px-5 py-2.5 rounded-lg border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 font-bold text-sm transition-colors disabled:opacity-50 cursor-pointer">
-                  Guardar Borrador
-                </button>
-              )}
-              <button type="button" disabled={pending} onClick={() => guardar(true)}
-                className="px-5 py-2.5 rounded-lg bg-brand-red hover:bg-brand-red-hover text-white font-bold text-sm transition-colors shadow-sm disabled:opacity-50 cursor-pointer">
-                {pending ? "Guardando..." : editable ? "Guardar y Continuar" : "Continuar"}
-              </button>
-            </div>
-          )}
-        </div>
       </div>
-    </div>
+
+      {problemas.length > 0 && !disabled && <div className="mt-6"><Aviso tono="atencion" titulo="Para continuar">{problemas.join(" ")}</Aviso></div>}
+      {error && <div className="mt-6"><Aviso tono="urgente" titulo={error} /></div>}
+      {success && <div className="mt-6"><Aviso tono="hecho" titulo={success} /></div>}
+
+      <PieRedaccion propuestaId={propuestaId} pasoAnterior={pasoAnterior} bloqueado={disabled} hrefPaso={ir}>
+        {editable && (
+          <button type="button" disabled={pending} onClick={() => guardar(false)} className={BOTON_PASO.secundario}>
+            Guardar borrador
+          </button>
+        )}
+        <button type="button" disabled={pending} onClick={() => guardar(true)} className={BOTON_PASO.principal}>
+          {pending ? "Guardando..." : editable ? "Guardar y continuar" : "Continuar"}
+        </button>
+      </PieRedaccion>
+    </TarjetaPaso>
   );
 }

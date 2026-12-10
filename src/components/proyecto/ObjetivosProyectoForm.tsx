@@ -4,6 +4,12 @@ import { useState } from "react";
 import { saveObjetivosProyecto } from "@/app/actions/proyecto";
 import { useRouter } from "next/navigation";
 import BarraFortaleza from "@/components/fortaleza/BarraFortaleza";
+import TarjetaPaso from "@/components/redaccion/TarjetaPaso";
+import PieRedaccion, { BOTON_PASO } from "@/components/redaccion/PieRedaccion";
+import Aviso from "@/components/ui/Aviso";
+import Etiqueta from "@/components/ui/Etiqueta";
+import { CLASES_TONO } from "@/lib/tonos";
+// EL4 (specs/REDACTAR_FECHAS_ELEMENTOS.md): marco y pie comunes, colores del sistema de diseño.
 import { UMBRAL_FORTALEZA } from "@/lib/fortaleza";
 import { MINIMO_OBJETIVO, fortalezaObjetivos, revisarSmart, type RevisionSmart } from "@/lib/smart";
 
@@ -20,16 +26,14 @@ function RevisionObjetivo({ revision }: { revision: RevisionSmart }) {
             key={c.criterio}
             title={`${c.nombre}: ${c.cumple ? "cumple" : "falta"}`}
             className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-bold ${
-              c.cumple ? "border-green-200 bg-green-50 text-green-800" : "border-gray-200 bg-gray-50 text-gray-400"
+              c.cumple ? `${CLASES_TONO.hecho.borde} ${CLASES_TONO.hecho.fondo} ${CLASES_TONO.hecho.texto}` : "border-gray-200 bg-gray-50 text-gray-400"
             }`}
           >
             {c.criterio}
             <span className="font-semibold">{c.nombre}</span>
           </span>
         ))}
-        <span className={`ml-1 text-xs font-bold tabular-nums ${solido ? "text-green-800" : "text-brand-red"}`}>
-          {revision.porcentaje} % · {solido ? "Sólido" : "Débil"}
-        </span>
+        <span className="ml-1"><Etiqueta tono={solido ? "hecho" : "atencion"}>{revision.porcentaje} % · {solido ? "Sólido" : "Débil"}</Etiqueta></span>
       </div>
       {faltan.length > 0 && (
         <ul className="text-xs text-gray-600 space-y-0.5 list-disc pl-4">
@@ -58,6 +62,9 @@ interface ObjetivosProyectoFormProps {
   maxEspecificos?: number;
   /** Cómo se calcula el rango (H19/H27): "de 6 a 8 (de 3 a 4 por integrante, 2 integrantes)". */
   textoRango?: string;
+  /** EL4: título y descripción del paso, de la ficha. */
+  titulo?: string;
+  descripcion?: string | null;
   propuestaId: number;
   initialObjetivoGeneral?: string | null;
   initialObjetivosEspecificos?: ObjectiveItem[] | null;
@@ -73,6 +80,8 @@ export default function ObjetivosProyectoForm({
   minEspecificos = 3,
   maxEspecificos = 4,
   textoRango,
+  titulo,
+  descripcion,
   propuestaId,
   initialObjetivoGeneral,
   initialObjetivosEspecificos,
@@ -210,7 +219,7 @@ export default function ObjetivosProyectoForm({
     setPending(false);
 
     if (res.success) {
-      alert(res.message);
+      setSuccess(res.message ?? "Propuesta reenviada.");
       router.push("/egresado");
       router.refresh();
     } else {
@@ -219,36 +228,15 @@ export default function ObjetivosProyectoForm({
   };
 
   return (
-    <div className="bg-white border border-border rounded-xl p-6 lg:p-8 shadow-sm">
-      <div className="mb-6 border-b border-border pb-4">
-        <h2 className="text-xl font-bold text-card-dark">
-          {isInvestigacion ? "Objetivos de la Investigación" : "Objetivos del Proyecto"}
-        </h2>
-        <p className="text-sm text-muted mt-1">
-          Establece 1 objetivo general y {textoRango ?? `de ${minEspecificos} a ${maxEspecificos}`} objetivos específicos en la tabla a continuación.
-        </p>
-      </div>
-
+    <TarjetaPaso
+      titulo={titulo || (isInvestigacion ? "Objetivos de la investigación" : "Objetivos del proyecto")}
+      descripcion={`${descripcion ? `${descripcion}. ` : ""}Establece 1 objetivo general y ${textoRango ?? `de ${minEspecificos} a ${maxEspecificos}`} objetivos específicos.`}
+    >
       {observaciones && (
-        <div className="mb-6 p-5 bg-amber-50 border-2 border-amber-300 rounded-xl space-y-2 shadow-xs">
-          <div className="flex items-center gap-2 font-extrabold text-amber-950 text-sm">
-            <span>Indicaciones de corrección del docente asesor sobre los objetivos:</span>
-          </div>
-          <p className="text-xs text-amber-900 leading-relaxed font-semibold whitespace-pre-wrap">
-            {observaciones}
-          </p>
-        </div>
-      )}
-
-      {error && (
-        <div className="mb-6 p-4 bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm font-medium">
-          {error}
-        </div>
-      )}
-
-      {success && (
-        <div className="mb-6 p-4 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-sm font-medium">
-          {success}
+        <div className="mb-6">
+          <Aviso tono="atencion" titulo="Indicaciones de corrección del docente asesor sobre los objetivos">
+            <span className="whitespace-pre-wrap">{observaciones}</span>
+          </Aviso>
         </div>
       )}
 
@@ -265,7 +253,7 @@ export default function ObjetivosProyectoForm({
         {/* Objetivo General */}
         <div>
           <label className="block text-sm font-bold text-card-dark mb-2">
-            Objetivo General <span className="text-red-500">*</span>
+            Objetivo General <span className="text-identidad">*</span>
           </label>
           <textarea
             rows={3}
@@ -273,7 +261,7 @@ export default function ObjetivosProyectoForm({
             onChange={(e) => setObjetivoGeneral(e.target.value)}
             disabled={disabled}
             placeholder={`Formula la meta principal que pretende alcanzar la propuesta de ${isInvestigacion ? "investigación" : "proyecto"}...`}
-            className="w-full p-3.5 rounded-lg border border-border bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-red text-sm leading-relaxed disabled:opacity-75"
+            className="w-full p-3.5 rounded-lg border border-border bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-identidad/20 focus:border-identidad text-sm leading-relaxed disabled:opacity-75"
             required
           />
         </div>
@@ -294,7 +282,7 @@ export default function ObjetivosProyectoForm({
                 type="button"
                 onClick={handleAddRow}
                 disabled={objetivosEspecificos.length >= maxEspecificos}
-                className="bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs px-4 py-2 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+                className={`shrink-0 ${BOTON_PASO.chico}`}
               >
                 + Añadir Fila ({objetivosEspecificos.length}/{maxEspecificos})
               </button>
@@ -322,7 +310,7 @@ export default function ObjetivosProyectoForm({
                         onChange={(e) => handleRowChange(index, "titulo", e.target.value)}
                         disabled={disabled}
                         placeholder={`Ej: Objetivo Específico ${index + 1}`}
-                        className="w-full px-3 py-2 rounded-lg border border-border bg-slate-50 focus:bg-white text-sm focus:outline-none focus:ring-1 focus:ring-brand-red disabled:opacity-75"
+                        className="w-full px-3 py-2 rounded-lg border border-border bg-slate-50 focus:bg-white text-sm focus:outline-none focus:ring-1 focus:ring-identidad disabled:opacity-75"
                         required
                       />
                     </td>
@@ -333,7 +321,7 @@ export default function ObjetivosProyectoForm({
                         onChange={(e) => handleRowChange(index, "descripcion", e.target.value)}
                         disabled={disabled}
                         placeholder="Ej: Desarrollar un módulo de inventario mediante una aplicación web para reducir en 30 % el tiempo de registro, en los primeros 3 meses."
-                        className="w-full px-3 py-2 rounded-lg border border-border bg-slate-50 focus:bg-white text-sm focus:outline-none focus:ring-1 focus:ring-brand-red disabled:opacity-75"
+                        className="w-full px-3 py-2 rounded-lg border border-border bg-slate-50 focus:bg-white text-sm focus:outline-none focus:ring-1 focus:ring-identidad disabled:opacity-75"
                         required
                       />
                       <div className="mt-2">
@@ -346,7 +334,7 @@ export default function ObjetivosProyectoForm({
                           type="button"
                           onClick={() => handleRemoveRow(index)}
                           disabled={objetivosEspecificos.length <= minEspecificos}
-                          className="text-red-500 hover:text-red-700 p-1.5 rounded hover:bg-red-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                          className="text-gray-500 hover:text-gray-800 p-1.5 rounded hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed"
                           title="Eliminar fila"
                         >
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -362,58 +350,29 @@ export default function ObjetivosProyectoForm({
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-border mt-8">
-          {!observaciones && (
-            <button
-              type="button"
-              onClick={() => router.push(`?id=${propuestaId}&step=${pasoAnterior ?? (isInvestigacion ? 5 : 6)}`)}
-              className="px-4 py-2 text-sm font-bold text-muted hover:text-card-dark transition-colors cursor-pointer"
-            >
-              {pasoAnterior ? "← Paso anterior" : isInvestigacion ? "← Volver a Justificación" : "← Volver a Alcance"}
-            </button>
-          )}
-
-          {!disabled && (
-            <div className="flex items-center gap-3 ml-auto">
-              {observaciones ? (
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={handleReenviarAjustada}
-                  className="flex items-center gap-2 px-6 py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs transition-colors shadow-md disabled:opacity-50 cursor-pointer"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                  </svg>
-                  <span>{pending ? "Guardando y Reenviando..." : "Reenviar Propuesta Ajustada"}</span>
-                </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => handleSave(false)}
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-lg border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 font-bold text-sm transition-colors disabled:opacity-50 cursor-pointer"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
-                    Guardar Borrador
-                  </button>
-                  <button
-                    type="button"
-                    disabled={pending || bajoUmbral}
-                    title={bajoUmbral ? `Necesitas al menos ${UMBRAL_FORTALEZA} % de fortaleza` : undefined}
-                    onClick={() => handleSave(true)}
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-brand-red hover:bg-brand-red-hover text-white font-bold text-sm transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
-                  >
-                    {pending ? "Guardando..." : "Guardar y Continuar"}
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-        </div>
       </div>
-    </div>
+
+      {error && <div className="mt-6"><Aviso tono="urgente" titulo={error} /></div>}
+      {success && <div className="mt-6"><Aviso tono="hecho" titulo={success} /></div>}
+
+      {/* Con correcciones del asesor, el único paso abierto es este: no hay «Paso anterior» y la acción es reenviar */}
+      <PieRedaccion propuestaId={propuestaId} pasoAnterior={observaciones ? null : pasoAnterior ?? (isInvestigacion ? 5 : 6)} bloqueado={disabled}>
+        {observaciones ? (
+          <button type="button" disabled={pending} onClick={handleReenviarAjustada} className={BOTON_PASO.principal}>
+            {pending ? "Guardando y reenviando..." : "Reenviar propuesta ajustada"}
+          </button>
+        ) : (
+          <>
+            <button type="button" disabled={pending} onClick={() => handleSave(false)} className={BOTON_PASO.secundario}>
+              Guardar borrador
+            </button>
+            <button type="button" disabled={pending || bajoUmbral} title={bajoUmbral ? `Necesitas al menos ${UMBRAL_FORTALEZA} % de fortaleza` : undefined}
+              onClick={() => handleSave(true)} className={BOTON_PASO.principal}>
+              {pending ? "Guardando..." : "Guardar y continuar"}
+            </button>
+          </>
+        )}
+      </PieRedaccion>
+    </TarjetaPaso>
   );
 }

@@ -5,6 +5,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { guardarRespuestaEspacio } from "@/app/actions/respuestasEspacios";
+import TarjetaPaso from "@/components/redaccion/TarjetaPaso";
+import PieRedaccion, { BOTON_PASO } from "@/components/redaccion/PieRedaccion";
+import Aviso from "@/components/ui/Aviso";
+import { CLASES_TONO } from "@/lib/tonos";
+// EL4 (specs/REDACTAR_FECHAS_ELEMENTOS.md): marco y pie comunes, colores del sistema de diseño.
 
 interface Props {
   propuestaId: number;
@@ -59,50 +64,35 @@ export default function TextoEspacioForm({
   };
 
   return (
-    <div className="bg-white border border-border rounded-xl p-6 lg:p-8 shadow-sm">
-      <div className="mb-6 border-b border-border pb-4">
-        <h2 className="text-xl font-bold text-card-dark">{titulo}</h2>
-        {descripcion && <p className="text-sm text-muted mt-1">{descripcion}</p>}
-      </div>
-      {aviso && <div className="mb-6 p-3 bg-blue-50 border border-blue-100 text-blue-900 rounded-lg text-sm">{aviso}</div>}
-
-      {error && <div className="mb-6 p-4 bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm font-medium">{error}</div>}
-      {success && <div className="mb-6 p-4 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-sm font-medium">{success}</div>}
+    <TarjetaPaso titulo={titulo} descripcion={descripcion}>
+      {aviso && <div className="mb-6"><Aviso tono="espera" titulo={aviso} /></div>}
 
       <div className="space-y-6">
         <div>
           <label htmlFor={`esp-${espacioId}`} className="block text-sm font-bold text-card-dark mb-2">
-            {titulo} {obligatorio ? <span className="text-red-500">*</span> : <span className="text-xs font-medium text-muted">(opcional)</span>}
+            {titulo} {obligatorio ? <span className="text-identidad">*</span> : <span className="text-xs font-medium text-muted">(opcional)</span>}
           </label>
           <textarea id={`esp-${espacioId}`} rows={8} value={texto} onChange={(e) => setTexto(e.target.value)} disabled={disabled}
-            className="w-full p-4 rounded-lg border border-border bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-red text-sm leading-relaxed disabled:opacity-75" />
-          <div className={`flex justify-between text-xs mt-1 ${fuera ? "text-red-600 font-bold" : "text-muted"}`}>
+            className="w-full p-4 rounded-lg border border-border bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-identidad/20 focus:border-identidad text-sm leading-relaxed disabled:opacity-75" />
+          <div className={`flex justify-between text-xs mt-1 ${fuera ? `${CLASES_TONO.urgente.texto} font-bold` : "text-muted"}`}>
             <span>{limite}</span>
             <span>{n} palabra{n === 1 ? "" : "s"}</span>
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-border mt-8">
-          {pasoAnterior !== null ? (
-            <button type="button" onClick={() => router.push(ir(pasoAnterior))}
-              className="px-4 py-2 text-sm font-bold text-muted hover:text-card-dark transition-colors cursor-pointer">
-              ← Volver al paso anterior
-            </button>
-          ) : <span />}
-          {!disabled && (
-            <div className="flex items-center gap-3">
-              <button type="button" disabled={pending} onClick={() => guardar(false)}
-                className="px-5 py-2.5 rounded-lg border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 font-bold text-sm transition-colors disabled:opacity-50 cursor-pointer">
-                Guardar Borrador
-              </button>
-              <button type="button" disabled={pending} onClick={() => guardar(true)}
-                className="px-5 py-2.5 rounded-lg bg-brand-red hover:bg-brand-red-hover text-white font-bold text-sm transition-colors shadow-sm disabled:opacity-50 cursor-pointer">
-                {pending ? "Guardando..." : "Guardar y Continuar"}
-              </button>
-            </div>
-          )}
-        </div>
       </div>
-    </div>
+
+      {error && <div className="mt-6"><Aviso tono="urgente" titulo={error} /></div>}
+      {success && <div className="mt-6"><Aviso tono="hecho" titulo={success} /></div>}
+
+      <PieRedaccion propuestaId={propuestaId} pasoAnterior={pasoAnterior} bloqueado={disabled} hrefPaso={ir}>
+        <button type="button" disabled={pending} onClick={() => guardar(false)} className={BOTON_PASO.secundario}>
+          Guardar borrador
+        </button>
+        <button type="button" disabled={pending} onClick={() => guardar(true)} className={BOTON_PASO.principal}>
+          {pending ? "Guardando..." : "Guardar y continuar"}
+        </button>
+      </PieRedaccion>
+    </TarjetaPaso>
   );
 }

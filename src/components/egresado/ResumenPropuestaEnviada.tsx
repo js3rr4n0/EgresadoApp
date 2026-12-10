@@ -32,6 +32,7 @@ export default function ResumenPropuestaEnviada({
   estado,
   tono,
   coordinador,
+  sinCoordinador = false,
   asesor,
   asesorPendiente,
   empresa,
@@ -47,6 +48,8 @@ export default function ResumenPropuestaEnviada({
   estado: string;
   tono: TonoEstado;
   coordinador: string | null;
+  /** La cohorte no tiene coordinación en su facultad: la administración hace esos pasos (10-dic-2026). */
+  sinCoordinador?: boolean;
   /** Solo cuando el asesor aceptó (respuesta 1). */
   asesor: string | null;
   /** Hay una solicitud de asesoría esperando respuesta. */
@@ -89,7 +92,9 @@ export default function ResumenPropuestaEnviada({
           {primerEnvio ? fechaHora(primerEnvio) : "Sin fecha"}
           {ultimoReenvio && <span className="block text-xs text-muted">Último reenvío: {fechaHora(ultimoReenvio)}</span>}
         </Dato>
-        <Dato etiqueta="Coordinador">{coordinador ?? <span className="text-muted">Sin asignar</span>}</Dato>
+        <Dato etiqueta={!coordinador && sinCoordinador ? "Coordinación" : "Coordinador"}>
+          {coordinador ?? <span className="text-muted">{sinCoordinador ? "A cargo de la administración" : "Sin asignar"}</span>}
+        </Dato>
         <Dato etiqueta="Docente asesor">
           {asesor ?? <span className="text-muted">{asesorPendiente ? "En proceso de asignación" : "Sin asignar"}</span>}
         </Dato>

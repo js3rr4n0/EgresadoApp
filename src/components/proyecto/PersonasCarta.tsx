@@ -1,5 +1,5 @@
 "use client";
-// Firmantes y supervisor de la carta de aceptación (R5). Componente controlado: el estado vive en CartaProyectoForm,
+// Firmantes y supervisor de la carta de aceptación (R5). Componente controlado: el estado vive en redaccion/CartaElemento,
 // que guarda la carta y luego esto con `guardarPersonasCarta`.
 
 import { useState } from "react";

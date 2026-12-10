@@ -3,6 +3,7 @@
 // espacio, los meses en otro color y la corrección por actividad: el asesor hace clic en el código, la fila queda marcada
 // y debajo escribe la corrección (se guarda sola). Al final, la decisión lista lo que se enviará al egresado.
 import { useEffect, useRef, useState } from "react";
+import { nombrePeriodoDesde } from "@/lib/periodosPasantia";
 import ComentarioPlan from "./ComentarioPlan";
 import { guardarComentarioCronograma, solicitarAjustesCronograma, type RevisionCronograma } from "@/app/actions/revisionCronograma";
 import { codigoActividad, seccionActividad } from "@/lib/revision/revisionCronograma";
@@ -23,13 +24,8 @@ interface Actividad {
   esModificada?: boolean | null;
 }
 
-const nombreMes = (base: string | null, periodo: number) => {
-  const d = base ? new Date(base) : new Date();
-  const ok = !isNaN(d.getTime()) ? d : new Date();
-  const t = new Date(ok.getFullYear(), ok.getMonth() + (periodo - 1), 1);
-  const m = t.toLocaleDateString("es-SV", { month: "long" });
-  return `${m.charAt(0).toUpperCase()}${m.slice(1)} ${t.getFullYear()}`;
-};
+// Meses que abarca cada período (10-dic-2026), igual que el editor del cronograma.
+const nombreMes = (base: string | null, periodo: number) => nombrePeriodoDesde(base, periodo);
 
 export default function RevisionCronogramaPasantia({ propuestaId, actividades, revision, fechaBase }: {
   propuestaId: number;

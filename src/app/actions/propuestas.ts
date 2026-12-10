@@ -11,6 +11,7 @@ import { hoyISOElSalvador } from "@/lib/periodosPasantia";
 import { reglaEnvioPropuesta } from "@/lib/reglasCohorteServidor";
 import type { Modalidad } from "@/lib/fichas/tipos";
 import { revalidatePath } from "next/cache";
+import { motivoNoEditable } from "@/lib/propuestaEditable";
 
 export async function getActivePropuesta(targetPropuestaId?: number) {
   const session = await getSession();
@@ -249,6 +250,9 @@ export async function updateTituloPropuesta(propuestaId: number, titulo: string)
 export async function updateEmpresa(propuestaId: number, empresaId: number | null, sucursalId: number | null = null) {
   const session = await getSession();
   if (!session || session.rol !== "egresado") return { success: false, error: "No autorizado" };
+  // EL3: como la carta (FE1), solo el líder con la propuesta en redacción y editable
+  const motivo = await motivoNoEditable(propuestaId, session.userId);
+  if (motivo) return { success: false, error: motivo };
 
   // Una empresa deshabilitada no se puede elegir (el formulario ya la muestra tachada); entrega V2.
   if (empresaId) {

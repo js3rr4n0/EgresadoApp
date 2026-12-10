@@ -4,6 +4,7 @@
 // los dictámenes, igual que en proyecto e investigación.
 
 import { useState } from "react";
+import { nombrePeriodoDesde } from "@/lib/periodosPasantia";
 import { useRouter } from "next/navigation";
 import { solicitarAjustesPropuestaAsesor } from "@/app/actions/asesor";
 import RevisionCronogramaPasantia from "@/components/revision/RevisionCronogramaPasantia";
@@ -24,13 +25,8 @@ interface ActividadPasantia {
   esModificada?: boolean | null;
 }
 
-const mesDe = (base: string | null, periodo: number) => {
-  const d = base ? new Date(base) : new Date();
-  const ok = !isNaN(d.getTime()) ? d : new Date();
-  const t = new Date(ok.getFullYear(), ok.getMonth() + (periodo - 1), 1);
-  const m = t.toLocaleDateString("es-SV", { month: "long" });
-  return `${m.charAt(0).toUpperCase()}${m.slice(1)} ${t.getFullYear()}`;
-};
+// Meses que abarca cada período (10-dic-2026), igual que el editor del cronograma.
+const mesDe = (base: string | null, periodo: number) => nombrePeriodoDesde(base, periodo);
 
 export default function PlanPasantia({
   propuestaId,

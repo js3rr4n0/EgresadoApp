@@ -5,21 +5,27 @@ import { actividades, cartasAceptacion } from "@/lib/schema";
 import { getSession } from "@/lib/session";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { motivoNoEditable, puedeLeerPropuesta } from "@/lib/propuestaEditable";
 
 export async function getActividades(propuestaId: number) {
   const session = await getSession();
   if (!session || session.rol !== "egresado") return [];
+  // FE1: solo el líder o un integrante aceptado
+  if (!(await puedeLeerPropuesta(propuestaId, session.userId))) return [];
 
   const results = await db.select().from(actividades).where(eq(actividades.propuestaId, propuestaId));
   return results;
 }
 
-export async function saveActividades(propuestaId: number, actividadesData: any[], fechaInicio: string, fechaFin: string) {
+export async function saveActividades(propuestaId: number, actividadesData: any[]) {
   try {
     const session = await getSession();
     if (!session || session.rol !== "egresado") {
       return { success: false, error: "No autorizado" };
     }
+    // FE1: solo el líder, con la propuesta en redacción y editable
+    const motivo = await motivoNoEditable(propuestaId, session.userId);
+    if (motivo) return { success: false, error: motivo };
 
     const { rawSql } = await import("@/lib/db");
     try {
@@ -30,20 +36,11 @@ export async function saveActividades(propuestaId: number, actividadesData: any[
       // Ignored if already exist
     }
 
-    // 1. Update the dates in cartasAceptacion if they changed
-    const existingCarta = await db.select().from(cartasAceptacion).where(eq(cartasAceptacion.propuestaId, propuestaId)).limit(1);
-    if (existingCarta.length > 0 && !existingCarta[0].bloqueada) {
-      await db.update(cartasAceptacion).set({
-        fechaInicio,
-        fechaFin
-      }).where(eq(cartasAceptacion.propuestaId, propuestaId));
-    } else if (existingCarta.length === 0) {
-      await db.insert(cartasAceptacion).values({
-        propuestaId,
-        fechaInicio,
-        fechaFin,
-        bloqueada: false
-      });
+    // 1. FE1: las fechas vienen de la carta de aceptación, que las valida; el cronograma ya no las reescribe
+    const [carta] = await db.select({ fechaInicio: cartasAceptacion.fechaInicio, fechaFin: cartasAceptacion.fechaFin })
+      .from(cartasAceptacion).where(eq(cartasAceptacion.propuestaId, propuestaId)).limit(1);
+    if (!carta?.fechaInicio || !carta?.fechaFin) {
+      return { success: false, error: "Primero guarda la carta de aceptación con sus fechas." };
     }
 
     // 2. Fetch existing activities to calculate diffs (modified or newly added)

@@ -20,7 +20,7 @@ import { FORMATO_DEFINICION, type DefinicionFicha, type Espacio, type EtapaEjecu
 
 /** Valores de la fase 1 que no están exportados como constantes (ver verificar_fichas.ts). */
 export const VALORES_FASE1_COPIADOS = {
-  /** CartaForm.tsx y proyecto/CartaProyectoForm.tsx: inicio = emisión + 21 días. */
+  /** redaccion/CartaElemento y lib/reglasCarta: inicio = emisión + 21 días (parámetro del elemento «Carta»). */
   diasAnticipacionCarta: 21,
   /** actions/informes.ts: el informe de primer contacto vence 7 días después de creado. */
   diasPrimerContacto: 7,
@@ -54,10 +54,12 @@ function espacio(
   };
 }
 
-const carta = (origen: string) =>
+// EL2: la imagen de la firma del emisor se pide solo en pasantía (respuesta 3 de REDACTAR_FECHAS_ELEMENTOS.md)
+const carta = (origen: string, pedirFirmaEmisor = false) =>
   espacio("carta", "carta", "Carta de Aceptación", "Documento de aceptación", origen, {
     diasAnticipacion: VALORES_FASE1_COPIADOS.diasAnticipacionCarta,
     duracionDias: DURACION_PASANTIA_DIAS,
+    pedirFirmaEmisor,
   });
 
 function ejecucionPasantia(): EtapaEjecucion {
@@ -114,9 +116,10 @@ function pasantia(): DefinicionFicha {
         espacios: [
           espacio("portada", "portada", "Portada", "Información general del trabajo", "propuestas.titulo"),
           espacio("empresa", "empresa", "Datos empresariales", "Información de la institución", "propuestas.empresa_id"),
-          carta("cartas_aceptacion"),
+          carta("cartas_aceptacion", true),
           espacio("cronograma", "cronograma", "Descripción de actividades", "Actividades que realizarás", "actividades"),
-          espacio("justificacion", "texto", "Justificación del proceso", "Justificación y objetivos", "propuestas.justificacion_proceso"),
+          // RP4 (specs/REDACTAR_PASANTIA_DISENO.md, 10-dic-2026): la propuesta de pasantía que pide la universidad no lleva
+          // justificación del proceso ni objetivos. Las versiones ya publicadas que la tienen la siguen mostrando.
           espacio("documentos", "documentos", "Documentos del estudiante", "Documentos requeridos", "documentos_egresado"),
         ],
       },

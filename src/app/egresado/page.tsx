@@ -16,12 +16,24 @@ import ResumenPropuestaEnviada, { type TonoEstado } from "@/components/egresado/
 import MapaPropuesta from "@/components/egresado/MapaPropuesta";
 import TablaMisPropuestas from "@/components/egresado/TablaMisPropuestas";
 import { mapaPropuesta } from "@/lib/mapaPropuestaServidor";
+import { reglaDePropuesta } from "@/lib/asignacionServidor";
 import { getUserPendingInvitations, getUserAcceptedTeamProposal } from "@/app/actions/proyecto";
 import CrearPropuestaModalButton from "@/components/CrearPropuestaModalButton";
 import AvisoValoraciones from "@/components/valoraciones/AvisoValoraciones";
 import PedirCambioAsesor from "@/components/cambioAsesor/PedirCambioAsesor";
 import { ultimoCambio } from "@/lib/cambioAsesorServidor";
 import { ESTADOS_CAMBIO_PERMITIDO } from "@/lib/cambioAsesor";
+
+/** Subtítulo del panel según el momento del proceso (10-dic-2026: antes decía «enviada a revisión» también en ejecución). */
+function subtituloPanel(estado: string | undefined, tipo: string | undefined): string {
+  if (estado === "en_ejecucion")
+    return tipo === "pasantia"
+      ? "Su pasantía está en ejecución. Aquí ve los datos oficiales y el avance del proceso; sus actividades e informes están en «Reportes de actividades»."
+      : "Su trabajo está en ejecución. Aquí ve los datos oficiales y el avance del proceso.";
+  if (estado === "aprobada" || estado === "primer_contacto_completado")
+    return "Su propuesta fue aprobada. Aquí ve los datos oficiales y lo que falta para iniciar la ejecución.";
+  return "Su propuesta ha sido enviada a revisión. A continuación se muestran los detalles oficiales y el avance del proceso.";
+}
 
 export default async function EgresadoLandingPage() {
   const session = await getSession();
@@ -174,7 +186,7 @@ export default async function EgresadoLandingPage() {
         <h1 className="text-2xl font-bold text-foreground">Mi Trabajo de Graduación</h1>
         <p className="text-muted mt-1 text-sm">
           {hasSubmittedPropuesta
-            ? "Su propuesta ha sido enviada a revisión. A continuación se muestran los detalles oficiales y el avance del proceso."
+            ? subtituloPanel(activeSubmittedProp?.estado, activeSubmittedProp?.tipo)
             : "Antes de crear tu propuesta, asegúrate de cumplir con los requisitos obligatorios."}
         </p>
       </div>
@@ -233,6 +245,7 @@ export default async function EgresadoLandingPage() {
           estado={estadoResumen.texto}
           tono={estadoResumen.tono}
           coordinador={coordinadorNombre || null}
+          sinCoordinador={!activeSubmittedProp.coordinadorId && !!(await reglaDePropuesta(activeSubmittedProp.id).catch(() => null))?.sinCoordinador}
           asesor={asesorNombre || null}
           asesorPendiente={asesorPendiente}
           empresa={activeEmpresa ? { nombre: activeEmpresa.nombre, direccion: activeEmpresa.direccion } : null}

@@ -107,7 +107,7 @@ export default function ProtocoloEquipo({ datos, plan, paso, base }: { datos: Da
                 <li key={x.id}>
                   <Link href={hrefPaso(i + 1)} aria-current={i + 1 === actual ? "step" : undefined}
                     className={`flex items-start gap-2 rounded-lg px-2 py-1.5 text-sm ${i + 1 === actual ? "bg-gray-100 text-identidad font-bold" : "text-gray-700 hover:bg-gray-50"}`}>
-                    <span className={`w-5 h-5 shrink-0 rounded-full text-[10px] font-bold flex items-center justify-center mt-0.5 ${pend ? "bg-estado-atencion-fondo text-estado-atencion" : vacio ? "bg-gray-100 text-gray-500" : "bg-emerald-500 text-white"}`}>
+                    <span className={`w-5 h-5 shrink-0 rounded-full text-[10px] font-bold flex items-center justify-center mt-0.5 ${pend ? "bg-estado-atencion-fondo text-estado-atencion" : vacio ? "bg-gray-100 text-gray-500" : "bg-estado-hecho-solido text-white"}`}>
                       {pend ? "!" : vacio ? i + 1 : "✓"}
                     </span>
                     <span className="min-w-0">

@@ -11,8 +11,8 @@ import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { documentosPropuesta, integrantesProyecto, propuestas } from "@/lib/schema";
 import { historicoDelProceso } from "@/lib/procesoCoordinadorServidor";
-import { nombreEstado } from "@/lib/historialEstados";
 import { getRequiredDocsForTipo } from "@/lib/proposalUtils";
+import { estadoFila } from "@/lib/filaPropuestaEgresado";
 import { fechaCortaSV, horaSV } from "@/lib/fechasTexto";
 import LineaTiempo from "@/components/historial/LineaTiempo";
 import Etiqueta from "@/components/ui/Etiqueta";
@@ -74,7 +74,15 @@ export default async function HistorialEgresadoPage({ searchParams }: { searchPa
     db.select().from(documentosPropuesta).where(eq(documentosPropuesta.propuestaId, p.id)).orderBy(desc(documentosPropuesta.subidoEn)),
     historicoDelProceso(p.id, { paraEgresado: true }),
   ]);
-  const nombreDoc = (tipo: string) => getRequiredDocsForTipo(p.tipo).find((d) => d.tipo === tipo)?.label ?? tipo;
+  // 10-dic-2026: cada reenvío con ajustes guarda un «pdf_revisado_<instante>»; se nombran por su orden, no por la clave.
+  const reenvios = docs.filter((d) => d.tipo.startsWith("pdf_revisado_")).map((d) => d.tipo).reverse();
+  const nombreDoc = (tipo: string) =>
+    tipo.startsWith("pdf_revisado_")
+      ? `Propuesta reenviada con ajustes${reenvios.length > 1 ? ` (reenvío ${reenvios.indexOf(tipo) + 1})` : ""}`
+      : getRequiredDocsForTipo(p.tipo).find((d) => d.tipo === tipo)?.label ?? tipo;
+  // Mismo estado que la tabla «Mis propuestas» del panel (una propuesta en redacción espera si otra está en proceso).
+  const enProceso = (x: (typeof lista)[number]) => !["redactando", "rechazada", "anulada"].includes(x.estado);
+  const estadoDe = (x: (typeof lista)[number]) => estadoFila({ id: x.id, estado: x.estado, observaciones: null }, lista.some((o) => o.id !== x.id && enProceso(o))).texto;
   const base = `/egresado/historial`;
   const href = (f: string, pag = 1) => {
     const q = new URLSearchParams();
@@ -110,7 +118,7 @@ export default async function HistorialEgresadoPage({ searchParams }: { searchPa
                 <span className="block font-bold">
                   N.º {x.numero} · {MODALIDAD[x.tipo] ?? x.tipo}
                 </span>
-                <span className="block text-[11px] text-gray-600">{nombreEstado(x.estado)}</span>
+                <span className="block text-[11px] text-gray-600">{estadoDe(x)}</span>
               </Link>
             );
           })}
@@ -128,7 +136,7 @@ export default async function HistorialEgresadoPage({ searchParams }: { searchPa
             <h2 id="propuesta-titulo" className="text-base font-bold text-card-dark">
               {p.titulo || "Sin título"}
             </h2>
-            <Etiqueta tono={tonoEstado(p.estado)}>{nombreEstado(p.estado)}</Etiqueta>
+            <Etiqueta tono={tonoEstado(p.estado)}>{estadoDe(p)}</Etiqueta>
           </div>
           {ENVIADA(p) && (
             <a href={`/egresado/redactar/imprimir?id=${p.id}`} target="_blank" rel="noopener noreferrer" className={clasesBoton("principal")}>

@@ -8,6 +8,11 @@ import { useRouter } from "next/navigation";
 import { guardarPartesElemento } from "@/app/actions/partesPropuesta";
 import { PARTES, UMBRAL_FORTALEZA, contarPalabras, fortalezaElemento, type ElementoConPartes, type Partes } from "@/lib/fortaleza";
 import BarraFortaleza from "@/components/fortaleza/BarraFortaleza";
+import TarjetaPaso from "@/components/redaccion/TarjetaPaso";
+import PieRedaccion, { BOTON_PASO } from "@/components/redaccion/PieRedaccion";
+import Aviso from "@/components/ui/Aviso";
+import Etiqueta from "@/components/ui/Etiqueta";
+// EL4 (specs/REDACTAR_FECHAS_ELEMENTOS.md): marco y pie comunes, colores del sistema de diseño.
 
 const INTRO: Record<ElementoConPartes, string> = {
   problema: "Justifica o agrega los datos correspondientes en cada parte. Un problema solo descriptivo es más débil que uno respaldado con datos, proyecciones y conclusiones.",
@@ -75,11 +80,7 @@ export default function PartesElementoForm({
   };
 
   return (
-    <div className="bg-white border border-border rounded-xl p-6 lg:p-8 shadow-sm">
-      <div className="mb-6 border-b border-border pb-4">
-        <h2 className="text-xl font-bold text-card-dark">{titulo}</h2>
-        <p className="text-sm text-muted mt-1">{descripcion ? `${descripcion}. ` : ""}{INTRO[elemento]}</p>
-      </div>
+    <TarjetaPaso titulo={titulo} descripcion={`${descripcion ? `${descripcion}. ` : ""}${INTRO[elemento]}`}>
 
       <div className="mb-6 rounded-xl border border-border bg-gray-50 p-4 space-y-2">
         <BarraFortaleza porcentaje={f.porcentaje} titulo="Fortaleza de este apartado" />
@@ -90,21 +91,19 @@ export default function PartesElementoForm({
         </p>
       </div>
 
-      {error && <div className="mb-4 p-3 bg-red-50 text-red-700 border border-red-200 rounded-lg text-sm">{error}</div>}
+      {error && <div className="mb-4"><Aviso tono="urgente" titulo={error} /></div>}
 
       <div className="space-y-5">
         {PARTES[elemento].map((p, i) => {
           const n = contarPalabras(partes[p.clave]);
           const ok = f.cumplidas.includes(p.clave);
           return (
-            <div key={p.clave} className={`rounded-xl border p-4 ${ok ? "border-green-200 bg-green-50/30" : "border-border"}`}>
+            <div key={p.clave} className="rounded-xl border border-border p-4">
               <div className="flex items-start justify-between gap-3 mb-1">
                 <label htmlFor={`parte-${p.clave}`} className="font-bold text-gray-800 text-sm">
                   {i + 1}. {p.titulo}
                 </label>
-                <span className={`shrink-0 px-2 py-0.5 rounded-md text-[11px] font-bold ${ok ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"}`}>
-                  {ok ? "25 % · completa" : `${n} de ${f.minimoPorParte} palabras`}
-                </span>
+                <Etiqueta tono={ok ? "hecho" : "espera"}>{ok ? "25 % · completa" : `${n} de ${f.minimoPorParte} palabras`}</Etiqueta>
               </div>
               <p className="text-xs text-muted mb-2">{p.ayuda}</p>
               <textarea
@@ -113,48 +112,27 @@ export default function PartesElementoForm({
                 value={partes[p.clave] ?? ""}
                 onChange={(e) => setPartes((x) => ({ ...x, [p.clave]: e.target.value }))}
                 disabled={disabled}
-                className="w-full p-3 rounded-lg border border-border bg-white focus:outline-none focus:ring-2 focus:ring-brand-red/30 focus:border-brand-red text-sm leading-relaxed disabled:bg-gray-50 disabled:text-gray-600"
+                className="w-full p-3 rounded-lg border border-border bg-white focus:outline-none focus:ring-2 focus:ring-identidad/20 focus:border-identidad text-sm leading-relaxed disabled:bg-gray-50 disabled:text-gray-600"
               />
             </div>
           );
         })}
       </div>
 
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-border mt-8">
-        {pasoAnterior ? (
-          <button type="button" onClick={() => router.push(`?id=${propuestaId}&step=${pasoAnterior}`)} className="px-4 py-2 text-sm font-bold text-muted hover:text-card-dark transition-colors">
-            Paso anterior
-          </button>
-        ) : <span />}
-        {!disabled && (
-          <div className="flex flex-col items-end gap-1">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => guardar(false)}
-                className="px-5 py-2.5 rounded-lg border border-border bg-white text-gray-700 font-bold text-sm hover:border-brand-red hover:text-brand-red transition-colors disabled:opacity-50"
-              >
-                Guardar borrador
-              </button>
-              <button
-                type="button"
-                disabled={pending || !puedeAvanzar}
-                onClick={() => guardar(true)}
-                className="px-5 py-2.5 rounded-lg bg-brand-red hover:bg-brand-red-hover text-white font-bold text-sm transition-colors disabled:opacity-50"
-              >
-                {pending ? "Guardando..." : "Guardar y continuar"}
-              </button>
-            </div>
-            {aviso && <p className="text-xs text-green-700">{aviso}</p>}
-            {!puedeAvanzar && (
-              <p className="text-xs text-brand-red">
-                {excede ? `Reduce el texto a ${maxPalabras} palabras.` : `Completa al menos ${UMBRAL_FORTALEZA} % (3 de las 4 partes) para continuar.`}
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
+      {aviso && <div className="mt-6"><Aviso tono="hecho" titulo={aviso} /></div>}
+      {!disabled && !puedeAvanzar && (
+        <div className="mt-6">
+          <Aviso tono="atencion" titulo={excede ? `Reduce el texto a ${maxPalabras} palabras.` : `Completa al menos ${UMBRAL_FORTALEZA} % (3 de las 4 partes) para continuar.`} />
+        </div>
+      )}
+      <PieRedaccion propuestaId={propuestaId} pasoAnterior={pasoAnterior ?? null} bloqueado={disabled}>
+        <button type="button" disabled={pending} onClick={() => guardar(false)} className={BOTON_PASO.secundario}>
+          Guardar borrador
+        </button>
+        <button type="button" disabled={pending || !puedeAvanzar} onClick={() => guardar(true)} className={BOTON_PASO.principal}>
+          {pending ? "Guardando..." : "Guardar y continuar"}
+        </button>
+      </PieRedaccion>
+    </TarjetaPaso>
   );
 }

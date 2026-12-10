@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { saveJustificacion } from "@/app/actions/justificacion";
 import { useRouter, useSearchParams } from "next/navigation";
+import PieRedaccion, { BOTON_PASO } from "@/components/redaccion/PieRedaccion";
+import Aviso from "@/components/ui/Aviso";
+// EL4: pie común y colores del sistema de diseño (solo versiones de ficha anteriores a RP4 tienen este paso).
 
 interface JustificacionFormProps {
   /** Pasos siguiente y anterior (por defecto, los de la fase 1; con ficha, los de la ficha). */
@@ -45,12 +48,7 @@ export default function JustificacionForm({ propuestaId, initialData, isLocked, 
 
   return (
     <form onSubmit={handleSubmit} className="w-full space-y-6">
-      {error && (
-        <div className="p-4 bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm font-bold flex items-center gap-2">
-          <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
-          {error}
-        </div>
-      )}
+      {error && <Aviso tono="urgente" titulo={error} />}
 
       <div>
         <label className="block text-sm font-bold text-card-dark mb-2">Justificación y Objetivos</label>
@@ -64,23 +62,15 @@ export default function JustificacionForm({ propuestaId, initialData, isLocked, 
           required
           rows={25}
           placeholder="Escribe aquí tu justificación..."
-          className="w-full bg-white border border-border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-red/20 outline-none resize-y"
+          className="w-full bg-white border border-border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-identidad/20 focus:border-identidad outline-none disabled:bg-slate-50 resize-y"
         />
       </div>
 
-      <div className="flex justify-between items-center pt-6 border-t border-border mt-8">
-        <button type="button" onClick={() => router.push(`?id=${propuestaId}&step=${pasoAnterior}`)} className="px-4 py-2 text-sm font-bold text-muted hover:text-card-dark transition-colors">
-          ← Volver al paso anterior
+      <PieRedaccion propuestaId={propuestaId} pasoAnterior={pasoAnterior} bloqueado={isLocked}>
+        <button type="submit" disabled={pending} className={BOTON_PASO.principal}>
+          {pending ? "Guardando..." : "Guardar y continuar"}
         </button>
-        <button 
-          type="submit" 
-          disabled={pending || isLocked}
-          className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-brand-red hover:bg-brand-red-hover text-white font-bold text-sm transition-colors disabled:opacity-50"
-        >
-          {pending ? "Guardando..." : "Siguiente Fase"}
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
-        </button>
-      </div>
+      </PieRedaccion>
     </form>
   );
 }

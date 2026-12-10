@@ -22,7 +22,10 @@ const MESES = [
 
 export interface PeriodoPasantia {
   num: number;
+  /** Meses que abarca: «Marzo» o «Diciembre – Enero». */
   nombre: string;
+  /** Lo mismo con el año: «Diciembre 2026 – Enero 2027». */
+  nombreConAnio: string;
   inicio: Date;
   fin: Date;
   rango: string;
@@ -56,13 +59,41 @@ export function generarPeriodosPasantia(
     const fin = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() + dias - 1);
     return {
       num: i + 1,
-      nombre: MESES[inicio.getMonth()],
+      nombre: nombrePeriodo(inicio, fin),
+      nombreConAnio: nombrePeriodo(inicio, fin, true),
       inicio,
       fin,
       rango: `${formatStr(inicio)} al ${formatStr(fin)}`,
       semanas: semanasPorPeriodo,
     };
   });
+}
+
+/**
+ * Nombre de un período por los meses que abarca (10-dic-2026): los períodos son bloques de días, no meses del
+ * calendario, y nombrarlos solo por el mes en que empiezan repetía meses y se saltaba otros (con inicio el 31 de
+ * diciembre salían «Marzo» dos veces y faltaba febrero). Un período dentro de un mes se llama por ese mes; uno que
+ * cruza meses, «Diciembre – Enero». Con año: «Diciembre 2026 – Enero 2027» o «Enero – Febrero 2027».
+ */
+export function nombrePeriodo(inicio: Date, fin: Date, conAnio = false): string {
+  const a = MESES[inicio.getMonth()];
+  const b = MESES[fin.getMonth()];
+  const mismoAnio = inicio.getFullYear() === fin.getFullYear();
+  if (mismoAnio && inicio.getMonth() === fin.getMonth()) return conAnio ? `${a} ${inicio.getFullYear()}` : a;
+  if (!conAnio) return `${a} – ${b}`;
+  return mismoAnio ? `${a} – ${b} ${fin.getFullYear()}` : `${a} ${inicio.getFullYear()} – ${b} ${fin.getFullYear()}`;
+}
+
+/**
+ * Nombre (con año) del período `periodo` contado desde `base`: la fecha de inicio de la carta («AAAA-MM-DD») o, sin
+ * carta, otra fecha de referencia. Para las vistas que no tienen las reglas de la ficha (impresión, asesor, coordinador).
+ */
+export function nombrePeriodoDesde(base: string | Date | null | undefined, periodo: number, diasPorPeriodo = DIAS_POR_PERIODO): string {
+  let d = typeof base === "string" && /^\d{4}-\d{2}-\d{2}$/.test(base) ? fechaLocalDesdeISO(base) : base ? new Date(base) : new Date();
+  if (isNaN(d.getTime())) d = new Date();
+  const inicio = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (periodo - 1) * diasPorPeriodo);
+  const fin = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() + diasPorPeriodo - 1);
+  return nombrePeriodo(inicio, fin, true);
 }
 
 /** Fechas (ISO) de la semana `semana` de un período: semanas de 7 días y la última hasta el fin del período. */

@@ -164,8 +164,8 @@ export default async function SeguimientoEgresadoPage({
     if (im.cerrado) return { fecha, texto: "Límite de la cohorte vencido", tono: "text-slate-900 font-extrabold", limite: null };
     if (dias < 0)
       return { fecha, texto: `Con ${-dias} día${dias === -1 ? "" : "s"} de retraso`, tono: "text-red-700", limite: im.fechaLimite };
-    if (dias === 0) return { fecha, texto: "Vence hoy", tono: "text-amber-800", limite: null };
-    return { fecha, texto: `Faltan ${dias} día${dias === 1 ? "" : "s"}`, tono: dias <= 3 ? "text-amber-800" : "", limite: null };
+    if (dias === 0) return { fecha, texto: "Vence hoy", tono: "text-amber-800", limite: im.fechaLimite };
+    return { fecha, texto: `Faltan ${dias} día${dias === 1 ? "" : "s"}`, tono: dias <= 3 ? "text-amber-800" : "", limite: im.fechaLimite };
   };
 
   const periodoActual = periodosProp.find((p) => p.num === res.mesActual) || null;
@@ -344,7 +344,7 @@ export default async function SeguimientoEgresadoPage({
             <h2 className="text-sm font-extrabold text-slate-900">Extensión de los informes</h2>
             <p className="mt-1">
               <span className="text-2xl font-extrabold text-slate-900">{paginasTotales}</span>
-              <span className="text-xs font-bold text-slate-500"> de {metrica.minimoTotal} páginas totales</span>
+              <span className="text-xs font-bold text-slate-500"> páginas en total · mínimo {metrica.minimoTotal}</span>
               {paginasEsperadas > 0 && (
                 <span className="text-[11px] font-semibold text-slate-400"> · esperadas a la fecha: {paginasEsperadas}</span>
               )}
@@ -375,7 +375,7 @@ export default async function SeguimientoEgresadoPage({
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-xs font-extrabold text-slate-800">Informe {paginasInformeActual.numero} (actual)</span>
                 <span className="text-xs font-bold text-slate-600">
-                  {Math.round(paginasInformeActual.paginas)} de {paginasInformeActual.minimo} páginas
+                  {Math.round(paginasInformeActual.paginas)} páginas · mínimo {paginasInformeActual.minimo}
                 </span>
               </div>
               <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
@@ -658,7 +658,8 @@ export default async function SeguimientoEgresadoPage({
           <h2 className="text-sm font-extrabold text-slate-900">Informes del período</h2>
           <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
             Cada informe se compone automáticamente con las actividades registradas. Puede enviarlo en cuanto su asesor designado
-            apruebe todos los subperíodos del período; la fecha de entrega es el día 30 del período.
+            apruebe todos los subperíodos del período. La fecha de entrega es el último día del período: hasta ese día cuenta
+            como entregado a tiempo. El límite de la cohorte es el plazo máximo: al vencer, el período se cierra.
           </p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
@@ -692,7 +693,7 @@ export default async function SeguimientoEgresadoPage({
                     const pags = metrica.porInforme.find((p) => p.numero === im.numero);
                     return pags ? (
                       <p className={pags.paginas >= pags.minimo ? "text-emerald-700" : ""}>
-                        Extensión: {Math.round(pags.paginas)} de {pags.minimo} páginas
+                        Extensión: {Math.round(pags.paginas)} páginas (mínimo {pags.minimo})
                       </p>
                     ) : null;
                   })()}

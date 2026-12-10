@@ -1,15 +1,20 @@
 "use server";
 
-import { reglasPasantiaDePropuesta } from "@/lib/reglasPasantiaPropuesta";
 import { db } from "@/lib/db";
 import { cartasAceptacion } from "@/lib/schema";
 import { getSession } from "@/lib/session";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { motivoNoEditable, puedeLeerPropuesta } from "@/lib/propuestaEditable";
+import { hoyISOElSalvador } from "@/lib/periodosPasantia";
+import { erroresFechasCarta } from "@/lib/reglasCarta";
+import { cohorteDeCarta, reglasCartaDePropuesta } from "@/lib/reglasCartaServidor";
 
 export async function getCartaAceptacion(propuestaId: number) {
   const session = await getSession();
   if (!session || session.rol !== "egresado") return null;
+  // FE1: solo el líder o un integrante aceptado
+  if (!(await puedeLeerPropuesta(propuestaId, session.userId))) return null;
 
   const results = await db.select().from(cartasAceptacion).where(eq(cartasAceptacion.propuestaId, propuestaId)).limit(1);
   return results.length > 0 ? results[0] : null;
@@ -28,28 +33,24 @@ export async function saveCartaAceptacion(formData: FormData) {
     const fechaFin = formData.get("fechaFin") as string;
     const isPartial = formData.get("isPartial") === "true";
 
-    // Only validate dates if they are provided
-    if (fechaInicio && fechaFin && !isPartial) {
-      // VALIDACION: fecha_inicio >= HOY + 21 dias (WAIT, rule was 3 weeks from fechaEmision, not today!)
-      const emisionDate = fechaEmision ? new Date(fechaEmision) : new Date();
-      const minInicio = new Date(emisionDate);
-      minInicio.setDate(minInicio.getDate() + 21);
-      
-      const inicioDate = new Date(fechaInicio);
+    // FE1: solo el líder, con la propuesta en redacción y editable
+    const motivo = await motivoNoEditable(propuestaId, session.userId);
+    if (motivo) return { success: false, error: motivo };
 
-      if (inicioDate < minInicio) {
-        return { success: false, error: "La fecha de inicio debe ser al menos 3 semanas después de la fecha de emisión." };
-      }
+    // FE1: la emisión de la carta no puede ser futura (hoy en El Salvador), también al subir solo un archivo
+    if (fechaEmision && fechaEmision > hoyISOElSalvador()) {
+      return { success: false, error: "La fecha de emisión de la carta no puede ser posterior a hoy." };
+    }
 
-      // VALIDACION: fecha_fin - fecha_inicio entre la duración y la duración + 5 días (fase 1: 150; con ficha, la suya; W2)
-      const duracion = (await reglasPasantiaDePropuesta(propuestaId)).duracionDias;
-      const finDate = new Date(fechaFin);
-      const diffTime = Math.abs(finDate.getTime() - inicioDate.getTime());
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-      if (diffDays < duracion || diffDays > duracion + 5) {
-        return { success: false, error: `Las fechas colocadas no concuerdan con el periodo establecido (${duracion} días)` };
-      }
+    // FE2/FE3: las mismas reglas que el formulario, con los días y la duración de la ficha y el cierre de la cohorte
+    if (!isPartial) {
+      const errores = erroresFechasCarta(
+        { emision: fechaEmision || "", inicio: fechaInicio || "", fin: fechaFin || "" },
+        await reglasCartaDePropuesta(propuestaId),
+        hoyISOElSalvador(),
+        await cohorteDeCarta(propuestaId),
+      );
+      if (errores.length) return { success: false, error: errores.join(" ") };
     }
 
     const archivoFile = formData.get("archivoPdf") as File | null;

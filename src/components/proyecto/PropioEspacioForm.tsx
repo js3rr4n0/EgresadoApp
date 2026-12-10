@@ -8,6 +8,12 @@ import { guardarRespuestaPropia } from "@/app/actions/respuestasEspacios";
 import type { Espacio } from "@/lib/fichas/tipos";
 import { bloquesRespuesta, conValores, guardarRespuesta, leerRespuestaPropia, problemasValores, valoresDe, type Valores } from "@/lib/fichas/respuestasPropias";
 import CamposPropios from "./CamposPropios";
+import TarjetaPaso from "@/components/redaccion/TarjetaPaso";
+import PieRedaccion, { BOTON_PASO } from "@/components/redaccion/PieRedaccion";
+import Aviso from "@/components/ui/Aviso";
+import Etiqueta from "@/components/ui/Etiqueta";
+// EL4 (specs/REDACTAR_FECHAS_ELEMENTOS.md): marco y pie comunes, colores del sistema de diseño (solo el paso de la
+// propuesta; el capítulo del protocolo, más abajo, no cambia).
 
 interface Props {
   propuestaId: number;
@@ -35,7 +41,7 @@ export default function PropioEspacioForm({ propuestaId, espacio, initialData, m
   const [pending, setPending] = useState(false);
   const [mensaje, setMensaje] = useState<{ tipo: "ok" | "error"; texto: string; pendientes?: string[] } | null>(null);
 
-  if (!def) return <div className="bg-white border border-border rounded-xl p-6 text-sm text-red-700">A este paso le falta la copia del elemento en la ficha. Avisa a la coordinación.</div>;
+  if (!def) return <TarjetaPaso titulo={espacio.titulo}><Aviso tono="urgente" titulo="A este paso le falta la copia del elemento en la ficha. Avisa a la coordinación." /></TarjetaPaso>;
   const pendientes = problemasValores(def, valores);
   const otros = porIntegrante ? bloquesRespuesta(def, initialData, integrantes).filter((b) => b.persona !== integrantes.find((i) => i.id === miId)?.nombre) : [];
 
@@ -55,21 +61,13 @@ export default function PropioEspacioForm({ propuestaId, espacio, initialData, m
   };
 
   return (
-    <div className="bg-white border border-border rounded-xl p-6 lg:p-8 shadow-sm">
-      <div className="mb-6 border-b border-border pb-4">
-        <h2 className="text-xl font-bold text-card-dark">{espacio.titulo}</h2>
-        {(espacio.descripcion || def.descripcion) && <p className="text-sm text-muted mt-1">{espacio.descripcion || def.descripcion}</p>}
-        {espacio.ayuda && <p className="text-sm text-slate-700 mt-2">{espacio.ayuda}</p>}
-        {porIntegrante && <p className="text-xs font-bold text-blue-800 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2 mt-3">Cada integrante responde este paso por separado.{soyIntegrante ? " Aquí llenas tu parte." : ""}</p>}
-        {!porIntegrante && !esLider && soyIntegrante && <p className="text-xs text-muted mt-2">Lo redacta el líder del equipo.</p>}
-      </div>
-
-      {mensaje && (
-        <div role="status" className={`mb-6 p-4 rounded-lg text-sm font-medium border ${mensaje.tipo === "ok" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-red-50 text-red-600 border-red-200"}`}>
-          {mensaje.texto}
-          {mensaje.pendientes && <ul className="list-disc pl-5 mt-1">{mensaje.pendientes.map((p) => <li key={p}>{p}</li>)}</ul>}
-        </div>
-      )}
+    <TarjetaPaso
+      titulo={espacio.titulo}
+      descripcion={espacio.descripcion || def.descripcion}
+      etiqueta={porIntegrante ? <Etiqueta tono="espera">Cada integrante responde por separado</Etiqueta> : !esLider && soyIntegrante ? <Etiqueta tono="espera">Lo redacta el líder</Etiqueta> : undefined}
+    >
+      {espacio.ayuda && <p className="mb-6 text-sm text-slate-700">{espacio.ayuda}</p>}
+      {porIntegrante && soyIntegrante && <p className="mb-6 text-xs text-muted">Aquí llenas tu parte.</p>}
 
       {(soyIntegrante || !porIntegrante) && (
         <CamposPropios def={def} valores={valores} onChange={setValores} disabled={!puedeEditar} prefijo={`esp-${espacio.id}`} />
@@ -91,34 +89,36 @@ export default function PropioEspacioForm({ propuestaId, espacio, initialData, m
       )}
 
       {puedeEditar && pendientes.length > 0 && (
-        <div className="mt-6 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-          <strong>Para continuar falta:</strong>
-          <ul className="list-disc pl-5 mt-1">{pendientes.map((p) => <li key={p}>{p}</li>)}</ul>
+        <div className="mt-6">
+          <Aviso tono="atencion" titulo="Para continuar falta">
+            <ul className="list-disc pl-5">{pendientes.map((p) => <li key={p}>{p}</li>)}</ul>
+          </Aviso>
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-border mt-8">
-        {pasoAnterior !== null ? (
-          <button type="button" onClick={() => router.push(ir(pasoAnterior))} className="px-4 py-2 text-sm font-bold text-muted hover:text-card-dark transition-colors cursor-pointer">
-            ← Volver al paso anterior
-          </button>
-        ) : <span />}
+      {mensaje && (
+        <div role="status" className="mt-6">
+          <Aviso tono={mensaje.tipo === "ok" ? "hecho" : "urgente"} titulo={mensaje.texto}>
+            {mensaje.pendientes && <ul className="list-disc pl-5">{mensaje.pendientes.map((p) => <li key={p}>{p}</li>)}</ul>}
+          </Aviso>
+        </div>
+      )}
+
+      <PieRedaccion propuestaId={propuestaId} pasoAnterior={pasoAnterior} hrefPaso={ir}>
         {puedeEditar ? (
-          <div className="flex items-center gap-3">
-            <button type="button" disabled={pending} onClick={() => guardar(false)}
-              className="px-5 py-2.5 rounded-lg border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 font-bold text-sm transition-colors disabled:opacity-50 cursor-pointer">
-              Guardar Borrador
+          <>
+            <button type="button" disabled={pending} onClick={() => guardar(false)} className={BOTON_PASO.secundario}>
+              Guardar borrador
             </button>
-            <button type="button" disabled={pending} onClick={() => guardar(true)}
-              className="px-5 py-2.5 rounded-lg bg-brand-red hover:bg-brand-red-hover text-white font-bold text-sm transition-colors shadow-sm disabled:opacity-50 cursor-pointer">
-              {pending ? "Guardando..." : "Guardar y Continuar"}
+            <button type="button" disabled={pending} onClick={() => guardar(true)} className={BOTON_PASO.principal}>
+              {pending ? "Guardando..." : "Guardar y continuar"}
             </button>
-          </div>
+          </>
         ) : (
-          <button type="button" onClick={() => router.push(ir(pasoSiguiente))} className="px-5 py-2.5 rounded-lg border border-border text-sm font-bold text-card-dark hover:bg-slate-50">Siguiente paso →</button>
+          <button type="button" onClick={() => router.push(ir(pasoSiguiente))} className={BOTON_PASO.secundario}>Siguiente paso</button>
         )}
-      </div>
-    </div>
+      </PieRedaccion>
+    </TarjetaPaso>
   );
 }
 

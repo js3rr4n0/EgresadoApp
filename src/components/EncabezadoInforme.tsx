@@ -80,8 +80,8 @@ export default function EncabezadoInforme({
         {paginasEstimadas !== undefined && (
           <Dato etiqueta="Extensión estimada">
             <span className="font-bold">
-              {Math.round(paginasEstimadas)}
-              {paginasMinimas !== undefined ? ` de ${paginasMinimas}` : ""} páginas
+              {Math.round(paginasEstimadas)} páginas
+              {paginasMinimas !== undefined ? ` (mínimo ${paginasMinimas})` : ""}
             </span>
             {paginasMinimas !== undefined && (
               <span className={`block text-[11px] font-semibold ${cumpleExtension ? "text-emerald-700" : "text-amber-700"}`}>

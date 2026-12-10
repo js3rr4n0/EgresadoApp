@@ -44,7 +44,7 @@ export default function CrearPropuestaModalButton({
           {isTeamMember
             ? "Perteneces a un Equipo"
             : isLocked
-            ? "Propuesta en Evaluación"
+            ? "Propuesta en proceso"
             : existingCount >= 3
             ? "Límite Alcanzado (3/3)"
             : existingCount > 0

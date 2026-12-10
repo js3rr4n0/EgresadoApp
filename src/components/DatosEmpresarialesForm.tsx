@@ -4,6 +4,23 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { updateEmpresa, solicitarRevisionEmpresa } from "@/app/actions/propuestas";
+import PieRedaccion, { BOTON_PASO } from "@/components/redaccion/PieRedaccion";
+import Aviso from "@/components/ui/Aviso";
+import Etiqueta from "@/components/ui/Etiqueta";
+import { CLASES_TONO, type Tono } from "@/lib/tonos";
+
+// EL3 (specs/REDACTAR_FECHAS_ELEMENTOS.md): el mismo formulario en las tres modalidades, con el sistema de diseño
+// (granate solo para identidad y selección, mensajes con Aviso, un solo botón principal) y el pie común.
+
+function InputLock() {
+  return (
+    <div className="absolute right-3 top-3 text-slate-400">
+      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+      </svg>
+    </div>
+  );
+}
 
 const MapSelector = dynamic(() => import("./MapSelector"), { ssr: false });
 
@@ -38,6 +55,10 @@ interface DatosEmpresarialesFormProps {
   sucursales?: Sucursal[];
   /** Paso al que se continúa (pasantía: 3; en proyecto e investigación, el que sigue en la ficha). */
   pasoSiguiente?: number;
+  /** EL3: paso anterior para el pie común; null en el primer paso. */
+  pasoAnterior?: number | null;
+  /** EL3: propuesta en solo lectura. */
+  isLocked?: boolean;
 }
 
 export default function DatosEmpresarialesForm({
@@ -47,8 +68,12 @@ export default function DatosEmpresarialesForm({
   empresas,
   sucursales = [],
   pasoSiguiente = 3,
+  pasoAnterior = null,
+  isLocked = false,
 }: DatosEmpresarialesFormProps) {
   const router = useRouter();
+  // EL3: mensajes en la página en lugar de alert()
+  const [mensaje, setMensaje] = useState<{ tono: Tono; texto: string } | null>(null);
   
   const [selectedEmpresaId, setSelectedEmpresaId] = useState<number | null>(initialEmpresaId || null);
   const [selectedSucursalId, setSelectedSucursalId] = useState<number | null>(initialSucursalId || null);
@@ -166,21 +191,23 @@ export default function DatosEmpresarialesForm({
   };
 
   const handleSave = async (isContinue: boolean = false) => {
+    if (isLocked) return;
+    if (isContinue && !selectedEmpresaId) {
+      setMensaje({ tono: "urgente", texto: "Elige una empresa antes de continuar." });
+      return;
+    }
     setIsSaving(true);
+    setMensaje(null);
     const res = await updateEmpresa(propuestaId, selectedEmpresaId, selectedSucursalId);
     setIsSaving(false);
-
-    if (res.success) {
-      if (isContinue) {
-        if (!selectedEmpresaId) {
-          alert("Por favor selecciona una empresa antes de continuar.");
-          return;
-        }
-        router.push(`?id=${propuestaId}&step=${pasoSiguiente}`);
-      } else {
-        alert("Borrador guardado exitosamente.");
-        router.refresh();
-      }
+    if (!res.success) {
+      setMensaje({ tono: "urgente", texto: res.error || "No se pudo guardar la empresa." });
+      return;
+    }
+    if (isContinue) router.push(`?id=${propuestaId}&step=${pasoSiguiente}`);
+    else {
+      setMensaje({ tono: "hecho", texto: "Borrador guardado." });
+      router.refresh();
     }
   };
 
@@ -189,7 +216,7 @@ export default function DatosEmpresarialesForm({
     if (!file) return;
 
     if (file.size > 10 * 1024 * 1024) {
-      alert("El archivo es muy pesado. El límite permitido es 10MB.");
+      setMensaje({ tono: "urgente", texto: "El organigrama no debe superar los 10 MB." });
       e.target.value = "";
       return;
     }
@@ -295,32 +322,27 @@ export default function DatosEmpresarialesForm({
     if (res.success) {
       setConfirmModalOpen(false);
       setFormModalOpen(false);
-      alert("Solicitud enviada correctamente.");
+      setMensaje({ tono: "hecho", texto: "Solicitud enviada a la administración." });
       router.refresh();
     } else {
-      alert(res.error || "Error al enviar la solicitud.");
+      setConfirmModalOpen(false);
+      setMensaje({ tono: "urgente", texto: res.error || "No se pudo enviar la solicitud." });
     }
   };
 
-  const InputLock = () => (
-    <div className="absolute right-3 top-3 text-slate-400">
-      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-      </svg>
-    </div>
-  );
 
   return (
     <div className="space-y-6">
       <div className="space-y-5">
         <div>
           <label className="block text-sm font-bold text-foreground mb-1.5">
-            Nombre de la empresa o institución <span className="text-brand-red">*</span>
+            Nombre de la empresa o institución <span className="text-identidad">*</span>
           </label>
           <div className="relative">
             <input
               id="buscador-empresa"
               type="text"
+              disabled={isLocked}
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -333,7 +355,7 @@ export default function DatosEmpresarialesForm({
               onFocus={() => setIsDropdownOpen(true)}
               onBlur={() => setTimeout(() => setIsDropdownOpen(false), 200)}
               placeholder="Escribe para buscar empresa o sucursal..."
-              className="w-full pl-4 pr-10 py-2.5 rounded-lg bg-white border border-slate-200 text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red transition-colors"
+              className="w-full pl-4 pr-10 py-2.5 rounded-lg bg-white border border-slate-200 text-slate-700 focus:outline-none focus:ring-2 focus:ring-identidad/20 focus:border-identidad transition-colors"
             />
             {isDropdownOpen && (
               <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
@@ -348,10 +370,10 @@ export default function DatosEmpresarialesForm({
                         }
                         handleSelectOption(opt);
                       }}
-                      className={`px-4 py-2 ${opt.habilitada ? 'cursor-pointer hover:bg-red-50 hover:text-brand-red transition-colors' : 'cursor-not-allowed opacity-50 line-through bg-gray-50 text-gray-500'} ${
+                      className={`px-4 py-2 ${opt.habilitada ? 'cursor-pointer hover:bg-identidad-suave hover:text-identidad transition-colors' : 'cursor-not-allowed opacity-50 line-through bg-gray-50 text-gray-500'} ${
                         opt.habilitada && ((opt.type === 'matriz' && opt.id === selectedEmpresaId && !selectedSucursalId) ||
                         (opt.type === 'sucursal' && opt.id === selectedSucursalId))
-                          ? "bg-red-50 text-brand-red font-bold"
+                          ? "bg-identidad-suave text-identidad font-bold"
                           : (!opt.habilitada ? "" : "text-slate-700")
                       }`}
                     >
@@ -363,12 +385,12 @@ export default function DatosEmpresarialesForm({
                 )}
               </div>
             )}
-            {searchQuery ? (
+            {searchQuery && !isLocked ? (
               <button
                 type="button"
                 onClick={cambiarEmpresa}
                 title="Quitar la selección y buscar otra empresa"
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-slate-400 hover:text-brand-red hover:bg-red-50 transition-colors"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-slate-400 hover:text-identidad hover:bg-identidad-suave transition-colors"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
@@ -390,7 +412,8 @@ export default function DatosEmpresarialesForm({
               <button
                 type="button"
                 onClick={cambiarEmpresa}
-                className="shrink-0 px-3 py-1.5 rounded-lg border border-border bg-white text-sm font-bold text-gray-700 hover:border-brand-red hover:text-brand-red transition-colors"
+                disabled={isLocked}
+                className={`shrink-0 ${BOTON_PASO.chico}`}
               >
                 Cambiar empresa
               </button>
@@ -398,7 +421,7 @@ export default function DatosEmpresarialesForm({
             <div>
               <div className="md:w-1/2 mb-5">
                 <label className="block text-sm font-bold text-foreground mb-1.5">
-                  Área de la empresa <span className="text-brand-red">*</span>
+                  Área de la empresa <span className="text-identidad">*</span>
                 </label>
                 <div className="relative">
                   <input
@@ -413,7 +436,7 @@ export default function DatosEmpresarialesForm({
 
               <div>
                 <label className="block text-sm font-bold text-foreground mb-1.5">
-                  Descripción de la empresa <span className="text-brand-red">*</span>
+                  Descripción de la empresa <span className="text-identidad">*</span>
                 </label>
                 <div className="relative">
                   <textarea
@@ -429,7 +452,7 @@ export default function DatosEmpresarialesForm({
 
             <div>
               <label className="block text-sm font-bold text-foreground mb-1.5">
-                Antecedentes de la institución o empresa <span className="text-brand-red">*</span>
+                Antecedentes de la institución o empresa <span className="text-identidad">*</span>
               </label>
               <div className="relative">
                 <textarea
@@ -444,7 +467,7 @@ export default function DatosEmpresarialesForm({
 
             <div>
               <label className="block text-sm font-bold text-foreground mb-1.5">
-                Dirección de la empresa o sucursal <span className="text-brand-red">*</span>
+                Dirección de la empresa o sucursal <span className="text-identidad">*</span>
               </label>
               <div className="relative">
                 <input
@@ -460,13 +483,13 @@ export default function DatosEmpresarialesForm({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2">
               <div>
                 <label className="block text-sm font-bold text-foreground mb-1.5">
-                  Organigrama de la empresa <span className="text-brand-red">*</span>
+                  Organigrama de la empresa <span className="text-identidad">*</span>
                 </label>
                 {selectedEmpresa.organigramaUrl ? (
                   <button
                     type="button"
                     onClick={() => handleViewOrganigrama(selectedEmpresa.organigramaUrl!)}
-                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg border-2 border-purple-200 text-purple-700 bg-purple-50 hover:bg-purple-100 font-bold text-sm transition-colors"
+                    className={BOTON_PASO.chico}
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 002-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
                     Ver Organigrama
@@ -478,7 +501,7 @@ export default function DatosEmpresarialesForm({
 
               <div>
                 <label className="block text-sm font-bold text-foreground mb-1.5">
-                  Mapa de ubicación <span className="text-brand-red">*</span>
+                  Mapa de ubicación <span className="text-identidad">*</span>
                 </label>
                 {(() => {
                   let rawUrl = selectedSucursal?.mapaUrl || selectedEmpresa?.mapaUrl;
@@ -502,7 +525,7 @@ export default function DatosEmpresarialesForm({
                       <button
                         type="button"
                         onClick={() => handleViewMap(rawUrl!)}
-                        className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border-2 border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 font-bold text-xs transition-colors"
+                        className={`justify-center ${BOTON_PASO.chico}`}
                       >
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
                         Abrir en nueva pestaña
@@ -513,23 +536,19 @@ export default function DatosEmpresarialesForm({
               </div>
             </div>
 
-            <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <p className="font-bold text-amber-900 text-sm">¿Algún dato de esta empresa no es correcto?</p>
-                <p className="text-xs text-amber-800 mt-0.5">Envía una solicitud de corrección; la administración la revisa antes de cambiar el catálogo.</p>
-              </div>
-              <button
-                type="button"
-                onClick={abrirCorreccion}
-                className="shrink-0 px-4 py-2 rounded-lg bg-white border border-amber-300 text-amber-900 text-sm font-bold hover:bg-amber-100 transition-colors"
+            {!isLocked && (
+              <Aviso
+                tono="espera"
+                titulo="¿Algún dato de esta empresa no es correcto?"
+                accion={<button type="button" onClick={abrirCorreccion} className={`shrink-0 ${BOTON_PASO.chico}`}>Solicitar corrección de datos</button>}
               >
-                Solicitar corrección de datos
-              </button>
-            </div>
+                Envía una solicitud de corrección; la administración la revisa antes de cambiar el catálogo.
+              </Aviso>
+            )}
           </div>
         )}
 
-        {!selectedEmpresa && (
+        {!selectedEmpresa && !isLocked && (
           <div className="mt-8 p-5 bg-gray-50 border border-border rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h3 className="font-bold text-gray-800">¿Tu empresa no aparece en la lista?</h3>
@@ -538,7 +557,7 @@ export default function DatosEmpresarialesForm({
             <button
               type="button"
               onClick={abrirRegistroNueva}
-              className="shrink-0 px-4 py-2 rounded-lg bg-brand-red hover:bg-brand-red-hover text-white text-sm font-bold transition-colors"
+              className={`shrink-0 ${BOTON_PASO.secundario}`}
             >
               Registrar empresa nueva
             </button>
@@ -546,26 +565,17 @@ export default function DatosEmpresarialesForm({
         )}
       </div>
 
-      <div className="flex justify-center sm:justify-start gap-4 mt-8 pt-6 border-t border-border flex-wrap">
-        <button 
-          type="button" 
-          onClick={() => handleSave(false)}
-          disabled={isSaving}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-lg border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 font-bold text-sm transition-colors disabled:opacity-50"
-        >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
-          {isSaving ? "Guardando..." : "Guardar Borrador"}
+      {mensaje && <Aviso tono={mensaje.tono} titulo={mensaje.texto} />}
+
+      {/* EL3: pie común; bloqueada, solo «Paso anterior» */}
+      <PieRedaccion propuestaId={propuestaId} pasoAnterior={pasoAnterior} bloqueado={isLocked}>
+        <button type="button" onClick={() => handleSave(false)} disabled={isSaving} className={BOTON_PASO.secundario}>
+          {isSaving ? "Guardando..." : "Guardar borrador"}
         </button>
-        <button 
-          type="button" 
-          onClick={() => handleSave(true)}
-          disabled={isSaving || !selectedEmpresaId}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#b90000] hover:bg-[#a00000] text-white font-bold text-sm transition-colors disabled:opacity-50"
-        >
-          Guardar y Continuar
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
+        <button type="button" onClick={() => handleSave(true)} disabled={isSaving || !selectedEmpresaId} className={BOTON_PASO.principal}>
+          Guardar y continuar
         </button>
-      </div>
+      </PieRedaccion>
 
       {/* 2. Revision Form Modal */}
       {formModalOpen && (
@@ -583,15 +593,15 @@ export default function DatosEmpresarialesForm({
             <div className="p-6 overflow-y-auto space-y-8 flex-1 bg-slate-50/50">
               {/* EMPRESA SECTION */}
               <div className="bg-white p-6 rounded-xl border border-border shadow-sm space-y-5">
-                <h4 className="font-bold text-brand-red border-b border-border pb-2 mb-4">Datos de la Empresa</h4>
+                <h4 className="font-bold text-card-dark border-b border-border pb-2 mb-4">Datos de la Empresa</h4>
                 
                 {problemMode === "edit_existing" ? (
                   <div>
-                    <label className="block text-sm font-bold text-card-dark mb-1.5">Nombre de la empresa <span className="text-brand-red">*</span></label>
+                    <label className="block text-sm font-bold text-card-dark mb-1.5">Nombre de la empresa <span className="text-identidad">*</span></label>
                     <select
                       value={valorCorreccion}
                       onChange={handleExistingCompanySelect}
-                      className="w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red bg-white"
+                      className="w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-identidad/20 focus:border-identidad bg-white"
                     >
                       <option value="">Selecciona la empresa o sucursal a corregir...</option>
                       {empresas.filter(e => e.habilitada).map(emp => {
@@ -611,12 +621,12 @@ export default function DatosEmpresarialesForm({
                   </div>
                 ) : (
                   <div>
-                    <label className="block text-sm font-bold text-card-dark mb-1.5">Nombre de la empresa <span className="text-brand-red">*</span></label>
+                    <label className="block text-sm font-bold text-card-dark mb-1.5">Nombre de la empresa <span className="text-identidad">*</span></label>
                     <input 
                       type="text"
                       value={revData.empresa.nombre}
                       onChange={e => setRevData(p => ({...p, empresa: {...p.empresa, nombre: e.target.value}}))}
-                      className="w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red"
+                      className="w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-identidad/20 focus:border-identidad"
                       placeholder="Ej: TechSolutions S.A. de C.V."
                     />
                   </div>
@@ -624,23 +634,23 @@ export default function DatosEmpresarialesForm({
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-bold text-card-dark mb-1.5">Área <span className="text-brand-red">*</span></label>
-                    <input type="text" value={revData.empresa.area} onChange={e => setRevData(p => ({...p, empresa: {...p.empresa, area: e.target.value}}))} className="w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red" />
+                    <label className="block text-sm font-bold text-card-dark mb-1.5">Área <span className="text-identidad">*</span></label>
+                    <input type="text" value={revData.empresa.area} onChange={e => setRevData(p => ({...p, empresa: {...p.empresa, area: e.target.value}}))} className="w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-identidad/20 focus:border-identidad" />
                   </div>
                   <div>
-                    <label className="block text-sm font-bold text-card-dark mb-1.5">Dirección <span className="text-brand-red">*</span></label>
-                    <input type="text" value={revData.empresa.direccion} onChange={e => setRevData(p => ({...p, empresa: {...p.empresa, direccion: e.target.value}}))} className="w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red" />
+                    <label className="block text-sm font-bold text-card-dark mb-1.5">Dirección <span className="text-identidad">*</span></label>
+                    <input type="text" value={revData.empresa.direccion} onChange={e => setRevData(p => ({...p, empresa: {...p.empresa, direccion: e.target.value}}))} className="w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-identidad/20 focus:border-identidad" />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-bold text-card-dark mb-1.5">Descripción <span className="text-brand-red">*</span></label>
-                  <textarea rows={10} value={revData.empresa.descripcion} onChange={e => setRevData(p => ({...p, empresa: {...p.empresa, descripcion: e.target.value}}))} className="w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red resize-y min-h-[150px]" />
+                  <label className="block text-sm font-bold text-card-dark mb-1.5">Descripción <span className="text-identidad">*</span></label>
+                  <textarea rows={10} value={revData.empresa.descripcion} onChange={e => setRevData(p => ({...p, empresa: {...p.empresa, descripcion: e.target.value}}))} className="w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-identidad/20 focus:border-identidad resize-y min-h-[150px]" />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-bold text-card-dark mb-1.5">Antecedentes <span className="text-brand-red">*</span></label>
-                  <textarea rows={10} value={revData.empresa.antecedentes} onChange={e => setRevData(p => ({...p, empresa: {...p.empresa, antecedentes: e.target.value}}))} className="w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red resize-y min-h-[150px]" />
+                  <label className="block text-sm font-bold text-card-dark mb-1.5">Antecedentes <span className="text-identidad">*</span></label>
+                  <textarea rows={10} value={revData.empresa.antecedentes} onChange={e => setRevData(p => ({...p, empresa: {...p.empresa, antecedentes: e.target.value}}))} className="w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-identidad/20 focus:border-identidad resize-y min-h-[150px]" />
                 </div>
 
                 <div className="space-y-6 pt-2 border-t border-border mt-4">
@@ -648,9 +658,7 @@ export default function DatosEmpresarialesForm({
                     <label className="block text-sm font-bold text-card-dark mb-1.5 flex justify-between items-center">
                       <span>Ubicación GPS (Mapa)</span>
                       {revData.empresa.mapaUrl && (
-                        <span className="text-xs text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                          Marcador asignado
-                        </span>
+                        <Etiqueta tono="hecho">Marcador asignado</Etiqueta>
                       )}
                     </label>
                     <MapSelector
@@ -665,16 +673,16 @@ export default function DatosEmpresarialesForm({
                       type="file" 
                       accept="image/*,application/pdf"
                       onChange={handleOrganigramaFileUpload} 
-                      className="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-purple-50 file:text-purple-700 hover:file:bg-purple-100 border border-border rounded-lg p-1.5 bg-white cursor-pointer"
+                      className="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-gray-100 file:text-gray-800 hover:file:bg-gray-200 border border-border rounded-lg p-1.5 bg-white cursor-pointer"
                     />
                     <p className="text-xs text-muted mt-1">Sube un archivo de imagen o PDF de hasta 10MB.</p>
 
                     {revData.empresa.organigramaUrl && (
-                      <div className="mt-2 flex items-center gap-3 bg-purple-50 border border-purple-200 p-2.5 rounded-lg">
-                        <svg className="w-5 h-5 text-purple-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <div className="mt-2 flex items-center gap-3 bg-gray-50 border border-border p-2.5 rounded-lg">
+                        <svg className="w-5 h-5 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
-                        <span className="text-xs font-bold text-purple-900 flex-1 truncate">Organigrama adjuntado correctamente</span>
+                        <span className="flex-1 truncate"><Etiqueta tono="hecho">Organigrama adjuntado</Etiqueta></span>
                         <button
                           type="button"
                           onClick={() => {
@@ -687,7 +695,7 @@ export default function DatosEmpresarialesForm({
                               }
                             }
                           }}
-                          className="text-xs bg-purple-600 text-white font-bold px-3 py-1 rounded hover:bg-purple-700 transition"
+                          className={BOTON_PASO.chico}
                         >
                           Ver Archivo
                         </button>
@@ -703,7 +711,7 @@ export default function DatosEmpresarialesForm({
               <button
                 type="button"
                 onClick={() => setFormModalOpen(false)}
-                className="px-5 py-2.5 rounded-lg border border-border text-card-dark font-bold text-sm bg-white hover:bg-slate-50 transition-colors"
+                className={BOTON_PASO.secundario}
               >
                 Cancelar
               </button>
@@ -711,7 +719,7 @@ export default function DatosEmpresarialesForm({
                 type="button"
                 disabled={!revData.empresa.nombre}
                 onClick={() => setConfirmModalOpen(true)}
-                className="px-5 py-2.5 rounded-lg bg-[#b90000] hover:bg-[#a00000] text-white font-bold text-sm transition-colors disabled:opacity-50"
+                className={BOTON_PASO.principal}
               >
                 {problemMode === "edit_existing" ? "Revisar empresa" : "Mandar empresa para revisión"}
               </button>
@@ -725,10 +733,10 @@ export default function DatosEmpresarialesForm({
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="p-6 text-center">
-              <div className="w-16 h-16 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-4 text-amber-600">
+              <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 ${CLASES_TONO.atencion.fondo} ${CLASES_TONO.atencion.texto}`}>
                 <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
               </div>
-              <h3 className="text-xl font-bold text-card-dark mb-2">Advertencia de Revisión</h3>
+              <h3 className="text-xl font-bold text-card-dark mb-2">Antes de mandar a revisión</h3>
               <p className="text-sm text-muted">
                 {problemMode === "create_new"
                   ? "La empresa nueva se manda a la administración. Puedes seguir redactando: en la carta de aceptación agrega a los firmantes y al supervisor, que se aprueban junto con la empresa. No podrás enviar la propuesta hasta que la aprueben."
@@ -740,14 +748,14 @@ export default function DatosEmpresarialesForm({
               <button 
                 onClick={() => setConfirmModalOpen(false)}
                 disabled={isSubmittingRevision}
-                className="px-5 py-2.5 rounded-lg border border-border bg-white text-card-dark font-bold hover:bg-slate-50 transition-colors"
+                className={BOTON_PASO.secundario}
               >
                 Cancelar
               </button>
               <button 
                 onClick={handleSubmitRevision}
                 disabled={isSubmittingRevision}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold transition-colors disabled:opacity-50"
+                className={BOTON_PASO.principal}
               >
                 {isSubmittingRevision ? "Enviando..." : "Mandar para revisión"}
               </button>

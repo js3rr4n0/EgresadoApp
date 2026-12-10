@@ -1,0 +1,39 @@
+{
+  "usuario": {
+    "id": 110,
+    "cohorte": "C1-2027"
+  },
+  "propuesta": {
+    "estado": "redactando",
+    "periodoId": 12,
+    "asesorId": null,
+    "coordinadorId": null,
+    "titulo": "Propuesta de Pasantía #2",
+    "justificacionProceso": null,
+    "enviadaEn": null,
+    "fechaAprobacion": null
+  },
+  "carta": {
+    "fechaEmision": "2026-12-10",
+    "fechaInicio": "2026-12-31",
+    "fechaFin": "2027-05-30",
+    "bloqueada": true
+  },
+  "maxIds": {
+    "actividades": 1695,
+    "bitacora_eventos": 1211,
+    "borradores_revision": 12,
+    "historial_estados": 255,
+    "informes_mensuales": 141,
+    "informes_primer_contacto": 31,
+    "informes_visita": 15,
+    "notas_seguimiento_asesor": 137,
+    "solicitudes_asesor": 36,
+    "solicitudes_cambio_actividad": 36,
+    "documentos_propuesta": 177,
+    "registros_actividad": 1175,
+    "imagenes_actividad": 341,
+    "notificaciones": 531,
+    "documentos_egresado": 183
+  }
+}

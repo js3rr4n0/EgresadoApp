@@ -1,28 +1,33 @@
 import Link from "next/link";
+import { estadoFila } from "@/lib/filaPropuestaEgresado";
 import { getActivePropuesta } from "@/app/actions/propuestas";
 import { getCartaAceptacion } from "@/app/actions/carta";
 import { getActividades } from "@/app/actions/actividades";
 import { getEquipoProyecto, getDetallesProyecto } from "@/app/actions/proyecto";
 import ReenviarPropuestaAjustadaButton from "@/components/ReenviarPropuestaAjustadaButton";
 
-import PortadaForm from "@/components/PortadaForm";
-import CartaForm from "@/components/CartaForm";
+import PortadaElemento from "@/components/redaccion/PortadaElemento";
+import CartaElemento from "@/components/redaccion/CartaElemento";
+import Aviso from "@/components/ui/Aviso";
+import Etiqueta from "@/components/ui/Etiqueta";
+import TarjetaPaso from "@/components/redaccion/TarjetaPaso";
+import { cohorteDeCarta, reglasCartaDePropuesta } from "@/lib/reglasCartaServidor";
+import type { FechasCohorteCarta, ReglasCarta } from "@/lib/reglasCarta";
+import { hoyISOElSalvador } from "@/lib/periodosPasantia";
 import ActividadesForm from "@/components/ActividadesForm";
 import JustificacionForm from "@/components/JustificacionForm";
 import DocumentosEstudianteForm from "@/components/DocumentosEstudianteForm";
 import DatosEmpresarialesForm from "@/components/DatosEmpresarialesForm";
 import DatosSupervisorForm from "@/components/DatosSupervisorForm";
 
-import ProyectoPortadaForm from "@/components/proyecto/ProyectoPortadaForm";
 import EquipoTrabajoForm from "@/components/proyecto/EquipoTrabajoForm";
 import PartesElementoForm from "@/components/proyecto/PartesElementoForm";
 import FortalezaResumen from "@/components/fortaleza/FortalezaResumen";
 import { UMBRAL_FORTALEZA, fortalezaElemento, leerPartes, type ElementoConPartes } from "@/lib/fortaleza";
 import ActoresIntervinientesForm from "@/components/proyecto/ActoresIntervinientesForm";
-import CartaProyectoForm from "@/components/proyecto/CartaProyectoForm";
 import RevisionEnvio from "@/components/proyecto/RevisionEnvio";
 import { ultimoRechazo } from "@/lib/expedientePropuesta";
-import { fechaCortaSV } from "@/lib/fechasTexto";
+import { fechaCortaSV, fechaLargaSV } from "@/lib/fechasTexto";
 import { documentosPorIntegrante, estadoRevision, type DocumentosIntegrante, type EstadoRevision } from "@/lib/revisionPropuestaServidor";
 import { verificarCapacidadEnvio } from "@/app/actions/proyecto";
 import { datosPersonasCarta, empresaNuevaPendiente, estadoPersonasCartaDe, type DatosPersonasCarta } from "@/lib/personasCartaServidor";
@@ -175,6 +180,8 @@ export default async function EgresadoPage({
   let sucursalesList: any[] = [];
   let supervisoresList: any[] = [];
   let empresaInfo: any = null;
+  let reglasCarta: ReglasCarta | null = null;
+  let cohorteCarta: FechasCohorteCarta | null = null;
   let actividadesList: any[] = [];
   let documentosSubidos: any[] = [];
   let teamMembers: any[] = [];
@@ -219,15 +226,20 @@ export default async function EgresadoPage({
       sucursalesList = await db.select().from(sucursales).where(eq(sucursales.empresaId, propuesta.empresaId)).orderBy(asc(sucursales.nombre));
     }
 
-    // Pasantía: la carta (con la empresa, los firmantes y el supervisor) y el cronograma, como en la fase 1.
-    if (isPasantiaFicha) {
-      actividadesList = await getActividades(propuesta.id);
-      if (currentStep === numPasoProyecto("carta", -1) && propuesta.empresaId) {
+    // Pasantía: el cronograma, como en la fase 1.
+    if (isPasantiaFicha) actividadesList = await getActividades(propuesta.id);
+    // FE3: el cronograma avisa si su inicio (el de la carta) es anterior al inicio de la ejecución de la cohorte
+    if (isPasantiaFicha && currentStep === numPasoProyecto("cronograma", -1)) cohorteCarta = await cohorteDeCarta(propuesta.id);
+    // EL2: la carta (una sola para las tres modalidades) con la empresa, las reglas de la ficha y las fechas de la cohorte
+    if (currentStep === numPasoProyecto("carta", -1)) {
+      if (propuesta.empresaId) {
         const [emp] = await db.select().from(empresas).where(eq(empresas.id, propuesta.empresaId));
         if (emp) empresaInfo = { nombre: emp.nombre };
       } else if (empresaNueva) {
         empresaInfo = { nombre: `${empresaNueva.nombre} (en revisión)` };
       }
+      reglasCarta = await reglasCartaDePropuesta(propuesta.id);
+      cohorteCarta = await cohorteDeCarta(propuesta.id);
     }
 
     const docStepNumber = numPasoProyecto("documentos", isInvestigacion ? 7 : 8);
@@ -462,7 +474,7 @@ export default async function EgresadoPage({
           <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-5 flex items-center justify-between">
             <div>
               <p className="text-[10px] font-extrabold text-amber-800 uppercase tracking-wider">Estado Actual</p>
-              <p className="text-xs font-bold text-amber-900">{estadosLabel[propuesta.estado] || propuesta.estado}</p>
+              <p className="text-xs font-bold text-amber-900">{estadosLabel[propuesta.estado] || estadoFila({ id: propuesta.id, estado: propuesta.estado, observaciones: null }, false).texto}</p>
             </div>
             <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${propuesta.estado === "redactando" ? "bg-amber-500 animate-pulse" : "bg-brand-red"}`}></span>
           </div>
@@ -632,67 +644,57 @@ export default async function EgresadoPage({
                     </p>
                   )}
                   {comentarioDePaso(currentStep) && (
-                    <div className="p-4 bg-amber-50 border-2 border-amber-300 text-amber-950 rounded-xl text-sm whitespace-pre-wrap">
-                      <strong className="block text-[10px] uppercase tracking-wider font-extrabold mb-1">Comentario del asesor sobre este paso</strong>
-                      {comentarioDePaso(currentStep)}
-                    </div>
+                    <Aviso tono="atencion" titulo="Comentario del asesor sobre este paso">
+                      <span className="whitespace-pre-wrap">{comentarioDePaso(currentStep)}</span>
+                    </Aviso>
                   )}
                   {e.ayuda?.trim() && (
-                    <div className="p-4 bg-blue-50 border border-blue-100 text-blue-900 rounded-xl text-sm whitespace-pre-wrap">{e.ayuda}</div>
+                    <Aviso tono="espera" titulo="Indicaciones de la ficha">
+                      <span className="whitespace-pre-wrap">{e.ayuda}</span>
+                    </Aviso>
                   )}
-                  {paso.tipo === "portada" && isPasantiaFicha && (
-                    <div className="bg-white border border-border rounded-xl p-8 shadow-sm">
-                      <h2 className="text-xl font-bold text-foreground mb-2">{e.titulo}</h2>
-                      <p className="text-sm text-muted mb-8">{e.descripcion || "Verifica tus datos personales para pasar a la siguiente etapa."}</p>
-                      <PortadaForm propuestaId={propuesta.id} pasoSiguiente={currentStep + 1}
-                        initialData={{ nombreCompleto: userDetails.nombreCompleto, carnet: userDetails.carnet, carrera: userDetails.carrera, tituloCarrera: userDetails.tituloCarrera, mesEnvio, titulo: propuesta.titulo }} />
-                    </div>
+                  {/* EL1: un solo elemento «Portada» para las tres modalidades; con equipo muestra a los integrantes */}
+                  {paso.tipo === "portada" && (
+                    <PortadaElemento propuestaId={propuesta.id} tituloPaso={e.titulo} descripcionPaso={e.descripcion}
+                      pasoSiguiente={currentStep + 1} pasoAnterior={currentStep > 1 ? currentStep - 1 : null} isLocked={isFormLocked}
+                      esLider={isLeader} integrantes={isPasantiaFicha ? [] : teamMembers}
+                      initialData={{ nombreCompleto: userDetails.nombreCompleto, carnet: userDetails.carnet, carrera: userDetails.carrera, tituloCarrera: userDetails.tituloCarrera, mesEnvio, titulo: propuesta.titulo }} />
                   )}
                   {paso.tipo === "equipo" && (
                     <EquipoTrabajoForm propuestaId={propuesta.id} pasoSiguiente={currentStep + 1} userDetails={userDetails} isLocked={isFormLocked}
                       isLeader={isLeader} teamMembers={teamMembers} memberInfo={memberInfo} isInvestigacion={isInvestigacion} />
                   )}
-                  {paso.tipo === "portada" && !isPasantiaFicha && (
-                    <ProyectoPortadaForm {...nav} propuestaId={propuesta.id} isInvestigacion={isInvestigacion} userDetails={userDetails} mesEnvio={mesEnvio} isLocked={isFormLocked}
-                      isLeader={isLeader} teamMembers={teamMembers} memberInfo={memberInfo} initialTitulo={propuesta.titulo} />
-                  )}
                   {paso.tipo === "actores" && (
                     <ActoresIntervinientesForm {...nav} propuestaId={propuesta.id} isInvestigacion={isInvestigacion} initialData={detallesProj} isLocked={isFormLocked} isReadOnly={!isLeader}
                       titulo={fichaProyecto?.version ? e.titulo : undefined} descripcion={fichaProyecto?.version ? e.descripcion : undefined} />
                   )}
-                  {paso.tipo === "carta" && isPasantiaFicha && (
-                    <div className="bg-white border border-border rounded-xl p-8 shadow-sm">
-                      <h2 className="text-xl font-bold text-foreground mb-2">{e.titulo}</h2>
-                      <p className="text-sm text-muted mb-8">{e.descripcion || "Digita los datos de la carta emitida por la empresa para validar tu pasantía."}</p>
-                      <CartaForm propuestaId={propuesta.id} initialData={cartaData} empresaInfo={empresaInfo} isLocked={isFormLocked} personas={personasCarta}
-                        duracionDias={reglasPasantia.duracionDias} pasoSiguiente={currentStep + 1} pasoAnterior={Math.max(1, currentStep - 1)} />
-                    </div>
+                  {/* EL2: un solo elemento «Carta de aceptación» para las tres modalidades */}
+                  {paso.tipo === "carta" && reglasCarta && (
+                    <CartaElemento propuestaId={propuesta.id} modalidad={isPasantiaFicha ? "pasantia" : isInvestigacion ? "investigacion" : "proyecto"}
+                      tituloPaso={e.titulo} descripcionPaso={e.descripcion} initialData={cartaData} empresaNombre={empresaInfo?.nombre ?? null}
+                      personas={personasCarta} reglas={reglasCarta} cohorte={cohorteCarta} hoy={hoyISOElSalvador()}
+                      isLocked={isFormLocked} esLider={isLeader} pasoSiguiente={currentStep + 1} pasoAnterior={currentStep > 1 ? currentStep - 1 : null} />
                   )}
                   {paso.tipo === "cronograma" && (
-                    <div className="bg-white border border-border rounded-xl p-8 shadow-sm">
-                      <h2 className="text-xl font-bold text-foreground mb-2">{e.titulo}</h2>
-                      <p className="text-sm text-muted mb-8">{e.descripcion || "Registra las actividades del plan por períodos."}</p>
+                    <TarjetaPaso titulo={e.titulo} descripcion={e.descripcion || "Registra las actividades del plan por períodos."}>
+                      {cohorteCarta?.inicioMinimo && cartaData?.fechaInicio && String(cartaData.fechaInicio) < cohorteCarta.inicioMinimo && (
+                        <div className="mb-6">
+                          <Aviso tono="atencion" titulo="El inicio de la carta es anterior al inicio de la ejecución de la cohorte">
+                            El cronograma se arma desde el inicio de la carta ({fechaLargaSV(String(cartaData.fechaInicio))}), pero la ejecución no puede empezar antes del {fechaLargaSV(cohorteCarta.inicioMinimo)}.
+                          </Aviso>
+                        </div>
+                      )}
                       <ActividadesForm propuestaId={propuesta.id} initialFechas={{ fechaInicio: cartaData?.fechaInicio || "", fechaFin: cartaData?.fechaFin || "" }}
                         initialActividades={actividadesList} observaciones={propuesta.observaciones} reglas={reglasPasantia}
                         revision={revisionCronograma ? { general: revisionCronograma.secciones.general ?? null, porActividad: porActividadCronograma } : null}
-                        pasoSiguiente={currentStep + 1} pasoAnterior={Math.max(1, currentStep - 1)} />
-                    </div>
+                        pasoSiguiente={currentStep + 1} pasoAnterior={Math.max(1, currentStep - 1)} isLocked={isFormLocked} />
+                    </TarjetaPaso>
                   )}
                   {paso.tipo === "justificacion_pasantia" && (
-                    <div className="bg-white border border-border rounded-xl p-8 shadow-sm">
-                      <h2 className="text-xl font-bold text-foreground mb-2">{e.titulo}</h2>
+                    <TarjetaPaso titulo={e.titulo} descripcion={e.descripcion}>
                       <JustificacionForm propuestaId={propuesta.id} initialData={propuesta.justificacionProceso} isLocked={isFormLocked}
                         pasoSiguiente={currentStep + 1} pasoAnterior={Math.max(1, currentStep - 1)} />
-                    </div>
-                  )}
-                  {paso.tipo === "carta" && !isPasantiaFicha && (
-                    personasCarta ? (
-                    <CartaProyectoForm {...nav} propuestaId={propuesta.id} isInvestigacion={isInvestigacion} initialData={cartaData} isLocked={isFormLocked} isReadOnly={!isLeader} personas={personasCarta} />
-                  ) : (
-                    <p className="bg-white border border-border rounded-xl p-6 text-sm text-muted">
-                      Falta preparar la base de datos para la carta (script crear_personas_carta.ts).
-                    </p>
-                  )
+                    </TarjetaPaso>
                   )}
                   {/* R3: problema, justificación y alcance en 4 partes con indicador de fortaleza */}
                   {(paso.tipo === "problema" || paso.tipo === "justificacion" || paso.tipo === "alcance") && (
@@ -704,7 +706,8 @@ export default async function EgresadoPage({
                     <ObjetivosProyectoForm {...nav} propuestaId={propuesta.id} isInvestigacion={isInvestigacion} initialObjetivoGeneral={detallesProj?.objetivoGeneral}
                       initialObjetivosEspecificos={detallesProj?.objetivosEspecificos} isLocked={isFormLocked} isReadOnly={!isLeader}
                       observaciones={propuesta.observaciones}
-                      minEspecificos={rangoObjetivosPropuesta.min} maxEspecificos={rangoObjetivosPropuesta.max} textoRango={textoRangoObjetivosPropuesta} />
+                      minEspecificos={rangoObjetivosPropuesta.min} maxEspecificos={rangoObjetivosPropuesta.max} textoRango={textoRangoObjetivosPropuesta}
+                      titulo={e.titulo} descripcion={e.descripcion} />
                   )}
                   {paso.tipo === "texto" && (
                     <TextoEspacioForm key={e.id} propuestaId={propuesta.id} espacioId={e.id} titulo={e.titulo} descripcion={e.descripcion}
@@ -722,39 +725,34 @@ export default async function EgresadoPage({
                       pasoSiguiente={currentStep + 1} pasoAnterior={currentStep > 1 ? currentStep - 1 : null} />
                   )}
                   {(paso.tipo === "empresa" || paso.tipo === "supervisor") && !isLeader && (
-                    <div className="bg-white border border-border rounded-xl p-6 text-sm text-muted">
-                      <h2 className="text-xl font-bold text-card-dark mb-2">{e.titulo}</h2>
-                      Este paso lo completa el líder del equipo.
-                    </div>
+                    <TarjetaPaso titulo={e.titulo} descripcion="Este paso lo completa el líder del equipo."
+                      etiqueta={<Etiqueta tono="espera">Integrante del equipo: lo edita el líder</Etiqueta>} />
                   )}
                   {paso.tipo === "empresa" && isLeader && (
-                    <div className="bg-white border border-border rounded-xl p-8 shadow-sm">
-                      <h2 className="text-xl font-bold text-foreground mb-2">{e.titulo}</h2>
+                    <TarjetaPaso titulo={e.titulo} descripcion={e.descripcion || "Selecciona la empresa o institución donde se realizará el trabajo. Si no existe, solicita su registro."}>
                       {empresaNueva && (
-                        <div className="mb-6 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
-                          <p className="font-bold">Empresa nueva en revisión: {empresaNueva.nombre}</p>
-                          <p className="text-xs mt-0.5">
+                        <div className="mb-6">
+                          <Aviso tono="espera" titulo={`Empresa nueva en revisión: ${empresaNueva.nombre}`}>
                             Puedes seguir redactando. En la carta de aceptación agrega a los firmantes y al supervisor: se aprueban junto con la
                             empresa. No podrás enviar la propuesta hasta que la administración la apruebe.
-                          </p>
+                          </Aviso>
                         </div>
                       )}
-                      <p className="text-sm text-muted mb-8">{e.descripcion || "Selecciona la empresa o institución donde se realizará el trabajo. Si no existe, solicita su registro."}</p>
                       <DatosEmpresarialesForm propuestaId={propuesta.id} initialEmpresaId={propuesta.empresaId} initialSucursalId={propuesta.sucursalId}
-                        empresas={empresasList} sucursales={sucursalesList} pasoSiguiente={currentStep + 1} />
-                    </div>
+                        empresas={empresasList} sucursales={sucursalesList} pasoSiguiente={currentStep + 1}
+                        pasoAnterior={currentStep > 1 ? currentStep - 1 : null} isLocked={isFormLocked} />
+                    </TarjetaPaso>
                   )}
                   {paso.tipo === "supervisor" && isLeader && (
-                    <div className="bg-white border border-border rounded-xl p-8 shadow-sm">
-                      <h2 className="text-xl font-bold text-foreground mb-2">{e.titulo}</h2>
-                      <p className="text-sm text-muted mb-8">{e.descripcion || "Selecciona tu supervisor dentro de la empresa elegida."}</p>
+                    <TarjetaPaso titulo={e.titulo} descripcion={e.descripcion || "Selecciona tu supervisor dentro de la empresa elegida."}>
                       <DatosSupervisorForm propuestaId={propuesta.id} empresaId={propuesta.empresaId} initialSupervisorId={propuesta.supervisorId}
                         supervisores={supervisoresList} sucursales={sucursalesList}
                         pasoEmpresa={pasosProyecto.find((p) => p.tipo === "empresa")?.num ?? 1} pasoSiguiente={currentStep + 1} />
-                    </div>
+                    </TarjetaPaso>
                   )}
                   {paso.tipo === "documentos" && (
                     <DocumentosEstudianteForm propuestaId={propuesta.id} isLocked={isFormLocked || !isLeader} documentosSubidos={documentosSubidos} prevStep={currentStep - 1}
+                      titulo={e.titulo} descripcion={e.descripcion}
                       {...(isMultiUserFlow ? { equipo: documentosEquipo, pasoSiguiente: currentStep + 1 } : {})} />
                   )}
                   {paso.tipo === "revision" && (
@@ -762,10 +760,7 @@ export default async function EgresadoPage({
                       esLider={isLeader} bloqueada={isFormLocked} pasoAnterior={currentStep - 1} />
                   )}
                   {paso.tipo === "no_disponible" && (
-                    <div className="bg-white border border-border rounded-xl p-6 text-sm text-muted">
-                      <h2 className="text-xl font-bold text-card-dark mb-2">{e.titulo}</h2>
-                      Este paso de la ficha todavía no tiene formulario en el asistente. Puedes continuar con el siguiente.
-                    </div>
+                    <TarjetaPaso titulo={e.titulo} descripcion="Este paso de la ficha todavía no tiene formulario en el asistente. Puedes continuar con el siguiente." />
                   )}
                   {(e.camposExtra?.length ?? 0) > 0 && paso.tipo !== "documentos" && (
                     <CamposExtraForm key={`${e.id}-extra`} propuestaId={propuesta.id} espacio={e} initialData={respuestasProyecto[claveCamposExtra(e.id)]}

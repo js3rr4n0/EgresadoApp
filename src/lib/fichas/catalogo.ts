@@ -132,7 +132,9 @@ export const CATALOGO: Record<ClaveElemento, ElementoCatalogo> = {
     etapas: ["propuesta"],
     parametros: [
       { clave: "diasAnticipacion", etiqueta: "Días mínimos entre la emisión y el inicio", tipo: "numero", porDefecto: 21, min: 0, max: 120, sufijo: "días" },
-      { clave: "duracionDias", etiqueta: "Duración entre el inicio y el fin", tipo: "numero", porDefecto: 150, min: 1, max: 730, sufijo: "días", ayuda: "Si la ficha tiene etapa de ejecución, debe coincidir con su duración total." },
+      { clave: "duracionDias", etiqueta: "Duración entre el inicio y el fin", tipo: "numero", porDefecto: 150, min: 1, max: 730, sufijo: "días", ayuda: "Si la ficha tiene etapa de ejecución, se usa la duración total de la ejecución." },
+      // EL2 (specs/REDACTAR_FECHAS_ELEMENTOS.md, respuesta 3): sin el parámetro, se pide solo en pasantía
+      { clave: "pedirFirmaEmisor", etiqueta: "Pedir la imagen de la firma de quien emite la carta", tipo: "booleano", porDefecto: false },
     ],
   },
   cronograma: {
