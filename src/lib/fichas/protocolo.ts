@@ -132,11 +132,13 @@ export function indicadoresDeVariables(origen: Espacio, contenido: string | null
 function precargaApartado(tipo: TipoApartado, origen: Espacio, datos: DatosPropuestaPrecarga, parte?: string): ContenidoApartado {
   const ids = new Set(tipo.partes.map((p) => p.id));
   if (origen.elemento === "objetivos" && ids.has("general") && ids.has("especificos")) {
-    const especificos = (Array.isArray(datos.objetivosEspecificos) ? datos.objetivosEspecificos : []) as { titulo?: string }[];
+    // 11-dic-2026: cada objetivo con su título y su descripción, como en la tabla de la propuesta.
+    const especificos = (Array.isArray(datos.objetivosEspecificos) ? datos.objetivosEspecificos : []) as { titulo?: string; descripcion?: string }[];
+    const filas = especificos.map((o) => [o?.titulo?.trim() ?? "", o?.descripcion?.trim() ?? ""]).filter((f) => f[0] || f[1]);
     return {
       partes: {
         general: datos.objetivoGeneral?.trim() ?? "",
-        especificos: especificos.map((o) => o?.titulo?.trim() ?? "").filter(Boolean).join("\n"),
+        especificos: filas.length ? JSON.stringify(filas) : "",
       },
       autoevaluacion: [],
     };

@@ -5,7 +5,7 @@ import { precargaEspacio, problemasProtocolo, type DatosPropuestaPrecarga } from
 import { PRECARGA_CONCLUSIONES_OBJETIVOS, PRECARGA_MARCO_REGISTROS, type Espacio, type EtapaInformeFinal } from "./tipos";
 import { guardarComoTexto, leerApartado, parteVacia, tipoApartado } from "./apartadosAcademicos";
 import { respuestaVacia } from "./respuestasPropias";
-import { TIPOS_APARTADO, lineas } from "./apartadosAcademicos";
+import { filasObjetivos, TIPOS_APARTADO } from "./apartadosAcademicos";
 
 /** Capítulo que genera el sistema (resultados por objetivo): no se redacta, no se envía ni se aprueba aparte. */
 export const capituloGenerado = (e: Pick<Espacio, "elemento">) =>
@@ -96,13 +96,14 @@ export function precargaCapitulo(
  * Objetivos del informe final (notas del 20-nov-2026, Q3): a la precarga de los objetivos del protocolo (los originales)
  * se agregan los del plan al cierre, solo si son distintos, y la justificación con lo reportado en la bitácora.
  */
-export function conObjetivosFinales(contenido: string, finales: string[], justificacion: string): string {
+export function conObjetivosFinales(contenido: string, finales: string[][], justificacion: string): string {
   const tipo = TIPOS_APARTADO.objetivos_informe;
   const c = leerApartado(tipo, contenido);
-  const norm = (xs: string[]) => xs.map((x) => x.trim().toLowerCase().replace(/\s+/g, " ")).filter(Boolean).join("|");
-  const limpios = finales.map((f) => f.trim()).filter(Boolean);
-  if (!limpios.length || norm(limpios) === norm(lineas(c.partes.especificos ?? ""))) return contenido;
-  const partes: Record<string, string> = { ...c.partes, especificos_finales: limpios.join("\n") };
+  // Se comparan los títulos: [título, descripción] por fila (11-dic-2026).
+  const norm = (xs: string[][]) => xs.map((x) => x[0].trim().toLowerCase().replace(/\s+/g, " ")).filter(Boolean).join("|");
+  const limpios = finales.map((f) => [f[0]?.trim() ?? "", f[1]?.trim() ?? ""]).filter((f) => f[0]);
+  if (!limpios.length || norm(limpios) === norm(filasObjetivos(c.partes.especificos))) return contenido;
+  const partes: Record<string, string> = { ...c.partes, especificos_finales: JSON.stringify(limpios) };
   if (!partes.justificacion_cambio?.trim() && justificacion.trim()) partes.justificacion_cambio = justificacion.trim();
   return guardarComoTexto({ ...c, partes });
 }

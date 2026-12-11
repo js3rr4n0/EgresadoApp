@@ -98,6 +98,9 @@ export interface TipoApartado {
   especiales: RevisionEspecial[];
 }
 
+/** Columnas de la tabla de objetivos específicos (11-dic-2026), como en el documento de la propuesta. */
+export const COLUMNAS_OBJETIVOS = ["Objetivo específico", "Descripción"];
+
 /** Líneas y ejes de investigación institucionales (UNICAES). */
 export const LINEAS_UNICAES = [
   { valor: "educacion", etiqueta: "Educación, desarrollo personal y social", ejes: ["Educación", "Persona humana", "Familia y sociedad"] },
@@ -174,7 +177,8 @@ export const TIPOS_APARTADO: Record<string, TipoApartado> = {
     proposito: "Son la guía de la investigación: un objetivo general y de tres a cuatro específicos por integrante, puntuales y claros, donde se identifican las variables o categorías.",
     partes: [
       { id: "general", titulo: "Objetivo general", ayuda: "Inicie con un verbo en infinitivo y responda a la pregunta de investigación.", formato: "texto", min: 10, max: 60 },
-      { id: "especificos", titulo: "Objetivos específicos", ayuda: "Uno por línea, cada uno con un verbo en infinitivo medible (identificar, determinar, analizar, comparar, describir…).", formato: "lista", minItems: 3, maxItems: 4 },
+      // 11-dic-2026: tabla con título y descripción, como en la propuesta (antes, una lista de títulos).
+      { id: "especificos", titulo: "Objetivos específicos", ayuda: "Una fila por objetivo, como en la propuesta: su título corto y su descripción (qué se logrará, con qué medios, para qué y en qué plazo), con un verbo en infinitivo medible (identificar, determinar, analizar, comparar, describir…).", formato: "tabla", columnas: COLUMNAS_OBJETIVOS, minItems: 3, maxItems: 4 },
     ],
     citasMinimas: 0,
     autoevaluacion: ["Cada objetivo identifica una variable o categoría.", "Los específicos, juntos, cumplen el general.", "Son alcanzables con la metodología y el tiempo disponibles."],
@@ -283,8 +287,8 @@ export const TIPOS_APARTADO: Record<string, TipoApartado> = {
     proposito: "Presenta los objetivos originales del protocolo y, si cambiaron durante la ejecución, los objetivos con que se terminó y por qué se cambiaron.",
     partes: [
       { id: "general", titulo: "Objetivo general", ayuda: "Inicie con un verbo en infinitivo.", formato: "texto", min: 10, max: 60 },
-      { id: "especificos", titulo: "Objetivos específicos originales", ayuda: "Los del protocolo, uno por línea.", formato: "lista", minItems: 3, maxItems: 4 },
-      { id: "especificos_finales", titulo: "Objetivos específicos con los que se terminó", ayuda: "Solo si cambiaron durante la ejecución, uno por línea. Si no cambiaron, deje esta parte vacía.", formato: "lista", opcional: true },
+      { id: "especificos", titulo: "Objetivos específicos originales", ayuda: "Los del protocolo: una fila por objetivo, con su título y su descripción.", formato: "tabla", columnas: COLUMNAS_OBJETIVOS, minItems: 3, maxItems: 4 },
+      { id: "especificos_finales", titulo: "Objetivos específicos con los que se terminó", ayuda: "Solo si cambiaron durante la ejecución: una fila por objetivo, con su título y su descripción. Si no cambiaron, deje esta parte vacía.", formato: "tabla", columnas: COLUMNAS_OBJETIVOS, opcional: true },
       { id: "justificacion_cambio", titulo: "Justificación del cambio", ayuda: "Por qué se cambiaron los objetivos (se precarga con lo reportado en la bitácora). Solo si cambiaron.", formato: "texto", min: 0, max: 400, opcional: true },
     ],
     citasMinimas: 0,
@@ -505,14 +509,23 @@ export const palabras = (t: string) => (t.trim() ? t.trim().split(/\s+/).length 
 export const lineas = (t: string) => t.split("\n").map((l) => l.trim()).filter(Boolean);
 
 export function leerTabla(valor: string | undefined, columnas: number): string[][] {
+  const fila = (f: unknown[]) => Array.from({ length: columnas }, (_, i) => String(f[i] ?? ""));
   try {
     const v = JSON.parse(valor || "[]");
     if (!Array.isArray(v)) return [];
-    return v.filter(Array.isArray).map((f: unknown[]) => Array.from({ length: columnas }, (_, i) => String(f[i] ?? "")));
+    return v.filter(Array.isArray).map(fila);
   } catch {
-    return [];
+    // Un subapartado que antes era una lista (uno por línea; por ejemplo, los objetivos específicos hasta el 11-dic-2026):
+    // cada línea pasa a ser una fila con el texto en la primera columna.
+    return lineas(valor ?? "").map((l) => fila([l]));
   }
 }
+
+/** Filas con texto de una tabla de objetivos específicos: [título, descripción]. Lee también la lista de antes. */
+export const filasObjetivos = (valor: string | undefined) => leerTabla(valor, 2).map((f) => [f[0].trim(), f[1].trim()]).filter((f) => f[0] || f[1]);
+
+/** El objetivo en una línea: el título y la descripción (para revisar el verbo y contar conclusiones). */
+export const textoObjetivo = (f: string[]) => f.filter(Boolean).join(" ");
 
 /** Un subapartado sin contenido (una tabla sin filas con texto cuenta como vacía). */
 export function parteVacia(p: ParteApartado, valor: string | undefined): boolean {
@@ -730,7 +743,7 @@ export function revisarApartado(tipoFicha: TipoApartado, c: ContenidoApartado, o
   // Revisiones propias del tipo.
   if (tipo.especiales.includes("objetivos")) {
     const general = (c.partes.general ?? "").trim();
-    const especificos = lineas(c.partes.especificos ?? "");
+    const especificos = filasObjetivos(c.partes.especificos).map(textoObjetivo);
     const verbo = (t: string) => sinTildes(t.replace(/^[\d.)\-•\s]+/, "").split(/\s+/)[0] ?? "");
     const todos = [general, ...especificos].filter(Boolean);
     const noInfinitivo = todos.filter((t) => !/(ar|er|ir)$/.test(verbo(t)));
@@ -751,8 +764,8 @@ export function revisarApartado(tipoFicha: TipoApartado, c: ContenidoApartado, o
   }
   // Objetivos del informe final (notas del 20-nov-2026, Q3): los finales y su justificación solo si cambiaron.
   if (tipo.especiales.includes("objetivos_finales")) {
-    const originales = lineas(c.partes.especificos ?? "").map(sinTildes);
-    const finales = lineas(c.partes.especificos_finales ?? "").map(sinTildes);
+    const originales = filasObjetivos(c.partes.especificos).map((f) => sinTildes(textoObjetivo(f)));
+    const finales = filasObjetivos(c.partes.especificos_finales).map((f) => sinTildes(textoObjetivo(f)));
     const justificacion = (c.partes.justificacion_cambio ?? "").trim();
     if (finales.length && finales.join("|") === originales.join("|")) {
       r.push({ id: "finales-iguales", nivel: "aviso", mensaje: "Los objetivos con que se terminó son iguales a los originales: deje vacía esa parte y la justificación.", parte: "especificos_finales" });
@@ -918,7 +931,7 @@ export function contextoDeRevision(espacios: Espacio[], respuestas: Record<strin
     if (!tipo) continue;
     const c = leerApartado(tipo, respuestas[e.id]);
     if (tipo.especiales.includes("referencias")) ctx.referencias = [...(ctx.referencias ?? []), ...lineas(c.partes.lista ?? "")];
-    if (tipo.especiales.includes("objetivos")) ctx.objetivos = lineas(c.partes.especificos ?? "");
+    if (tipo.especiales.includes("objetivos")) ctx.objetivos = filasObjetivos(c.partes.especificos).map(textoObjetivo);
   }
   return ctx;
 }

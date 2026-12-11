@@ -9,6 +9,8 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import RubricaInforme, { textoCasillas } from "@/components/revision/RubricaInforme";
 import type { RubricaInformeFinalFicha } from "@/app/actions/informeFinalFicha";
 import Link from "next/link";
+import Aviso from "@/components/ui/Aviso";
+import Etiqueta from "@/components/ui/Etiqueta";
 import { useRouter } from "next/navigation";
 import {
   agregarArchivoCapitulo, enviarCapitulo, enviarDocumentoCompleto, entregarInformeFinal, getVersionesCapitulo, guardarCapitulo, marcarEditando,
@@ -25,6 +27,12 @@ import { CapituloPropio } from "./PropioEspacioForm";
 import { bloquesRespuesta } from "@/lib/fichas/respuestasPropias";
 
 /** Contenido legible de una versión: un apartado académico se muestra con los títulos de sus subapartados. */
+/** «de la propuesta», «del protocolo»… */
+const deFuente = (fuente: string | null) => `de ${fuente ?? "etapas anteriores"}`.replace(/^de el /, "del ");
+
+/** Etiqueta corta de la fuente de un capítulo precargado, para la lista. */
+const etiquetaFuente = (fuente: string | null) => fuente === "el protocolo" ? "Del protocolo" : fuente === "la propuesta" ? "De la propuesta" : "De la ejecución";
+
 function legible(e: Espacio, contenido: string) {
   // Elemento propio (C3): cada campo con su etiqueta, por persona si es por integrante.
   if (e.elemento === "propio" && e.propio) {
@@ -157,6 +165,7 @@ export default function InformeFinalEquipo({ datos, capitulo, base, exportar, ru
                       {capituloGenerado(c.espacio)
                         ? <span className="text-[10px] font-bold rounded px-1.5 py-0.5 bg-sky-50 text-sky-800">Se genera solo</span>
                         : <span className={`text-[10px] font-bold rounded px-1.5 py-0.5 ${COLOR[c.estado.estado]}`}>{ETIQUETA_ESTADO_CAPITULO[c.estado.estado]}</span>}
+                      {c.origen && <Etiqueta tono={c.origen === "propuesta" ? "cerrado" : "espera"}>{c.origen === "propuesta" ? etiquetaFuente(c.fuente) : "Ajustado al cierre"}</Etiqueta>}
                       {!c.espacio.obligatorio && <span className="text-[10px] text-muted">opcional</span>}
                       {c.editando && <span className="text-[10px] text-blue-700">✎ {c.editando.nombre.split(" ")[0]}</span>}
                     </span>
@@ -349,7 +358,8 @@ function EditorCapitulo({ propuestaId, cap, siguiente, porCapitulo, enEquipo, co
   const inicial = cap.ultima?.contenido ?? cap.precarga ?? (e.elemento === "texto" || e.elemento === "apartado" ? "" : "[]");
   const [contenido, setContenido] = useState(inicial);
   const [base, setBase] = useState<number | null>(cap.ultima?.numero ?? null);
-  const [sucio, setSucio] = useState(!cap.ultima && !!cap.precarga);
+  // El texto precargado no se guarda al abrir (11-dic-2026): solo si el equipo lo cambia, o al enviarlo al asesor.
+  const [sucio, setSucio] = useState(false);
   const [estadoGuardado, setEstadoGuardado] = useState<string | null>(cap.ultima ? `Versión ${cap.ultima.numero} · ${cap.ultima.autor} · ${fechaHora(cap.ultima.creadoEn)}` : null);
   const [error, setError] = useState<string | null>(null);
   const [conflicto, setConflicto] = useState<(VersionResumen & { contenido: string }) | null>(null);
@@ -462,8 +472,17 @@ function EditorCapitulo({ propuestaId, cap, siguiente, porCapitulo, enEquipo, co
           <strong>{cap.editando.nombre}</strong> también está editando este capítulo (desde las {new Date(cap.editando.desde).toLocaleTimeString("es-SV", { hour: "2-digit", minute: "2-digit" })}). Pónganse de acuerdo: si los dos guardan, el sistema avisará y nadie perderá su texto.
         </div>
       )}
-      {!cap.ultima && cap.precarga && editable && (
-        <div className="p-3 bg-blue-50 border border-blue-100 text-blue-900 rounded-lg text-sm">Este capítulo empieza con lo que ya escribieron en etapas anteriores. Ajústalo y guárdalo.</div>
+      {cap.origen === "propuesta" && (
+        <Aviso tono="cerrado" titulo={`Texto traído ${deFuente(cap.fuente)}, sin cambios`}>
+          {editable
+            ? "Ajústelo si hace falta (por ejemplo, para contarlo en pasado o con lo que cambió en la ejecución). Si no lo cambia, se envía al asesor tal como está."
+            : "El equipo no lo modificó al cierre."}
+        </Aviso>
+      )}
+      {cap.origen === "ajustado" && (
+        <Aviso tono="espera" titulo="Ajustado al cierre">
+          Parte del texto {deFuente(cap.fuente)}; el equipo lo modificó en el informe final. El historial de versiones muestra los cambios.
+        </Aviso>
       )}
       {error && <div className="p-3 bg-red-50 text-red-700 border border-red-200 rounded-lg text-sm font-medium">{error}</div>}
       {conflicto && (

@@ -20,7 +20,7 @@ import {
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { fichaDePropuesta, espaciosPropuesta } from "@/lib/fichas/fichaDePropuesta";
-import { esCronogramaInvestigacion, esEtapaInformeFinal, esEtapaProtocolo, productosObjetivo, type Espacio, type EtapaInformeFinal } from "@/lib/fichas/tipos";
+import { esCronogramaInvestigacion, esEtapaInformeFinal, esEtapaProtocolo, PRECARGA_CONCLUSIONES_OBJETIVOS, PRECARGA_MARCO_REGISTROS, productosObjetivo, type Espacio, type EtapaInformeFinal } from "@/lib/fichas/tipos";
 import { hojasElemento, procesoPorObjetivo } from "@/lib/fichas/elementosEjecucion";
 import { aplanar, esHojaPlan, objetivosEspecificos, type NodoPlan } from "@/lib/fichas/planTrabajo";
 import { columnasTabla, enlaceValido, leerItems, limitesRecurso, TIPOS_ARCHIVO, type ArchivoEspacio } from "@/lib/fichas/elementosRecurso";
@@ -78,6 +78,13 @@ export interface CapituloDatos {
   ultima: (VersionResumen & { contenido: string }) | null;
   /** Contenido inicial si todavía no hay versiones y el capítulo se precarga. */
   precarga: string | null;
+  /**
+   * Origen del texto de un capítulo que se precarga (11-dic-2026): «propuesta» si es el de la propuesta o de etapas
+   * anteriores sin cambios (guardado o no), «ajustado» si el equipo lo modificó al cierre; null si no se precarga.
+   */
+  origen: "propuesta" | "ajustado" | null;
+  /** De dónde se trae: «la propuesta», «el protocolo», «los registros de la ejecución» o «las conclusiones de los objetivos». */
+  fuente: string | null;
   /** Otro integrante que lo está editando ahora (aviso). */
   editando: { nombre: string; desde: string } | null;
   editable: boolean;
@@ -259,8 +266,9 @@ function vigentes(ctx: Contexto) {
   return { contenidos, huella: huella(partes) };
 }
 
-async function precargas(propuestaId: number, ctx: Contexto): Promise<Record<string, string>> {
-  const sin = ctx.etapa.espacios.filter((e) => e.precargarDe && !ctx.ultimas.has(e.id));
+/** Precarga de los capítulos sin versiones; con `todos`, también la de los que ya tienen (para saber su origen). */
+async function precargas(propuestaId: number, ctx: Contexto, todos = false): Promise<Record<string, string>> {
+  const sin = ctx.etapa.espacios.filter((e) => e.precargarDe && (todos || !ctx.ultimas.has(e.id)));
   if (sin.length === 0) return {};
   const ficha = await fichaDePropuesta(propuestaId);
   const fuentes = [...espaciosPropuesta(ficha!.definicion), ...(ficha!.definicion.etapas.find(esEtapaProtocolo)?.espacios ?? [])];
@@ -284,7 +292,10 @@ async function precargas(propuestaId: number, ctx: Contexto): Promise<Record<str
   const conFinales = sin.filter((e) => e.elemento === "apartado" && e.parametros.tipo === "objetivos_informe");
   if (conFinales.length) {
     const arbol = ctx.plan.plan.arbol as NodoPlan;
-    const finales = objetivosEspecificos(arbol).map((o) => o.titulo);
+    // Con la descripción de la propuesta cuando el título coincide (el plan guarda solo el título).
+    const descripciones = new Map(((Array.isArray(det?.objetivosEspecificos) ? det.objetivosEspecificos : []) as { titulo?: string; descripcion?: string }[])
+      .map((o) => [String(o?.titulo ?? "").trim().toLowerCase(), String(o?.descripcion ?? "").trim()]));
+    const finales = objetivosEspecificos(arbol).map((o) => [o.titulo, descripciones.get(o.titulo.trim().toLowerCase()) ?? ""]);
     const res = await datosResultados(propuestaId, ctx, false);
     const justificacion = entradasBitacora({ arbol, registros: res.registros, entregas: res.entregas })
       .filter((x) => x.origen === "objetivo" || x.tipo === "alcance")
@@ -341,12 +352,50 @@ async function objetivosSinProductos(propuestaId: number, ctx: Contexto): Promis
   return (ctx.plan.plan.arbol as NodoPlan).hijos.filter((o) => !aprobadas.some((a) => a.nodoId === o.id)).map((o) => `Productos del objetivo ${o.codigo}`);
 }
 
+/** Etapa de la que se trae el texto de un capítulo precargado. */
+function fuenteCapitulo(e: Espacio, idsProtocolo: Set<string>): string {
+  if (e.precargarDe === PRECARGA_MARCO_REGISTROS) return "los registros de la ejecución";
+  if (e.precargarDe === PRECARGA_CONCLUSIONES_OBJETIVOS) return "las conclusiones de los objetivos";
+  return idsProtocolo.has((e.precargarDe ?? "").split("#")[0]) ? "el protocolo" : "la propuesta";
+}
+
+/** Origen del texto de un capítulo precargado: igual al de la propuesta (ya limpio, como se guardaría) o ajustado. */
+function origenCapitulo(e: Espacio, guardado: string | null, precarga: string | undefined): CapituloDatos["origen"] {
+  if (!e.precargarDe || !precarga) return null;
+  if (guardado === null) return "propuesta";
+  const limpio = limpiar(e, precarga);
+  return limpio.ok && limpio.valor === guardado ? "propuesta" : "ajustado";
+}
+
+/**
+ * Guarda como versión el texto precargado de los capítulos indicados que aún no tienen versiones (al enviarlos): así el
+ * asesor revisa una versión concreta sin que abrir el capítulo la guarde a nombre de quien lo abrió.
+ */
+async function fijarPrecargas(propuestaId: number, ctx: Contexto, ids: string[]) {
+  const faltan = ids.filter((id) => !ctx.ultimas.has(id));
+  if (faltan.length === 0) return;
+  const pre = await precargas(propuestaId, ctx);
+  for (const id of faltan) {
+    const e = ctx.etapa.espacios.find((x) => x.id === id);
+    if (!e || !pre[id]) continue;
+    const limpio = limpiar(e, pre[id]);
+    if (!limpio.ok) continue;
+    const r = await insertarVersion(propuestaId, id, limpio.valor, ctx.plan.miId, false, null, ctx);
+    if (r.success) ctx.ultimas.set(id, { numero: r.numero, contenido: limpio.valor, autor: "", creadoEn: new Date().toISOString(), automatica: false });
+  }
+}
+
 export async function getInformeFinal(propuestaId: number): Promise<Resultado<{ datos: DatosInformeFinal }>> {
   const r = await contexto(propuestaId);
   if (!r.success) return r;
   const { ctx } = r;
-  const pre = await precargas(propuestaId, ctx);
-  const { contenidos, huella: h } = vigentes(ctx);
+  const preTodas = await precargas(propuestaId, ctx, true);
+  const ficha = await fichaDePropuesta(propuestaId);
+  const idsProtocolo = new Set((ficha?.definicion.etapas.find(esEtapaProtocolo)?.espacios ?? []).map((e) => e.id));
+  const pre = Object.fromEntries(Object.entries(preTodas).filter(([id]) => !ctx.ultimas.has(id)));
+  const { contenidos: guardados, huella: h } = vigentes(ctx);
+  // Lo precargado sin guardar cuenta como el texto del capítulo: se guarda como versión al enviarlo.
+  const contenidos = { ...guardados, ...pre };
   const firmadas = await db.select().from(ratificacionesInformeFinal).where(eq(ratificacionesInformeFinal.propuestaId, propuestaId));
   const requerida = ctx.etapa.revision.ratificacion && ctx.plan.equipo.length > 1;
   const firmas = ctx.plan.equipo.map((i) => ({ usuarioId: i.id, nombre: i.nombre, vigente: firmadas.some((f) => f.usuarioId === i.id && f.huellaFirmada === h) }));
@@ -365,6 +414,8 @@ export async function getInformeFinal(propuestaId: number): Promise<Resultado<{ 
           estado: est,
           ultima: ctx.ultimas.get(e.id) ?? null,
           precarga: pre[e.id] ?? null,
+          origen: origenCapitulo(e, ctx.ultimas.get(e.id)?.contenido ?? null, preTodas[e.id]),
+          fuente: preTodas[e.id] ? fuenteCapitulo(e, idsProtocolo) : null,
           editando: otro ? { nombre: otro.nombre, desde: otro.desde } : null,
           editable: enEquipo(ctx) && capituloEditable(estado, est),
         };
@@ -593,9 +644,14 @@ export async function enviarCapitulo(propuestaId: number, espacioId: string): Pr
   if (capituloGenerado(e)) return { success: false, error: "Este capítulo lo genera el sistema: no se envía aparte." };
   const est = estadoDe(ctx, espacioId);
   if (!capituloEditable(ctx.fila.estado, est)) return { success: false, error: "Este capítulo ya está en revisión o aprobado." };
+  // Lo precargado sin guardar se valida tal cual y se guarda como versión solo si se puede enviar.
+  const pre = ctx.ultimas.has(espacioId) ? {} : await precargas(propuestaId, ctx);
+  const texto = ctx.ultimas.get(espacioId)?.contenido ?? pre[espacioId] ?? "";
+  const problemas = problemasInformeFinal({ ...ctx.etapa, espacios: [e] }, { [e.id]: texto }, integrantesDe(ctx), ctx.plan.rangoObjetivos);
+  if (problemas.length > 0) return { success: false, error: problemas[0].mensaje };
+  await fijarPrecargas(propuestaId, ctx, [espacioId]);
   const u = ctx.ultimas.get(espacioId);
-  const problemas = problemasInformeFinal({ ...ctx.etapa, espacios: [e] }, { [e.id]: u?.contenido ?? "" }, integrantesDe(ctx), ctx.plan.rangoObjetivos);
-  if (!u || problemas.length > 0) return { success: false, error: problemas[0]?.mensaje ?? `Guarda "${e.titulo}" antes de enviarlo.` };
+  if (!u) return { success: false, error: `Guarda "${e.titulo}" antes de enviarlo.` };
   ctx.estados[espacioId] = { ...est, estado: "enviado", version: u.numero, enviadoEn: new Date().toISOString() };
   await guardarEstados(propuestaId, ctx.estados);
   await registrarEvento({ propuestaId, actorId: ctx.plan.miId, actorRol: "egresado", tipo: "capitulo_enviado", descripcion: `Envió el capítulo "${e.titulo}" del informe final.`, referencia: `capitulo:${espacioId}` });
@@ -614,9 +670,12 @@ export async function enviarDocumentoCompleto(propuestaId: number): Promise<Resu
   if (!r.success) return r;
   const { ctx } = r;
   if (!enEquipo(ctx)) return { success: false, error: "No autorizado" };
-  const { contenidos } = vigentes(ctx);
+  const contenidos = { ...vigentes(ctx).contenidos, ...(await precargas(propuestaId, ctx)) };
   const problemas = problemasInformeFinal(ctx.etapa, contenidos, integrantesDe(ctx), ctx.plan.rangoObjetivos);
   if (problemas.length > 0) return { success: false, error: problemas[0].mensaje };
+  // Lo precargado sin guardar pasa a ser versión solo cuando el documento se puede enviar.
+  const editables = ctx.etapa.espacios.filter((e) => capituloEditable(ctx.fila.estado, estadoDe(ctx, e.id))).map((e) => e.id);
+  await fijarPrecargas(propuestaId, ctx, editables);
   const ahora = new Date().toISOString();
   for (const e of ctx.etapa.espacios) {
     const est = estadoDe(ctx, e.id);
@@ -799,7 +858,8 @@ export async function getDocumentoInformeFinal(propuestaId: number): Promise<Res
   const r = await contexto(propuestaId);
   if (!r.success) return r;
   const { ctx } = r;
-  const { contenidos } = vigentes(ctx);
+  // Lo precargado que el equipo aún no guardó (texto de la propuesta) también va en el documento.
+  const contenidos = { ...vigentes(ctx).contenidos, ...(await precargas(propuestaId, ctx)) };
   const [prop] = await db.select().from(propuestas).where(eq(propuestas.id, propuestaId));
   const [lider] = await db.select({ carrera: carreras.nombre, tituloCarrera: carreras.titulo, facultad: facultades.nombre })
     .from(usuarios).leftJoin(carreras, eq(usuarios.carreraId, carreras.id))

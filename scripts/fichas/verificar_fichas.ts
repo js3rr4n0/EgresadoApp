@@ -40,7 +40,7 @@ import { claveCamposExtra, defCamposExtra } from "../../src/lib/fichas/elementos
 import { cohortesQueSeMueven, elegirVersion } from "../../src/lib/fichas/cohortesFicha";
 import { conObjetivosFinales } from "../../src/lib/fichas/informeFinalFicha";
 import { bloquesCronogramaComparado } from "../../src/lib/fichas/documentoProtocolo";
-import { leerFiguras, leerTabla, leerTablas, limpiarFigurasTablas } from "../../src/lib/fichas/apartadosAcademicos";
+import { filasObjetivos, leerFiguras, leerTabla, leerTablas, limpiarFigurasTablas } from "../../src/lib/fichas/apartadosAcademicos";
 import { figurasDe, idsFigurasDe } from "../../src/lib/fichas/documentoInformeFinal";
 import { indicadoresDeVariables } from "../../src/lib/fichas/protocolo";
 import { separarReferencias } from "../../src/lib/fichas/referenciasInforme";
@@ -116,7 +116,7 @@ function apartadoCompleto(e: Pick<Espacio, "parametros">): string {
     if (p.formato === "texto") partes[p.id] = relleno(Math.max(p.min ?? 0, 5));
     else if (p.formato === "pregunta") partes[p.id] = `¿${relleno(Math.max(p.min ?? 0, 8)).slice(0, -1)}?`;
     else if (p.formato === "seleccion") partes[p.id] = p.opciones![0].valor;
-    else if (p.formato === "tabla") partes[p.id] = JSON.stringify([(p.columnas ?? []).map((c) => `${c} 1`)]);
+    else if (p.formato === "tabla") partes[p.id] = JSON.stringify(Array.from({ length: Math.max(p.minItems ?? 1, 1) }, (_, i) => (p.columnas ?? []).map((c) => `Identificar ${c} ${i + 1}`)));
     else if (p.formato === "citado") partes[p.id] = JSON.stringify([{ texto: relleno(Math.max(p.min ?? 0, 5)), fuentes: [1], cita: "Pérez, 2024" }]);
     else if (p.formato === "referencias") {
       partes[p.id] = Array.from({ length: Math.max(p.minItems ?? 0, 3) }, (_, k) => `Autor${String.fromCharCode(65 + k)}, A. (2024). Obra ${k + 1}. Editorial.`).join("\n");
@@ -721,6 +721,10 @@ comprobar("La validación de proyecto sin protocolo no cambia", validarDefinicio
   comprobar("Objetivos: verbos en infinitivo, medibles y de 3 a 5 específicos", ["obj-infinitivo", "obj-medibles", "items-min-especificos"].every((k) => ids(obj).includes(k)), ids(obj).join());
   comprobar("Unos objetivos bien redactados se confirman",
     ids(revisarApartado(T.objetivos, c({ general: "Analizar la relación entre el uso de la IA y el desempeño académico", especificos: "Identificar A\nDeterminar B\nComparar C" }), op)).includes("obj-ok"));
+  comprobar("Objetivos (11-dic-2026): la lista de antes se lee como tabla, una fila por línea",
+    JSON.stringify(filasObjetivos("Identificar A\nDeterminar B")) === JSON.stringify([["Identificar A", ""], ["Determinar B", ""]]));
+  comprobar("Objetivos (11-dic-2026): en la tabla, el verbo se revisa con el título y la descripción",
+    ids(revisarApartado(T.objetivos, { partes: { general: "Analizar la relación entre el uso de la IA y el desempeño académico", especificos: JSON.stringify([["Identificar", "los hábitos de estudio"], ["Determinar", "el rendimiento"], ["Comparar", "los grupos"]]) }, autoevaluacion: [] }, op)).includes("obj-ok"));
   comprobar("La hipótesis nula debe negar la de investigación", ids(revisarApartado(T.hipotesis, c({ hi: "A", ho: "Existe relación entre A y B en la población" }), op)).includes("ho-negacion"));
   comprobar("Las conclusiones piden una por objetivo específico",
     ids(revisarApartado(T.conclusiones, c({ conclusiones: "Una sola conclusión." }), op, { objetivos: ["A", "B", "C"] })).includes("conclusiones-objetivos"));
@@ -749,7 +753,7 @@ comprobar("La validación de proyecto sin protocolo no cambia", validarDefinicio
     objetivosEspecificos: [{ titulo: "Identificar A", descripcion: "Con una encuesta" }, { titulo: "Medir B" }], respuestas: {},
   };
   const objetivos = leerApartado(T.objetivos, precargaEspacio(ap("objetivos_protocolo"), fuentesProp, datos));
-  comprobar("Los objetivos se precargan en el general y los específicos", objetivos.partes.general === "Analizar X." && objetivos.partes.especificos === "Identificar A\nMedir B");
+  comprobar("Los objetivos se precargan en el general y los específicos", objetivos.partes.general === "Analizar X." && objetivos.partes.especificos === JSON.stringify([["Identificar A", "Con una encuesta"], ["Medir B", ""]]));
   comprobar("La problemática se precarga en la situación problemática",
     leerApartado(T.problematica, precargaEspacio(ap("problematica"), fuentesProp, datos)).partes.situacion === "El problema.");
   const inf = informeFinalNuevo("if");
@@ -1708,10 +1712,10 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   // Objetivos originales y finales (Q3).
   const obj = tipoApartado({ parametros: { tipo: "objetivos_informe" } })!;
   const base = guardarComoTexto({ partes: { general: "Determinar el uso de la IA", especificos: "Identificar a\nDeterminar b\nAnalizar c" }, autoevaluacion: [] });
-  comprobar("Objetivos: si no cambiaron, no se agregan finales", conObjetivosFinales(base, ["Identificar a", "Determinar b", "Analizar c"], "x") === base);
-  const conCambio = leerApartado(obj, conObjetivosFinales(base, ["Identificar a", "Describir b", "Analizar c"], "1.2 Objetivo 2: se cambió por falta de datos."));
+  comprobar("Objetivos: si no cambiaron, no se agregan finales", conObjetivosFinales(base, [["Identificar a", ""], ["Determinar b", ""], ["Analizar c", ""]], "x") === base);
+  const conCambio = leerApartado(obj, conObjetivosFinales(base, [["Identificar a", ""], ["Describir b", "Con entrevistas"], ["Analizar c", ""]], "1.2 Objetivo 2: se cambió por falta de datos."));
   comprobar("Objetivos: si cambiaron, se agregan los finales y la justificación de la bitácora",
-    conCambio.partes.especificos_finales === "Identificar a\nDescribir b\nAnalizar c" && conCambio.partes.justificacion_cambio === "1.2 Objetivo 2: se cambió por falta de datos.");
+    conCambio.partes.especificos_finales === JSON.stringify([["Identificar a", ""], ["Describir b", "Con entrevistas"], ["Analizar c", ""]]) && conCambio.partes.justificacion_cambio === "1.2 Objetivo 2: se cambió por falta de datos.");
   const opObj = opcionesDeEspacio({ parametros: { tipo: "objetivos_informe" } }, "informe_final");
   comprobar("Objetivos: cambiar sin justificar impide enviar",
     revisarApartado(obj, { partes: { ...conCambio.partes, justificacion_cambio: "" }, autoevaluacion: [] }, opObj).some((r) => r.id === "finales-sin-justificacion" && r.nivel === "falta"));

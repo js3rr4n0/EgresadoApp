@@ -291,3 +291,99 @@ La «Evidencia de presentación pública» (Q7) va antes de la carta: el usuario
 
 Datos de prueba: PRO-ING-002-SOFT v4 (id 38) habilitada para DEMO-2026; la propuesta 76 pasó de v3 a v4. Su
 introducción aprobada es la de v3, que tenía otra estructura, por eso en el documento aparece como pendiente.
+
+## 11. Origen de los capítulos precargados (11-dic-2026)
+
+**La pregunta del usuario:** «Justificación del proyecto», «Alcance del proyecto» y «Objetivos» aparecían como si se
+hubieran redactado en el informe, aunque se traen de la propuesta.
+
+**La causa:** al abrir un capítulo precargado, el editor trataba el texto traído como un cambio sin guardar. A los 20
+segundos lo guardaba como «Versión 1» a nombre de quien lo abrió, y el aviso de que venía de etapas anteriores
+desaparecía.
+
+**Decisión:** siguen editables, pero se muestra su origen. Aplica a proyecto y a investigación, que usan la misma
+pantalla.
+
+**Cómo queda** (`src/app/actions/informeFinalFicha.ts` y `src/components/proyecto/InformeFinalEquipo.tsx`):
+- **Al abrir un capítulo** ya no se guarda nada. El texto traído cuenta como el contenido del capítulo para los
+  pendientes y para el documento (vista previa, PDF y Word).
+- **Al enviar el capítulo**, o el documento completo, el texto se valida tal cual. Solo si pasa la validación se guarda
+  como versión, para que el asesor revise una versión concreta. Si no pasa, no se guarda nada y se muestra el error.
+- **Origen de cada capítulo:** se deduce comparando la última versión con el texto traído, ya limpio como se guardaría.
+  - **Igual:** en la lista dice «De la propuesta», «Del protocolo» o «De la ejecución». En el panel, el aviso «Texto
+    traído de…, sin cambios» explica al equipo que puede ajustarlo y que, si no lo cambia, se envía tal como está. Al
+    asesor le dice que el equipo no lo modificó.
+  - **Distinto:** en la lista dice «Ajustado al cierre», y el aviso del panel remite al historial de versiones.
+- **Fuente:** «el protocolo» si el espacio de origen está en la etapa del protocolo; «los registros de la ejecución» o
+  «las conclusiones de los objetivos» para el marco y las conclusiones; si no, «la propuesta».
+
+**Datos:**
+- En la 76 los tres capítulos quedan «Ajustado al cierre». Es correcto: el texto de demostración agrega párrafos al de
+  la propuesta.
+- Las versiones ya guardadas no se borran, porque la revisión del asesor apunta a ellas. Las que son idénticas al texto
+  traído se muestran como sin cambios.
+
+**Pruebas:**
+- `tsc` y lint sin errores.
+- En el navegador:
+  - 76 como asesor: los tres capítulos, «Ajustado al cierre».
+  - 74 (investigación, sin versiones):
+    - todos los capítulos marcados «Del protocolo»;
+    - abrir un capítulo no guarda nada;
+    - enviar un capítulo incompleto muestra el error sin guardar;
+    - enviar uno completo guarda la versión 1 y queda «En revisión del asesor», todavía «Del protocolo»;
+    - editar «Objetivos» lo pasa a «Ajustado al cierre».
+  - Después se devolvió la 74 a como estaba: sin versiones, ni envío, ni evento, ni avisos.
+
+**Capturas:** `specs/capturas/informe-final-origen/`.
+
+## 12. Objetivos específicos como tabla, con su descripción (11-dic-2026)
+
+**La pregunta del usuario:** el elemento «Objetivos» mostraba solo los títulos de los objetivos específicos, en lista.
+
+**La causa:** en la propuesta, cada objetivo específico tiene un título corto y una descripción, y la descripción es el
+objetivo completo (qué se logrará, con qué medios, para qué y en qué plazo). La precarga copiaba solo el título. En la
+115 quedaban solo verbos: «Diagnosticar», «Diseñar», «Evaluar».
+
+**Decisión:** una tabla como en el documento de la propuesta, con las columnas «Objetivo específico» y «Descripción».
+
+**Cómo queda:**
+- **Los tipos de apartado** `objetivos` (protocolo de investigación e informe final de proyecto) y `objetivos_informe`
+  (informe final de investigación: los originales y los finales) tienen los específicos como tabla
+  (`COLUMNAS_OBJETIVOS` en `apartadosAcademicos.ts`). El formato sale del código, así que todas las fichas cambian sin
+  tocarlas.
+- **Compatibilidad:** `leerTabla` lee lo guardado como lista: cada línea es una fila con la descripción vacía.
+- **Revisiones** (`filasObjetivos`, `textoObjetivo`):
+  - el verbo en infinitivo y los medibles se revisan con el título y la descripción juntos;
+  - la cantidad, por filas (el rango del trabajo sigue aplicando);
+  - las conclusiones se cuentan por objetivo;
+  - los objetivos finales se comparan por título.
+- **Precarga** (`protocolo.ts`): cada fila lleva el título y la descripción de la propuesta.
+  - En el informe de investigación, los finales del plan toman la descripción de la propuesta cuando el título coincide,
+    porque el plan guarda solo el título.
+- **Documento** (vista previa, PDF y Word): «Tabla N. Objetivos específicos» con las dos columnas.
+
+**Datos:** `scripts/convertir_objetivos_tabla.ts` convierte las listas guardadas y completa la descripción con la de
+la propuesta cuando el título coincide.
+- **Qué revisa:** las respuestas del protocolo y las versiones del informe final en redacción.
+- **Lo que deja como está:**
+  - los informes entregados o aprobados, porque su huella quedó firmada (la app los muestra como tabla sin descripción);
+  - las versiones de un informe con firmas de ratificación vigentes, salvo con `--mantener-firmas`. Con esa opción, las
+    firmas pasan a la huella nueva.
+- **En desarrollo** se aplicó con `--aplicar --mantener-firmas`:
+  - protocolos de la 73, la 74 y la 75;
+  - informes de la 73 y la 76 (las 3 firmas de la 76 siguen vigentes);
+  - la 75, aprobada, queda como está.
+- **En la base principal:** correrlo primero sin `--aplicar`, y usar `--mantener-firmas` solo con datos de prueba.
+
+**Pruebas:**
+- `tsc` y lint sin errores.
+- `verificar_fichas`: 811 comprobaciones, todo en orden. Se actualizaron las de precarga y objetivos finales, y se
+  agregaron las de lectura de la lista de antes y la del verbo en la tabla.
+- En el navegador:
+  - la 74 muestra la tabla en el informe;
+  - en la 76, el asesor ve la tabla con las descripciones de la propuesta. Los tres objetivos que solo están en el plan de
+    demostración quedan sin descripción.
+  - El documento para imprimir de la 76 muestra la tabla.
+
+**Capturas:** `04` a `06` en `specs/capturas/informe-final-origen/`.

@@ -352,7 +352,11 @@ async function escribirInformeFinal(propuestaId: number) {
   const arbol = numerar(plan.arbol as NodoPlan);
   const entregas = await db.select({ nodoId: entregasObjetivo.nodoId, estado: entregasObjetivo.estado, conclusion: entregasObjetivo.conclusion }).from(entregasObjetivo).where(eq(entregasObjetivo.propuestaId, propuestaId));
   const conclusiones = textoConclusionesObjetivos(arbol.hijos, entregas);
+  // Objetivos del plan con la descripción de la propuesta cuando el título coincide (tabla desde el 11-dic-2026).
+  const descripciones = new Map(((Array.isArray(det?.objetivosEspecificos) ? det.objetivosEspecificos : []) as { titulo?: string; descripcion?: string }[])
+    .map((o) => [String(o?.titulo ?? "").trim().toLowerCase(), String(o?.descripcion ?? "").trim()]));
   const objetivos = arbol.hijos.filter((o) => !o.cierre).map((o) => o.titulo);
+  const tablaObjetivos = JSON.stringify(objetivos.map((t) => [t, descripciones.get(t.trim().toLowerCase()) ?? ""]));
 
   // Una fuente del registro para los párrafos que piden cita.
   const fuentes = await db.select().from(fuentesTrabajo).where(eq(fuentesTrabajo.propuestaId, propuestaId)).orderBy(asc(fuentesTrabajo.id));
@@ -378,7 +382,7 @@ async function escribirInformeFinal(propuestaId: number) {
         const a = leerApartado(tipo, c);
         for (const p of tipo.partes) if (!p.opcional && parteVacia(p, a.partes[p.id])) a.partes[p.id] = parteDePrueba(propuestaId, p, fuente?.id ?? null, cita, objetivos);
         // Los objetivos específicos, los del plan (la propuesta de demostración trae menos de los que pide el equipo).
-        if (tipo.especiales.includes("objetivos") && objetivos.length) a.partes.especificos = objetivos.join("\n");
+        if (tipo.especiales.includes("objetivos") && objetivos.length) a.partes.especificos = tablaObjetivos;
         c = guardarComoTexto(a);
       }
     } else if (e.elemento === "texto") {
