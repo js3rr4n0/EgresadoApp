@@ -32,7 +32,7 @@ export default function EntregaObjetivoProyecto({ datos, objetivoId, archivos }:
   const entregan = quienesEntregan(arbol, objetivoId);
   const propia = entregan.includes(plan.miId);
   const estado = entrega?.estado ?? (avance.completo ? "pendiente" : "bloqueada");
-  const editable = !esAsesor && propia && avance.completo && ["pendiente", "borrador", "observado"].includes(estado);
+  const editable = !datos.soloLectura && !esAsesor && propia && avance.completo && ["pendiente", "borrador", "observado"].includes(estado);
   const nombre = (id: number | null | undefined) => plan.equipo.find((i) => i.id === id)?.nombre ?? "";
   const volver = esAsesor ? `/asesor/ejecucion/${plan.propuesta.id}` : "/egresado/ejecucion";
 

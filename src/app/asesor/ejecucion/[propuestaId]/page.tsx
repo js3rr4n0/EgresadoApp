@@ -5,7 +5,7 @@ import EjecucionProyecto from "@/components/proyecto/EjecucionProyecto";
 export default async function EjecucionAsesorPage({ params }: { params: Promise<{ propuestaId: string }> }) {
   const { propuestaId } = await params;
   const id = Number(propuestaId);
-  const res = Number.isInteger(id) ? await getEjecucionProyecto(id) : null;
+  const res = Number.isInteger(id) ? await getEjecucionProyecto(id, { lectura: true }) : null;
   return (
     <div className="space-y-4">
       <Link href={`/asesor/propuestas/${propuestaId}`} className="text-sm text-gray-500 hover:text-brand-red">← Volver a la propuesta</Link>

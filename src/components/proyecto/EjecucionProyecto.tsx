@@ -6,6 +6,7 @@
 // (RegistroActividadProyecto). Reglas: etapa de ejecución de la ficha; el servidor valida todo otra vez.
 import { fechaEntregaInforme, TEXTO_ENTREGA_INFORME } from "@/lib/entregaInforme";
 import Link from "next/link";
+import Aviso from "@/components/ui/Aviso";
 import { Fragment, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { enviarInformeGeneral, enviarInformeIndividual, type DatosEjecucion } from "@/app/actions/ejecucionProyecto";
@@ -444,6 +445,11 @@ export default function EjecucionProyecto({ datos }: { datos: DatosEjecucion }) 
 
   return (
     <div className="space-y-6">
+      {datos.soloLectura && (
+        <Aviso tono="hecho" titulo="Proceso finalizado con éxito">
+          La ejecución queda para consulta: las actividades, los productos y los informes ya no se registran ni se revisan.
+        </Aviso>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900">Ejecución {t.del}</h1>
@@ -746,7 +752,7 @@ export function InformesDelPeriodo({ datos }: { datos: DatosEjecucion }) {
           </div>
         )}
         {msg && <div className={`p-3 rounded-xl border text-xs font-bold ${msg.ok ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-red-50 text-red-600 border-red-200"}`}>{msg.texto}</div>}
-        <div className="flex flex-wrap justify-end gap-2">
+        {!datos.soloLectura && <div className="flex flex-wrap justify-end gap-2">
           {!esAsesor && modo === "individual_y_general" && (!mio || mio.estado === "observado") && (!general || general.estado === "observado") && (
             <button type="button" disabled={pendiente} onClick={() => ejecutar(() => enviarInformeIndividual(plan.propuesta.id, periodo), "Entregó su informe individual.")}
               className="px-5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-extrabold text-xs disabled:opacity-50">
@@ -760,7 +766,7 @@ export function InformesDelPeriodo({ datos }: { datos: DatosEjecucion }) {
               Enviar informe
             </button>
           )}
-        </div>
+        </div>}
         {/* R4f: el asesor revisa el informe con la rúbrica en la pantalla del documento. */}
         {esAsesor && general?.estado === "enviado" && (
           <div className="flex justify-end border-t border-slate-100 pt-3">

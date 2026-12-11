@@ -27,7 +27,7 @@ export default async function EjecucionEgresadoPage({ searchParams }: { searchPa
   // PS1: en pasantía, la ejecución del trabajo es la pantalla de reportes de actividades.
   if (!params.id && (await procesoDelEgresado(session.userId))?.tipo === "pasantia") redirect("/egresado/reportes");
   const id = params.id ? Number(params.id) : await proyectoEnEjecucion(session.userId);
-  const res = id ? await getEjecucionProyecto(id) : null;
+  const res = id ? await getEjecucionProyecto(id, { lectura: true }) : null;
   if (!res || !res.success) {
     return (
       <div className="max-w-xl mx-auto my-16 p-8 bg-white border border-border rounded-2xl text-center space-y-3 shadow-sm">

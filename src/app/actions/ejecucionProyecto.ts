@@ -104,6 +104,8 @@ export interface DatosEjecucion {
   adelantar: boolean;
   /** Días de cada columna del plan, para el porcentaje de referencia del avance (notas del 3-dic-2026). */
   diasColumna: number[];
+  /** Proceso finalizado (11-dic-2026): la ejecución se consulta, pero ya no se registra ni se revisa. */
+  soloLectura: boolean;
 }
 
 type Resultado<T = object> = ({ success: true } & T) | { success: false; error: string; problemas?: string[] };
@@ -151,11 +153,17 @@ async function leerEntregas(propuestaId: number): Promise<EntregaObjetivo[]> {
   }));
 }
 
-export async function getEjecucionProyecto(propuestaId: number): Promise<Resultado<{ datos: DatosEjecucion }>> {
+/**
+ * Datos de la ejecución. Con `lectura` (las pantallas), también de un proceso finalizado, en solo lectura; sin ella (las
+ * acciones que registran, revisan o envían), solo en ejecución.
+ */
+export async function getEjecucionProyecto(propuestaId: number, opciones: { lectura?: boolean } = {}): Promise<Resultado<{ datos: DatosEjecucion }>> {
   const res = await getPlanTrabajo(propuestaId);
   if (!res.success) return { success: false, error: res.error };
   const plan = res.datos;
-  if (plan.propuesta.estado !== "en_ejecucion") return { success: false, error: "La ejecución inicia sola al cumplirse los 21 días y los requisitos (documentos, dictámenes y primer contacto)." };
+  const finalizada = plan.propuesta.estado === "finalizada";
+  if (finalizada && !opciones.lectura) return { success: false, error: "El proceso finalizó con éxito: el trabajo es de solo lectura." };
+  if (plan.propuesta.estado !== "en_ejecucion" && !finalizada) return { success: false, error: "La ejecución inicia sola al cumplirse los 21 días y los requisitos (documentos, dictámenes y primer contacto)." };
   if (plan.plan.estado !== "aprobado") return { success: false, error: "El plan de trabajo todavía no está aprobado." };
 
   const ficha = await fichaDePropuesta(propuestaId);
@@ -220,6 +228,7 @@ export async function getEjecucionProyecto(propuestaId: number): Promise<Resulta
       adelantar: op.modo === "actividad" && op.adelantar,
       entregas,
       diasColumna: diasPorColumna(plan.columnas, ejec),
+      soloLectura: finalizada,
       revision: configRevision,
       registros: filas.map((f) => ({
         id: f.id, nodoId: f.nodoId, periodo: f.periodo, egresadoId: f.egresadoId, avance: f.avance,

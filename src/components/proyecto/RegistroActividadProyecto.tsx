@@ -55,7 +55,7 @@ export default function RegistroActividadProyecto({
   const registro = registros.find((r) => r.nodoId === nodoId && r.periodo === periodo);
   const estado = registro?.estado ?? "pendiente";
   const propia = resp.get(nodoId) === plan.miId;
-  const editable = !esAsesor && propia && (estado === "pendiente" || estado === "borrador" || estado === "observado");
+  const editable = !datos.soloLectura && !esAsesor && propia && (estado === "pendiente" || estado === "borrador" || estado === "observado");
   const p = periodos[periodo - 1];
 
   // Posición dentro de las actividades del período a cargo del mismo responsable (como "Actividad n de m").

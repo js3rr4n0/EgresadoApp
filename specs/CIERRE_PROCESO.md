@@ -505,3 +505,26 @@ npx tsx --conditions=react-server --env-file=.env.local scripts/fichas/demo_cier
 - 117 como egresada y como asesor: el cronograma queda antes de la carta.
 
 **Capturas:** `cf7-01` a `cf7-04`.
+
+## 13. La ejecución de un proceso finalizado (11-dic-2026)
+
+**El problema:** en la cuenta inv.solo.demo (75), «Ejecución del trabajo» dejó de mostrarse cuando la 75 pasó a
+«finalizada» con la autorización de impresión (CF5). `getEjecucionProyecto` solo aceptaba propuestas «en_ejecucion» y
+mostraba «La ejecución inicia sola…». Al asesor le pasaba lo mismo con la 75.
+
+**La corrección** (`src/app/actions/ejecucionProyecto.ts`):
+- `getEjecucionProyecto(id, { lectura: true })`, la que usan las pantallas del egresado y del asesor (ejecución,
+  actividad, objetivo y revisión), también acepta un proceso finalizado. En ese caso marca `soloLectura`.
+- Sin `lectura`, que es como la llaman las acciones de registrar, revisar, entregar productos y enviar informes, un
+  proceso finalizado responde «El proceso finalizó con éxito: el trabajo es de solo lectura».
+- En la pantalla:
+  - el aviso «Proceso finalizado con éxito»;
+  - sin los botones de enviar informes;
+  - el registro de actividad y la entrega de productos quedan sin editar.
+
+**Pruebas:**
+- `tsc` y lint sin errores.
+- inv.solo.demo: la ejecución de la 75 se ve con el aviso y su avance al 100 %. La actividad 1.1.1 se abre sin botones
+  para guardar.
+
+**Captura:** `cf8-01-ejecucion-finalizada-75.jpg`.

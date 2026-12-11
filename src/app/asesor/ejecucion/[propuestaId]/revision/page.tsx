@@ -14,7 +14,7 @@ export default async function RevisionLotePage({ params, searchParams }: {
 }) {
   const { propuestaId } = await params;
   const { lote: claveLote, registro } = await searchParams;
-  const res = await getEjecucionProyecto(Number(propuestaId));
+  const res = await getEjecucionProyecto(Number(propuestaId), { lectura: true });
   if (!res.success) return <div className="p-5 bg-red-50 text-red-600 border border-red-200 rounded-xl text-sm font-bold">{res.error}</div>;
   const datos = res.datos;
   const volver = `/asesor/ejecucion/${datos.plan.propuesta.id}`;
