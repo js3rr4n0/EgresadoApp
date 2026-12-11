@@ -2,6 +2,7 @@ import { getSession } from "@/lib/session";
 import { getInformeCompilado } from "@/app/actions/informeCompilado";
 import { esInformeFinal } from "@/lib/periodosPasantia";
 import { generarInformeWord, type InformeCompilado } from "@/lib/informeWord";
+import { estadoImpresion } from "@/lib/impresionFinalServidor";
 
 export async function GET(request: Request, { params }: { params: Promise<{ informeId: string }> }) {
   // Rol Auditor (specs/ROL_AUDITOR.md): descarga solo por /api/auditor/expediente, que elige los documentos permitidos.
@@ -19,7 +20,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ info
   }
 
   const informe = res as InformeCompilado;
-  const archivo = await generarInformeWord(informe, { origen: new URL(request.url).origin });
+  // CF2: el informe final lleva marca de agua hasta que la impresión se autorice.
+  const marcaAgua = informe.esFinal ? !(await estadoImpresion(informe.propuesta.id)).autorizada : false;
+  const archivo = await generarInformeWord(informe, { origen: new URL(request.url).origin, marcaAgua });
   const carnet = (informe.egresado?.carnet || "egresado").replace(/[^A-Za-z0-9-]/g, "");
   const nombre = `${esInformeFinal(informe.informe.numero, informe.totalInformes) ? "Informe_Final" : `Informe_Periodo_${informe.informe.numero}`}_${carnet}.docx`;
 

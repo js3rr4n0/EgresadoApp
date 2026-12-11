@@ -44,7 +44,9 @@ export interface ApartadoDocumento {
 export interface AnexoDocumento {
   etiqueta: string;
   descripcion: string;
-  tipo: "imagen" | "documento" | "enlace";
+  /** contenido (CF4): un anexo con texto y tablas (bloques), como la presentación pública. */
+  tipo: "imagen" | "documento" | "enlace" | "contenido";
+  bloques?: BloqueDocumento[];
   url: string;
   nombre: string | null;
   /** De dónde viene: "actividad 1.1.1.1", "producto del objetivo 1.1" o null (capítulo de anexos). */

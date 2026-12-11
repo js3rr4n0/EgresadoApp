@@ -114,12 +114,17 @@ export function aISOLocal(d: Date): string {
 }
 
 export function hoyISOElSalvador(): string {
+  return fechaISOElSalvador(new Date());
+}
+
+/** Fecha (AAAA-MM-DD) de un instante en la hora de El Salvador (no la de UTC, que ya es el día siguiente desde las 6 p. m.). */
+export function fechaISOElSalvador(d: Date): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/El_Salvador",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(new Date());
+  }).format(d);
 }
 
 export function compararPosicion(a: Posicion, b: Posicion): number {

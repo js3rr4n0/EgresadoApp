@@ -7,6 +7,9 @@
 //   - lo enviado, aprobado o entregado no se modifica; la versión entregada queda con su huella.
 // Participa todo el equipo (respuesta del 12-nov-2026): cualquier integrante redacta y envía capítulos; el líder entrega
 // la versión final después de que todos la ratifican. El asesor revisa por capítulo y aprueba el documento completo.
+import { fechaISOElSalvador } from "@/lib/periodosPasantia";
+import { leerPresentaciones } from "@/lib/presentaciones";
+import { bloquesRegistro, leerRegistro } from "@/lib/presentacionPublica";
 import { trabajoHabilitado } from "@/lib/reglasCohorteServidor";
 import crypto from "crypto";
 import { db } from "@/lib/db";
@@ -55,6 +58,9 @@ import { palabrasDudosas } from "@/lib/ortografia";
 import { contarPalabras } from "@/lib/reglasRegistroActividad";
 import { ID_CARTA_PRESENTACION } from "@/lib/fichas/plantillas";
 import { getEjecucionProyecto } from "./ejecucionProyecto";
+import { vistaDocumentosCierre } from "@/lib/documentosCierreServidor";
+import { faltantesCierre, firmantesCronograma, leerDocumentosCierre, NOMBRE_DOCUMENTO_CIERRE, sinVerificarCierre } from "@/lib/documentosCierre";
+import type { DocumentoCierreVista } from "@/components/cierre/DocumentosCierre";
 
 const MAX_TEXTO = 200_000;
 const ESTADOS_PROPUESTA = ["en_ejecucion", "finalizada"];
@@ -95,6 +101,8 @@ export interface DatosInformeFinal {
   generados: Record<string, BloqueDocumento[]>;
   /** Cronograma de investigación (E4): conclusiones preliminares de consulta, por espacio de conclusiones finales. */
   consulta: Record<string, { titulo: string; texto: string }[]>;
+  /** CF1 (specs/CIERRE_PROCESO.md): documentos firmados del cierre, lo que falta subir y lo que falta verificar. */
+  cierre: { documentos: DocumentoCierreVista[]; faltantes: string[]; sinVerificar: string[] };
 }
 
 type Resultado<T = object> = ({ success: true } & T) | { success: false; error: string };
@@ -120,7 +128,10 @@ async function ultimasVersiones(propuestaId: number) {
 
 interface Contexto {
   plan: DatosPlan;
+  /** Los capítulos que se redactan (sin los que pasaron a otra fase, ver sinCapitulosFuera). */
   etapa: EtapaInformeFinal;
+  /** Todos los capítulos de la ficha: la huella se sigue calculando con ellos para no invalidar ratificaciones. */
+  todos: EtapaInformeFinal["espacios"];
   fila: typeof informesFinalesFicha.$inferSelect;
   estados: Record<string, EstadoDeCapitulo>;
   ultimas: Map<string, VersionResumen & { contenido: string }>;
@@ -131,15 +142,25 @@ async function contexto(propuestaId: number): Promise<Resultado<{ ctx: Contexto 
   if (!res.success) return { success: false, error: res.error };
   const plan = res.datos;
   const ficha = await fichaDePropuesta(propuestaId);
-  const etapa = ficha?.definicion.etapas.find(esEtapaInformeFinal);
-  if (!etapa) return { success: false, error: "La ficha de esta propuesta no tiene informe final por capítulos." };
+  const etapaFicha = ficha?.definicion.etapas.find(esEtapaInformeFinal);
+  const etapa = etapaFicha ? sinCapitulosFuera(etapaFicha) : undefined;
+  if (!etapa || !etapaFicha) return { success: false, error: "La ficha de esta propuesta no tiene informe final por capítulos." };
   if (!ESTADOS_PROPUESTA.includes(plan.propuesta.estado)) return { success: false, error: "El informe final se redacta durante la ejecución." };
   let [fila] = await db.select().from(informesFinalesFicha).where(eq(informesFinalesFicha.propuestaId, propuestaId));
   if (!fila) {
     [fila] = await db.insert(informesFinalesFicha).values({ propuestaId }).onConflictDoNothing().returning();
     if (!fila) [fila] = await db.select().from(informesFinalesFicha).where(eq(informesFinalesFicha.propuestaId, propuestaId));
   }
-  return { success: true, ctx: { plan, etapa, fila, estados: leerCapitulos(fila.capitulos), ultimas: await ultimasVersiones(propuestaId) } };
+  return { success: true, ctx: { plan, etapa, todos: etapaFicha.espacios, fila, estados: leerCapitulos(fila.capitulos), ultimas: await ultimasVersiones(propuestaId) } };
+}
+
+/**
+ * CF4 (specs/CIERRE_PROCESO.md, §4 pregunta 10): la «Evidencia de presentación pública» ya no es un capítulo del informe
+ * final: se registra después, en la fase de presentación (RegistroPresentacionPublica), y va en los anexos.
+ */
+const TIPOS_FUERA_DEL_INFORME = ["presentacion_publica"];
+function sinCapitulosFuera(etapa: EtapaInformeFinal): EtapaInformeFinal {
+  return { ...etapa, espacios: etapa.espacios.filter((e) => !(e.elemento === "apartado" && TIPOS_FUERA_DEL_INFORME.includes(tipoApartado(e)?.clave ?? ""))) };
 }
 
 const enEquipo = (ctx: Contexto) => ctx.plan.rol === "lider" || ctx.plan.rol === "integrante";
@@ -238,7 +259,7 @@ const bloquesCitadas = (citadas: string[]): BloqueDocumento[] =>
 function vigentes(ctx: Contexto) {
   const contenidos: Record<string, string> = {};
   const partes: [string, number | null, string][] = [];
-  for (const e of ctx.etapa.espacios) {
+  for (const e of ctx.todos) {
     const u = ctx.ultimas.get(e.id);
     contenidos[e.id] = u?.contenido ?? "";
     partes.push([e.id, u?.numero ?? null, u?.contenido ?? ""]);
@@ -356,7 +377,7 @@ export async function getInformeFinal(propuestaId: number): Promise<Resultado<{ 
           editable: enEquipo(ctx) && capituloEditable(estado, est),
         };
       }),
-      problemas: problemasInformeFinal(ctx.etapa, contenidos, integrantesDe(ctx)),
+      problemas: problemasInformeFinal(ctx.etapa, contenidos, integrantesDe(ctx), ctx.plan.rangoObjetivos),
       pendientesAprobacion: [...capitulosPendientes(ctx.etapa, ctx.estados, contenidos).map((e) => e.titulo), ...(await objetivosSinProductos(propuestaId, ctx)), ...(await objetivosSinValidar(propuestaId, ctx))],
       ratificacion: { requerida, firmas, completa: !requerida || firmas.every((f) => f.vigente) },
       huellaActual: h,
@@ -366,8 +387,15 @@ export async function getInformeFinal(propuestaId: number): Promise<Resultado<{ 
       fechaLimite: estado === "entregado" && ctx.fila.entregadoEn ? fechaLimiteDictamen(ctx.fila.entregadoEn, ctx.etapa).toISOString() : null,
       generados: await capitulosGenerados(propuestaId, ctx),
       consulta: await consultaConclusiones(propuestaId, ctx),
+      cierre: await cierreDe(propuestaId),
     },
   };
+}
+
+/** CF1: documentos firmados del cierre del informe final. */
+async function cierreDe(propuestaId: number): Promise<DatosInformeFinal["cierre"]> {
+  const v = await vistaDocumentosCierre(propuestaId);
+  return { documentos: v.documentos, faltantes: faltantesCierre(v.requeridos, v.docs), sinVerificar: sinVerificarCierre(v.requeridos, v.docs).map((c) => NOMBRE_DOCUMENTO_CIERRE[c]) };
 }
 
 /** Limpia el contenido según el elemento del capítulo (texto o JSON). */
@@ -574,7 +602,7 @@ export async function enviarCapitulo(propuestaId: number, espacioId: string): Pr
   const est = estadoDe(ctx, espacioId);
   if (!capituloEditable(ctx.fila.estado, est)) return { success: false, error: "Este capítulo ya está en revisión o aprobado." };
   const u = ctx.ultimas.get(espacioId);
-  const problemas = problemasInformeFinal({ ...ctx.etapa, espacios: [e] }, { [e.id]: u?.contenido ?? "" }, integrantesDe(ctx));
+  const problemas = problemasInformeFinal({ ...ctx.etapa, espacios: [e] }, { [e.id]: u?.contenido ?? "" }, integrantesDe(ctx), ctx.plan.rangoObjetivos);
   if (!u || problemas.length > 0) return { success: false, error: problemas[0]?.mensaje ?? `Guarda "${e.titulo}" antes de enviarlo.` };
   ctx.estados[espacioId] = { ...est, estado: "enviado", version: u.numero, enviadoEn: new Date().toISOString() };
   await guardarEstados(propuestaId, ctx.estados);
@@ -595,7 +623,7 @@ export async function enviarDocumentoCompleto(propuestaId: number): Promise<Resu
   const { ctx } = r;
   if (!enEquipo(ctx)) return { success: false, error: "No autorizado" };
   const { contenidos } = vigentes(ctx);
-  const problemas = problemasInformeFinal(ctx.etapa, contenidos, integrantesDe(ctx));
+  const problemas = problemasInformeFinal(ctx.etapa, contenidos, integrantesDe(ctx), ctx.plan.rangoObjetivos);
   if (problemas.length > 0) return { success: false, error: problemas[0].mensaje };
   const ahora = new Date().toISOString();
   for (const e of ctx.etapa.espacios) {
@@ -672,6 +700,8 @@ export async function entregarInformeFinal(propuestaId: number): Promise<Resulta
   if (d.estado !== "redactando") return { success: false, error: "El informe final ya se entregó." };
   if (d.pendientesAprobacion.length > 0) return { success: false, error: `Faltan capítulos por aprobar: ${d.pendientesAprobacion.join(", ")}.` };
   if (!d.ratificacion.completa) return { success: false, error: `Falta que ratifiquen la versión final: ${d.ratificacion.firmas.filter((f) => !f.vigente).map((f) => f.nombre).join(", ")}.` };
+  // CF1: los documentos firmados son elementos obligatorios del informe final.
+  if (d.cierre.faltantes.length > 0) return { success: false, error: `Antes de entregar: ${d.cierre.faltantes.join(" ")}` };
   await db.update(informesFinalesFicha).set({ estado: "entregado", huellaFinal: d.huellaActual, entregadoEn: new Date(), actualizadoEn: new Date() }).where(eq(informesFinalesFicha.propuestaId, propuestaId));
   await registrarEvento({ propuestaId, actorId: d.plan.miId, actorRol: "egresado", tipo: "informe_final_entregado", descripcion: `Entregó la versión final del ${d.etapa.nombre.toLowerCase()}, ratificada por el equipo.`, referencia: "informe_final" });
   await avisarAsesor(propuestaId, `El equipo de la propuesta #${d.plan.propuesta.numero} entregó la versión final del ${d.etapa.nombre.toLowerCase()}.`);
@@ -697,6 +727,9 @@ export async function revisarInformeFinal(propuestaId: number, decision: "aproba
     const opciones = (await configRevisionDePropuesta(propuestaId)).observacionesFinal;
     const marcadas = leerCasillasFinal(ctx.fila.casillasAsesor, opciones.map((o) => o.id));
     if (marcadas.length) return { success: false, error: `No puede aprobar el informe final con casillas marcadas (${opciones.filter((o) => marcadas.includes(o.id)).map((o) => o.label).join("; ")}). Devuélvalo o desmárquelas si ya se corrigió.` };
+    // CF1: el asesor verifica los documentos firmados antes de aprobar.
+    const sinVerificar = (await cierreDe(propuestaId)).sinVerificar;
+    if (sinVerificar.length) return { success: false, error: `Antes de aprobar, verifique: ${sinVerificar.join(", ")}.` };
   }
   await registrarEvento({
     propuestaId,
@@ -815,9 +848,25 @@ export async function getDocumentoInformeFinal(propuestaId: number): Promise<Res
     ...(separadas ? { bibliografia: separadas.bibliografia } : {}),
   });
 
+  // CF1: el cronograma final firmado y la carta de finalización van al final de los anexos, una imagen por página.
+  const docsCierre = leerDocumentosCierre(ctx.fila.documentosCierre);
+  const anexosCierre = (["cronograma", "carta"] as const).flatMap((c) => (docsCierre[c]?.paginas ?? []).map((p, k, todas) => ({
+    etiqueta: "", descripcion: `${NOMBRE_DOCUMENTO_CIERRE[c]}${todas.length > 1 ? ` (página ${k + 1} de ${todas.length})` : ""}`, tipo: "imagen" as const, url: p.url, nombre: p.nombre, actividad: null, nota: null,
+  })));
+  // CF4: la presentación pública (datos, preguntas y respuestas, fotografías y lista de asistencia), antes de los
+  // documentos firmados del cierre.
+  const registro = leerRegistro(leerPresentaciones(ctx.fila.presentaciones).registro);
+  const conRegistro = !!registro && (registro.descripcion || registro.fotos.length > 0 || registro.preguntas.length > 0);
+  const anexosPublica: AnexoDocumento[] = conRegistro ? [
+    { etiqueta: "", descripcion: "Presentación pública", tipo: "contenido", bloques: bloquesRegistro(registro), url: "", nombre: null, actividad: null, nota: null },
+    ...registro.fotos.map((f, k) => ({ etiqueta: "", descripcion: `Presentación pública: fotografía ${k + 1} de ${registro.fotos.length}`, tipo: "imagen" as const, url: f.url, nombre: f.nombre, actividad: null, nota: null })),
+    ...registro.asistencia.map((f, k, todas) => ({ etiqueta: "", descripcion: `Presentación pública: lista de asistencia${todas.length > 1 ? ` (página ${k + 1} de ${todas.length})` : ""}`, tipo: "imagen" as const, url: f.url, nombre: f.nombre, actividad: null, nota: null })),
+  ] : [];
   const anexos: AnexoDocumento[] = [
     ...generados.anexos,
     ...anexosCapitulo.map((a) => ({ etiqueta: "", descripcion: a.nombre, tipo: "documento" as const, url: a.url, nombre: a.nombre, actividad: null, nota: null })),
+    ...anexosPublica,
+    ...anexosCierre,
   ].map((a, i) => ({ ...a, etiqueta: `Anexo ${i + 1}` }));
 
   return {
@@ -924,7 +973,8 @@ export async function getRubricaInformeFinalFicha(propuestaId: number): Promise<
     // A tiempo: la entrega final contra el fin del último período del cronograma.
     const ejec = await getEjecucionProyecto(propuestaId);
     const fin = ejec.success ? ejec.datos.periodos[ejec.datos.periodos.length - 1]?.hasta ?? null : null;
-    const entregado = ctx.fila.entregadoEn?.toISOString().slice(0, 10) ?? null;
+    // CF6: la fecha de entrega en la hora de El Salvador (en UTC, lo entregado de noche contaba como del día siguiente).
+    const entregado = ctx.fila.entregadoEn ? fechaISOElSalvador(ctx.fila.entregadoEn) : null;
 
     const rubrica = rubricaFinalFicha({
       investigacion,
@@ -971,4 +1021,40 @@ export async function guardarCasillasInformeFinalFicha(propuestaId: number, ids:
     console.error("Error guardarCasillasInformeFinalFicha:", e);
     return { success: false, error: "No se pudieron guardar las casillas." };
   }
+}
+
+// ─────────────── CF1: cronograma final para firmar (CIERRE_PROCESO.md) ───────────────
+
+export interface CronogramaParaFirmar {
+  titulo: string;
+  trabajo: string;
+  integrantes: { nombre: string; carnet: string | null }[];
+  asesor: string | null;
+  bloques: BloqueDocumento[];
+  firmas: { nombre: string; cargo: string }[];
+}
+
+/**
+ * Cronograma original y ejecutado del trabajo, con los espacios de firma de los integrantes y del asesor: el egresado lo
+ * descarga, lo imprime, lo firma y lo sube escaneado como «Cronograma final firmado».
+ */
+export async function getCronogramaParaFirmar(propuestaId: number): Promise<Resultado<{ datos: CronogramaParaFirmar }>> {
+  const r = await contexto(propuestaId);
+  if (!r.success) return r;
+  const { ctx } = r;
+  const datos = await datosResultados(propuestaId, ctx, false);
+  const [prop] = await db.select().from(propuestas).where(eq(propuestas.id, propuestaId));
+  const [asesor] = prop.asesorId ? await db.select({ nombre: usuarios.nombreCompleto }).from(usuarios).where(eq(usuarios.id, prop.asesorId)) : [];
+  const integrantes = ctx.plan.equipo.map((i) => ({ nombre: i.nombre, carnet: i.carnet ?? null }));
+  return {
+    success: true,
+    datos: {
+      titulo: prop.titulo ?? "",
+      trabajo: prop.tipo === "investigacion" ? "investigación" : "proyecto",
+      integrantes,
+      asesor: asesor?.nombre ?? null,
+      bloques: bloquesCronograma(datos, ctx),
+      firmas: firmantesCronograma({ pasantia: false, integrantes: integrantes.map((i) => i.nombre), asesor: asesor?.nombre ?? null }),
+    },
+  };
 }

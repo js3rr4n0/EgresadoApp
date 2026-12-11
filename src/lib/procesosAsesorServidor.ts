@@ -59,14 +59,14 @@ export async function procesosAsesor(asesorId: number): Promise<ProcesoAsesor[]>
  * Seguimiento del coordinador (specs/SEGUIMIENTO_COORDINADOR.md, G1): los mismos procesos, pero de una lista de
  * propuestas ya filtrada por el alcance. Solo las que tienen asesor.
  */
-export async function procesosDePropuestas(ids: number[]): Promise<ProcesoAsesor[]> {
+export async function procesosDePropuestas(ids: number[], opciones: { incluirFinalizados?: boolean } = {}): Promise<ProcesoAsesor[]> {
   if (!ids.length) return [];
-  return armarProcesos(await leerFilas(and(inArray(propuestas.id, ids), isNotNull(propuestas.asesorId), notInArray(propuestas.estado, ["anulada", "rechazada"]))));
+  return armarProcesos(await leerFilas(and(inArray(propuestas.id, ids), isNotNull(propuestas.asesorId), notInArray(propuestas.estado, ["anulada", "rechazada"]))), opciones);
 }
 
 type FilaProceso = Awaited<ReturnType<typeof leerFilas>>[number];
 
-async function armarProcesos(props: FilaProceso[]): Promise<ProcesoAsesor[]> {
+async function armarProcesos(props: FilaProceso[], opciones: { incluirFinalizados?: boolean } = {}): Promise<ProcesoAsesor[]> {
   if (!props.length) return [];
   const hoy = isoDia(new Date());
   const ids = props.map((p) => p.id);
@@ -93,7 +93,8 @@ async function armarProcesos(props: FilaProceso[]): Promise<ProcesoAsesor[]> {
   const lista: ProcesoAsesor[] = [];
   for (const p of props) {
     const etapa = etapaDe(p.estado);
-    const pestana = pestanaDe(etapa);
+    // CF5: el detalle de un proceso finalizado (impresión autorizada) se sigue mostrando como su ejecución.
+    const pestana = pestanaDe(etapa) ?? (opciones.incluirFinalizados && p.estado === "finalizada" ? "ejecucion" : null);
     if (!pestana) continue;
     const d = datos.get(p.id)!;
     const lider = lideres.find((l) => l.id === p.egresadoId);

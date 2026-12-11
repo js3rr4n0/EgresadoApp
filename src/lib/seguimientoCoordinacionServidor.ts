@@ -73,6 +73,8 @@ export interface ProcesoSeguimiento extends ProcesoAsesor {
   periodoTexto: string | null;
   /** Pasantía: informes del período y si se completó la visita. */
   informes: InformePasantia[];
+  /** CF5: impresión autorizada (proceso finalizado con éxito). */
+  finalizado?: boolean;
   visitaCompletada: boolean;
   /** G5 y SC1: recordatorios adicionales enviados desde el seguimiento, del más reciente al más antiguo. */
   recordatorios: RecordatorioEnviado[];
@@ -203,12 +205,17 @@ export async function seguimientoCoordinacion(
 export async function procesoSeguimiento(usuario: { id: number; rol: string }, propuestaId: number): Promise<ProcesoSeguimiento | null> {
   const fila = (await propuestasDelAlcance(usuario)).find((f) => f.id === propuestaId);
   if (!fila) return null;
-  return (await armarProcesos([fila.id], new Map([[fila.id, fila.carreraId]])))[0] ?? null;
+  // CF5: el detalle también abre un proceso finalizado
+  return (await armarProcesos([fila.id], new Map([[fila.id, fila.carreraId]]), true))[0] ?? null;
 }
 
-async function armarProcesos(ids: number[], carreraDe: Map<number, number | null>): Promise<ProcesoSeguimiento[]> {
-  const base = await procesosDePropuestas(ids);
+async function armarProcesos(ids: number[], carreraDe: Map<number, number | null>, incluirFinalizados = false): Promise<ProcesoSeguimiento[]> {
+  const base = await procesosDePropuestas(ids, { incluirFinalizados });
   if (!base.length) return [];
+  // CF5: los finalizados (impresión autorizada) ya terminaron, aunque sus datos de ejecución no se lean como activos.
+  const finalizadas = new Set(incluirFinalizados
+    ? (await db.select({ id: propuestas.id }).from(propuestas).where(and(inArray(propuestas.id, base.map((p) => p.id)), eq(propuestas.estado, "finalizada")))).map((x) => x.id)
+    : []);
 
   const enEjecucion = base.filter((p) => p.pestana === "ejecucion");
   const idsEj = enEjecucion.filter((p) => p.tipo !== "pasantia").map((p) => p.id).concat(-1);
@@ -248,6 +255,7 @@ async function armarProcesos(ids: number[], carreraDe: Map<number, number | null
   const procesos: ProcesoSeguimiento[] = base.map((p) => {
     const comun = {
       ...p,
+      finalizado: finalizadas.has(p.id),
       carreraId: carreraDe.get(p.id) ?? null,
       asesor: asesores.find((a) => a.id === p.asesorId)?.nombre ?? "Sin asesor",
       pendientes: [] as PendienteAsesor[],
@@ -359,6 +367,7 @@ async function armarProcesos(ids: number[], carreraDe: Map<number, number | null
         }
       }
     }
+    if (finalizadas.has(p.id)) terminado = true;
     comun.pendientes.sort((a, b) => b.dias - a.dias);
     const revisiones = comun.pendientes.map((x) => x.dias);
     const atrasos = atrasosDelProceso({ hoy, egresados: p.egresados, asesor: comun.asesor, etapas, requisitos: [], preEjecucion: null, actividades, revisiones, diasPlazo: DIAS_PLAZO_REVISION });

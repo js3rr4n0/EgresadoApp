@@ -6,6 +6,8 @@ import { formatearFechaHoraElSalvador, esInformeFinal } from "@/lib/periodosPasa
 import { leerCartaFinalizacion, leerIntroduccion, leerGlosario, glosarioOrdenado } from "@/lib/informeFinal";
 import { getEnvioInformeMensual } from "@/app/actions/informesMensuales";
 import EnvioInformeClient from "./EnvioInformeClient";
+import DocumentosCierre from "@/components/cierre/DocumentosCierre";
+import { vistaDocumentosCierre } from "@/lib/documentosCierreServidor";
 
 export default async function EnvioInformePage({ params }: { params: Promise<{ informeId: string }> }) {
   const session = await getSession();
@@ -29,8 +31,21 @@ export default async function EnvioInformePage({ params }: { params: Promise<{ i
   // Entrega W2: informes y páginas mínimas de la ficha de la pasantía (fase 1: 5 y 20).
   const reglas = await reglasPasantiaDePropuesta(res.informe.propuestaId);
   const carta = leerCartaFinalizacion(res.informe.cartaFinalizacion);
+  const esFinal = esInformeFinal(res.informe.numero, reglas.periodos);
+  // CF1 (specs/CIERRE_PROCESO.md): cronograma final firmado.
+  const cierre = esFinal ? await vistaDocumentosCierre(res.informe.propuestaId) : null;
+  const editableCierre = res.informe.estado === "redactando" || res.informe.estado === "observado";
   return (
     <EnvioInformeClient
+      cierre={cierre && cierre.documentos.length > 0 ? (
+        <section className="bg-white border border-border rounded-2xl p-5 shadow-sm space-y-3">
+          <div>
+            <h2 className="text-sm font-bold text-card-dark">Documentos firmados</h2>
+            <p className="text-xs text-muted mt-0.5">Son elementos obligatorios del informe final: sin ellos no se puede enviar. El asesor los verifica antes de aprobarlo.</p>
+          </div>
+          <DocumentosCierre propuestaId={res.informe.propuestaId} documentos={cierre.documentos} modo="egresado" editable={editableCierre} puedeVerificar={false} />
+        </section>
+      ) : null}
       final={
         esInformeFinal(res.informe.numero, reglas.periodos)
           ? {

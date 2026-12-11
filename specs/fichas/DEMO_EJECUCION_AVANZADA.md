@@ -11,9 +11,11 @@ npx tsx --env-file=.env.local scripts/fichas/demo_ejecucion_avanzada.ts --restau
 El respaldo queda en `scripts/respaldos/ejecucion_avanzada_75_76.json`. `--restaurar` lo usa para dejar todo como estaba.
 `verificar_flujo.ts 75` y `76` dan «Flujo coherente».
 
+Para llevarlas al cierre (CF6) se corre después `scripts/fichas/demo_cierre_fichas.ts`; ver specs/CIERRE_PROCESO.md §11.
+
 ## 1. Cuentas
 
-Las cuentas de demostración `@demo.test` usan la contraseña del recorrido integral (ver RECORRIDO_INTEGRAL.md).
+Las cuentas de demostración `@demo.test` usaban la contraseña del recorrido integral. El 10-dic-2026 el usuario cambió la de las cuentas de esta tabla.
 
 | Cuenta | Rol | Trabajo |
 |---|---|---|

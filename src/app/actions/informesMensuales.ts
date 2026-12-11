@@ -1,5 +1,7 @@
 "use server";
 
+import { vistaDocumentosCierre } from "@/lib/documentosCierreServidor";
+import { NOMBRE_DOCUMENTO_CIERRE, sinVerificarCierre } from "@/lib/documentosCierre";
 import { fechaEntregaInforme as entregaConMargen } from "@/lib/entregaInforme";
 import { trabajoHabilitadoInformeMensual } from "@/lib/reglasCohorteServidor";
 import { contarPalabras } from "@/lib/reglasRegistroActividad";
@@ -447,6 +449,14 @@ async function evaluarRequisitosInforme(informe: InformeMensual, prop: Propuesta
       cumplido: problemasAgradecimientos.length === 0,
       detalles: problemasAgradecimientos,
     });
+    // CF1 (specs/CIERRE_PROCESO.md): cronograma final firmado.
+    const cierre = await vistaDocumentosCierre(prop.id);
+    for (const d of cierre.documentos) requisitos.push({
+      id: `cierre-${d.clave}`,
+      titulo: d.nombre,
+      cumplido: d.estado !== "falta",
+      detalles: d.estado !== "falta" ? [] : [`Descargue el cronograma, fírmelo con ${d.firmantes ?? "las personas indicadas"} y súbalo en «Documentos firmados».`],
+    });
     const carta = leerCartaFinalizacion(informe.cartaFinalizacion);
     if (conCarta) requisitos.push({
       id: "carta",
@@ -749,6 +759,13 @@ async function requisitosAprobacionAsesor(informe: InformeMensual) {
   // Entrega W3: sin el anexo de la carta en la ficha, no hay carta que verificar.
   if (esInformeFinal(informe.numero, reglasAprobacion.periodos) && reglasAprobacion.documentoFinal.anexos.some((a) => a.clave === "carta" && a.activo) && !informe.cartaFinalizacionVerificadaEn) {
     pendientes.push("Debe verificar la carta de finalización satisfactoria antes de aprobar el informe final.");
+  }
+  // CF1 (specs/CIERRE_PROCESO.md): documentos firmados verificados.
+  if (esInformeFinal(informe.numero, reglasAprobacion.periodos)) {
+    const cierre = await vistaDocumentosCierre(informe.propuestaId);
+    for (const c of sinVerificarCierre(cierre.requeridos, cierre.docs)) {
+      pendientes.push(`Debe verificar el ${NOMBRE_DOCUMENTO_CIERRE[c].charAt(0).toLowerCase()}${NOMBRE_DOCUMENTO_CIERRE[c].slice(1)} antes de aprobar el informe final.`);
+    }
   }
   // R4: una casilla del informe final marcada es algo que no cumple; se corrige antes de aprobar.
   if (esInformeFinal(informe.numero, reglasAprobacion.periodos)) {

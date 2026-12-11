@@ -221,7 +221,7 @@ export async function getInformePreEjecucion(periodoId: number, filtro: FiltroIn
   const automatico = !filtro.desde && !filtro.hasta;
 
   const todas = await db.select().from(propuestas)
-    .where(and(eq(propuestas.periodoId, periodoId), inArray(propuestas.estado, ["aprobada", "primer_contacto_completado", "en_ejecucion"])));
+    .where(and(eq(propuestas.periodoId, periodoId), inArray(propuestas.estado, ["aprobada", "primer_contacto_completado", "en_ejecucion", "finalizada"])));
   // Algunas aprobaciones no guardan fecha_aprobacion: se toma la del historial de estados (primer paso a «aprobada»).
   const aprobaciones = todas.length
     ? await db.select({ propuestaId: historialEstados.propuestaId, fecha: historialEstados.creadoEn }).from(historialEstados)

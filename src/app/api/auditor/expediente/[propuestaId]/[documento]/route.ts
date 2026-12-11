@@ -9,6 +9,7 @@ import { getInformeCompilado } from "@/app/actions/informeCompilado";
 import { getDocumentoInformeFinal } from "@/app/actions/informeFinalFicha";
 import { generarInformeWord, type InformeCompilado } from "@/lib/informeWord";
 import { generarInformeFinalFichaWord } from "@/lib/informeFinalFichaWord";
+import { estadoImpresion } from "@/lib/impresionFinalServidor";
 import { generarDictamenFinalWord, generarInformePeriodoWord, generarPrimerContactoWord, propuestaWordExpediente } from "@/lib/expedienteWord";
 
 const WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -60,7 +61,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ prop
     if (!fila) return new Response("El informe no existe.", { status: 404 });
     const res = await getInformeCompilado(fila.id);
     if (!res.success || !res.informe || !res.secciones) return new Response(res.error || "No se pudo generar el informe.", { status: 500 });
-    const archivo = await generarInformeWord(res as InformeCompilado, { origen: new URL(request.url).origin });
+    // CF2: el informe final, con marca de agua hasta que la impresión se autorice.
+    const marcaAgua = (res as InformeCompilado).esFinal ? !(await estadoImpresion(id)).autorizada : false;
+    const archivo = await generarInformeWord(res as InformeCompilado, { origen: new URL(request.url).origin, marcaAgua });
     return adjunto(new Uint8Array(archivo), WORD, `${aNombreArchivo(doc.nombre)}_${sufijo}.docx`);
   }
 
@@ -68,7 +71,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ prop
   if (documento === "informe_final") {
     const res = await getDocumentoInformeFinal(id);
     if (!res.success) return new Response(res.error, { status: 500 });
-    const archivo = await generarInformeFinalFichaWord(res.documento);
+    const archivo = await generarInformeFinalFichaWord(res.documento, { marcaAgua: !(await estadoImpresion(id)).autorizada });
     return adjunto(new Uint8Array(archivo), WORD, `Informe_final_${sufijo}.docx`);
   }
 

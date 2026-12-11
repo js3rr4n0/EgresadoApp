@@ -23,6 +23,17 @@ export const TIPOS_EVENTO = {
   periodo_cerrado: "Cierre de período",
   informe_final_elemento: "Informe final",
   carta_finalizacion_verificada: "Carta de finalización verificada",
+  documento_cierre_verificado: "Documento firmado del cierre verificado",
+  // CF3 (specs/CIERRE_PROCESO.md): agenda de presentaciones
+  presentacion_revision_fijada: "Presentación de revisión fijada",
+  dictamen_finalizacion_subido: "Dictamen de finalización subido",
+  presentacion_publica_programada: "Presentación pública programada",
+  // CF4: registro de la presentación pública
+  presentacion_publica_borrador: "Registro de la presentación pública",
+  presentacion_publica_enviada: "Presentación pública enviada",
+  presentacion_publica_devuelta: "Presentación pública devuelta",
+  // CF5: autorización de impresión y fin del proceso
+  impresion_autorizada: "Impresión autorizada",
   // Proyecto e investigación (specs/SEGUIMIENTO_COORDINADOR.md, G4)
   plan_enviado: "Plan de trabajo enviado",
   plan_aprobado: "Plan de trabajo aprobado",

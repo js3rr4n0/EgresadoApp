@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { leerDocumentosCierre } from "@/lib/documentosCierre";
 import {
   informesMensuales,
   propuestas,
@@ -342,6 +343,8 @@ async function armarDocumentoFinal(
     })),
     carta: leerCartaFinalizacion(informe.cartaFinalizacion),
     cartaVerificada: !!informe.cartaFinalizacionVerificadaEn,
+    // CF1 (specs/CIERRE_PROCESO.md): con el cronograma firmado, el anexo del cronograma real muestra las páginas firmadas.
+    cronogramaFirmado: leerDocumentosCierre(informe.documentosCierre).cronograma?.paginas ?? null,
   };
 }
 

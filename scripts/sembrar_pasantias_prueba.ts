@@ -4,6 +4,8 @@
 // «ana» (10-dic-2026) no crea un usuario: avanza la pasantía 117 de ana.recinos@catolica.edu.sv hasta el período 4 de la
 // ejecución, en una cohorte de demostración. Guarda antes un respaldo en scripts/respaldos/ y se deshace con
 // «ana --restaurar». Guía: specs/fichas/DEMO_PASANTIA_AVANZADA.md.
+// «ana --cierre» (CF6, specs/CIERRE_PROCESO.md): la misma pasantía 60 días antes, con los 5 períodos aprobados y el informe
+// final enviado (cronograma firmado por verificar), para demostrar el cierre. «ana» la devuelve a la mitad del período 4.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { createHash } from "crypto";
 import path from "path";
@@ -68,6 +70,8 @@ const PROPUESTA_PLANTILLA_ID = 40;
 // Sin images/2.png, se usa la imagen neutra de scripts/datos (10-dic-2026).
 const RUTA_IMAGEN = process.env.IMAGEN_PRUEBA || [path.join(process.cwd(), "images", "2.png"), path.join(process.cwd(), "scripts", "datos", "imagen_prueba.png")].find((r) => existsSync(r))!;
 const IMAGEN = `data:image/png;base64,${readFileSync(RUTA_IMAGEN).toString("base64")}`;
+/** CF6: página escaneada de demostración del cronograma final firmado. */
+const CRONOGRAMA_FIRMADO = `data:image/png;base64,${readFileSync(path.join(process.cwd(), "scripts", "datos", "cronograma_firmado_demo.png")).toString("base64")}`;
 
 const filas = <T = any>(r: unknown) => ((r as any).rows ?? r) as T[];
 
@@ -202,6 +206,34 @@ const PASANTIA_ANA: ConfigPasantia = {
   informesAprobados: 3,
   escenarioEnCurso: true,
   existente: { propuestaId: 117, asesorId: 100 },
+};
+
+/** Fecha ISO corrida n días (para el escenario de cierre). */
+const correrISO = (f: string, n: number) => {
+  const d = new Date(`${f}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * CF6 (specs/CIERRE_PROCESO.md): la pasantía de Ana 60 días antes, para que hoy (10-dic-2026) los 5 períodos ya hayan
+ * terminado: todo aprobado salvo el informe final, enviado con el cronograma firmado por verificar. Comparte el respaldo
+ * con «ana»; «ana» la devuelve a la mitad del período 4 y «ana --restaurar», a como estaba.
+ */
+const DIAS_CIERRE = -60;
+const PASANTIA_ANA_CIERRE: ConfigPasantia = {
+  ...PASANTIA_ANA,
+  cohorte: {
+    ...PASANTIA_ANA.cohorte,
+    fechas: Object.fromEntries(
+      Object.entries(PASANTIA_ANA.cohorte.fechas!).map(([k, v]) => [k, typeof v === "string" ? correrISO(v, DIAS_CIERRE) : v]),
+    ) as Partial<typeof periodos.$inferInsert>,
+  },
+  inicio: correrISO(PASANTIA_ANA.inicio, DIAS_CIERRE),
+  semanasAprobadas: 20,
+  informesAprobados: 4,
+  informeEnRevision: 5,
+  escenarioEnCurso: false,
 };
 
 const RESPALDOS = path.join(process.cwd(), "scripts", "respaldos");
@@ -357,6 +389,8 @@ async function asegurarCohorte(c: ConfigPasantia) {
   if (c.cohorte.id) return c.cohorte.id;
   const [existe] = await db.select({ id: periodos.id }).from(periodos).where(eq(periodos.nombre, c.cohorte.nombre));
   const id = existe?.id ?? (await crearCohorte(c));
+  // Las fechas de la cohorte de demostración siguen al escenario (avanzada o cierre, CF6).
+  if (existe && c.cohorte.fechas) await db.update(periodos).set(c.cohorte.fechas).where(eq(periodos.id, existe.id));
   // Configuración de la cohorte para la facultad del egresado (como la de su cohorte real: administración central).
   if (c.cohorte.facultadId) {
     await db.execute(sql`
@@ -1247,7 +1281,7 @@ async function sembrar(c: ConfigPasantia, hoy: string) {
       comentariosDecanato: comentarios,
       comentariosDecanatoEn: aprobado ? en(enviado, "18:00") : null,
       // Informe final aprobado: agradecimientos del egresado y carta de finalización verificada por el asesor.
-      ...(aprobado && p.num === periodosP.length
+      ...((aprobado || enRevision) && p.num === periodosP.length
         ? {
             agradecimientos: AGRADECIMIENTOS(c),
             introduccion: INTRODUCCION(c),
@@ -1255,6 +1289,14 @@ async function sembrar(c: ConfigPasantia, hoy: string) {
             cartaFinalizacion: { url: cartaFinalizacion, nombre: "carta_finalizacion.png", subidaEn: en(mas(p.fin, -2), "18:10").toISOString() },
             cartaFinalizacionVerificadaEn: en(p.fin, "10:30"),
             cartaFinalizacionVerificadaPor: ASESOR_ID,
+          }
+        : {}),
+      // CF6: informe final enviado con el cronograma firmado (por verificar) y los comentarios para el decanato ya escritos.
+      ...(enRevision && p.num === periodosP.length
+        ? {
+            comentariosDecanato: comentariosDecanato(p.num, c.nombre),
+            comentariosDecanatoEn: en(enviado, "18:00"),
+            documentosCierre: { cronograma: { paginas: [{ url: CRONOGRAMA_FIRMADO, nombre: "cronograma_firmado_1.png" }], subidoEn: en(mas(p.fin, -2), "17:40").toISOString(), subidoPor: ids.usuarioId, verificadoEn: null, verificadoPor: null } },
           }
         : {}),
       creadoEn: en(c.inicio, "08:00"),
@@ -1307,7 +1349,7 @@ async function main() {
     ASESOR_ID = PASANTIA_ANA.existente!.asesorId;
     COORDINADOR_ID = ADMIN_ID;
     if (process.argv.includes("--restaurar")) return restaurarExistente(PASANTIA_ANA);
-    await sembrar(PASANTIA_ANA, hoy);
+    await sembrar(process.argv.includes("--cierre") ? PASANTIA_ANA_CIERRE : PASANTIA_ANA, hoy);
   }
   console.log("\nListo. Contraseña de los usuarios sembrados: la misma del egresado de demostración.");
 }

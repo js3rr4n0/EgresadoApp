@@ -7,6 +7,9 @@ import type { InformeCompilado } from "@/lib/informeWord";
 import PrintButton from "./PrintButton";
 import { ImagenesDocumento, MarcoTeorico, ParrafosCuerpo, TablaCronogramaReal, TablaModificaciones } from "./BloquesActividad";
 import DocumentoFinal from "./DocumentoFinal";
+import CronogramaParaFirmar from "./CronogramaParaFirmar";
+import { AvisoImpresion, CapaMarcaAgua } from "@/components/cierre/MarcaAgua";
+import { estadoImpresion } from "@/lib/impresionFinalServidor";
 
 const ESTADO_INFORME: Record<string, string> = {
   redactando: "Borrador (no enviado)",
@@ -15,7 +18,7 @@ const ESTADO_INFORME: Record<string, string> = {
   aprobado: "Aprobado por el asesor",
 };
 
-export default async function InformeCompiladoPrintPage({ params }: { params: Promise<{ informeId: string }> }) {
+export default async function InformeCompiladoPrintPage({ params, searchParams }: { params: Promise<{ informeId: string }>; searchParams: Promise<{ solo?: string }> }) {
   const session = await getSession();
   if (!session) {
     redirect("/login");
@@ -37,6 +40,10 @@ export default async function InformeCompiladoPrintPage({ params }: { params: Pr
 
   const d = res as InformeCompilado;
   const { informe, portada, egresado, asesor, empresa, supervisor, periodo, secciones, esFinal, imagenesPorActividad } = d;
+  // CF1 (specs/CIERRE_PROCESO.md): ?solo=cronograma imprime solo el cronograma real con las firmas, para firmarlo.
+  const soloCronograma = (await searchParams).solo === "cronograma" && esFinal && !!d.documentoFinal;
+  // CF2 (specs/CIERRE_PROCESO.md): el informe final lleva marca de agua hasta que la impresión se autorice.
+  const impresion = esFinal && !soloCronograma ? await estadoImpresion(d.propuesta.id) : null;
 
   const volverHrefPorRol: Record<string, string> = {
     egresado: "/egresado/reportes",
@@ -179,12 +186,12 @@ export default async function InformeCompiladoPrintPage({ params }: { params: Pr
             Volver
           </Link>
           <div className="flex flex-wrap gap-2">
-            <a
+            {!soloCronograma && <a
               href={`/api/informes/${informe.id}/word`}
               className="inline-flex items-center px-6 py-2 rounded-lg bg-unicaes hover:bg-unicaes-hover text-white font-bold shadow-md transition-colors"
             >
               Descargar Word
-            </a>
+            </a>}
             <PrintButton />
           </div>
         </div>
@@ -192,9 +199,12 @@ export default async function InformeCompiladoPrintPage({ params }: { params: Pr
           Estado del informe: {ESTADO_INFORME[informe.estado] || informe.estado}. Documento generado automáticamente a partir de las
           actividades registradas en el sistema.
         </p>
+        {impresion && <div className="mt-3"><AvisoImpresion estado={impresion} /></div>}
       </div>
 
+      {impresion && !impresion.autorizada && <CapaMarcaAgua />}
       <div className="mx-auto bg-white p-8 print:p-0 doc-body" style={{ maxWidth: "820px" }}>
+        {soloCronograma ? <CronogramaParaFirmar d={d} /> : <>
         {/* ────────────── Portada institucional ────────────── */}
         <div className="doc-portada">
           <div>
@@ -401,6 +411,7 @@ export default async function InformeCompiladoPrintPage({ params }: { params: Pr
             )}
           </>
         )}
+        </>}
       </div>
     </div>
   );

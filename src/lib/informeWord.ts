@@ -1,3 +1,4 @@
+import { encabezadoMarcaAgua } from "@/lib/marcaAguaWord";
 import "server-only";
 import { readFile } from "fs/promises";
 import path from "path";
@@ -391,14 +392,15 @@ async function cargarMapa(origen: string | undefined, coordenadas: string | null
   }
 }
 
-export async function generarInformeWord(d: InformeCompilado, opciones: { origen?: string } = {}): Promise<Buffer> {
+export async function generarInformeWord(d: InformeCompilado, opciones: { origen?: string; marcaAgua?: boolean } = {}): Promise<Buffer> {
   const contenido: (Paragraph | Table)[] = [];
   const portada = portadaWord(d.portada, await cargarLogo(160));
 
   // El informe final sigue la estructura oficial: hojas preliminares sin número (portada y autoridades) y sus apartados.
   if (d.esFinal && d.documentoFinal) {
     const mapa = await cargarMapa(opciones.origen, d.documentoFinal.empresa.coordenadas);
-    return empaquetar(d, [...portada, ...autoridadesWord(d.documentoFinal)], contenidoFinal(d, d.documentoFinal, mapa));
+    // CF2: sin la autorización de impresión, el informe final lleva marca de agua.
+    return empaquetar(d, [...portada, ...autoridadesWord(d.documentoFinal)], contenidoFinal(d, d.documentoFinal, mapa), !!opciones.marcaAgua);
   }
 
   // ── Datos generales ──
@@ -547,15 +549,16 @@ export function estiloIndice(id: string, name: string, sangria: number, bold: bo
 }
 
 /** Arma el documento: hojas preliminares en una sección sin número de página y el contenido numerado al pie, a la derecha. */
-function empaquetar(d: InformeCompilado, preliminares: Paragraph[], contenido: (Paragraph | Table | TableOfContents)[]) {
+async function empaquetar(d: InformeCompilado, preliminares: Paragraph[], contenido: (Paragraph | Table | TableOfContents)[], marcaAgua = false) {
   const pagina = {
     size: { width: PAGINA.ancho, height: PAGINA.alto },
     margin: { top: PAGINA.margenOtros, right: PAGINA.margenOtros, bottom: PAGINA.margenOtros, left: PAGINA.margenIzq },
   };
   // La portada (y en el informe final, las autoridades) no lleva número de página, pero sí cuenta en la numeración.
-  const seccionPreliminar: ISectionOptions = { properties: { page: pagina }, children: preliminares };
+  const seccionPreliminar: ISectionOptions = { properties: { page: pagina }, ...(marcaAgua ? { headers: { default: await encabezadoMarcaAgua() } } : {}), children: preliminares };
   const seccion: ISectionOptions = {
     properties: { page: pagina },
+    ...(marcaAgua ? { headers: { default: await encabezadoMarcaAgua() } } : {}),
     footers: {
       default: new Footer({
         children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ children: [PageNumber.CURRENT], font: FUENTE, size: TAMANO_TEXTO })] })],
@@ -984,6 +987,12 @@ function contenidoFinal(d: InformeCompilado, f: DocumentoFinal, mapa: Buffer | n
     contenido.push(tituloAnexo(anexo.titulo, i > 0));
     switch (anexo.id) {
       case "cronogramaReal":
+        // CF1: con el cronograma firmado ya subido, el anexo es el documento firmado.
+        if (f.cronogramaFirmado && f.cronogramaFirmado.length > 0) {
+          contenido.push(parrafo("Cronograma real de desarrollo de la pasantía, firmado por el pasante, el supervisor empresarial y el asesor designado.", { justificado: true }));
+          for (const p of f.cronogramaFirmado) contenido.push(imagenCarta(p.url));
+          break;
+        }
         contenido.push(
           parrafo(
             "Cronograma de las actividades de la pasantía con el estado final de cada una y los cambios aprobados al cronograma original (actividades agregadas, pospuestas, reubicadas y eliminadas).",

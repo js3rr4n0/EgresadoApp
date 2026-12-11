@@ -298,7 +298,19 @@ export default function DocumentoFinal({ d }: { d: InformeCompilado }) {
             <h3 id={`anexo-${anexo.id}`} className={`doc-subtitulo-1${i > 0 ? " doc-salto" : ""}`}>
               {anexo.titulo}
             </h3>
-            {anexo.id === "cronogramaReal" && (
+            {/* CF1: con el cronograma firmado ya subido, el anexo es el documento firmado. */}
+            {anexo.id === "cronogramaReal" && f.cronogramaFirmado && f.cronogramaFirmado.length > 0 && (
+              <>
+                <p style={{ textAlign: "justify" }}>
+                  Cronograma real de desarrollo de la pasantía, firmado por el pasante, el supervisor empresarial y el asesor designado.
+                </p>
+                {f.cronogramaFirmado.map((p, k) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img key={k} src={p.url} alt={`Cronograma firmado, página ${k + 1}`} className={k > 0 ? "doc-salto" : undefined} style={{ width: "100%", maxHeight: "21cm", objectFit: "contain", display: "block" }} />
+                ))}
+              </>
+            )}
+            {anexo.id === "cronogramaReal" && !(f.cronogramaFirmado && f.cronogramaFirmado.length > 0) && (
               <>
                 <p style={{ textAlign: "justify" }}>
                   Cronograma de las actividades de la pasantía con el estado final de cada una y los cambios aprobados al cronograma

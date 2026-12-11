@@ -9,11 +9,11 @@ import EjecucionProyecto from "@/components/proyecto/EjecucionProyecto";
 /** Proyecto o investigación en ejecución del egresado (propio o de su equipo). Ambas modalidades usan el plan de trabajo. */
 async function proyectoEnEjecucion(userId: number): Promise<number | null> {
   const [propia] = await db.select({ id: propuestas.id }).from(propuestas)
-    .where(and(eq(propuestas.egresadoId, userId), inArray(propuestas.tipo, ["proyecto", "investigacion"]), eq(propuestas.estado, "en_ejecucion"))).orderBy(desc(propuestas.id)).limit(1);
+    .where(and(eq(propuestas.egresadoId, userId), inArray(propuestas.tipo, ["proyecto", "investigacion"]), inArray(propuestas.estado, ["en_ejecucion", "finalizada"]))).orderBy(desc(propuestas.id)).limit(1);
   if (propia) return propia.id;
   const [deEquipo] = await db.select({ id: propuestas.id }).from(integrantesProyecto)
     .innerJoin(propuestas, eq(integrantesProyecto.propuestaId, propuestas.id))
-    .where(and(eq(integrantesProyecto.egresadoId, userId), eq(integrantesProyecto.estado, "aceptado"), eq(propuestas.estado, "en_ejecucion")))
+    .where(and(eq(integrantesProyecto.egresadoId, userId), eq(integrantesProyecto.estado, "aceptado"), inArray(propuestas.estado, ["en_ejecucion", "finalizada"])))
     .orderBy(desc(propuestas.id)).limit(1);
   return deEquipo?.id ?? null;
 }

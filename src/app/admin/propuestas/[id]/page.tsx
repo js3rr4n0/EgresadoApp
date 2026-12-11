@@ -11,6 +11,8 @@ import HistorialProyectoAccordion from "@/components/HistorialProyectoAccordion"
 import ValoracionesDelProceso from "@/components/valoraciones/ValoracionesDelProceso";
 import CasosEspeciales from "@/components/casosEspeciales/CasosEspeciales";
 import AvisoCierre from "@/components/cierre/AvisoCierre";
+import PresentacionesDelProceso from "@/components/cierre/PresentacionesCierreServidor";
+import AutorizacionDelProceso from "@/components/cierre/AutorizacionImpresionServidor";
 import FortalezaResumen from "@/components/fortaleza/FortalezaResumen";
 import ConstanciaSinSupervisor from "@/components/revisarPropuesta/ConstanciaSinSupervisor";
 import DocumentoPlegable from "@/components/revisarPropuesta/DocumentoPlegable";
@@ -272,6 +274,9 @@ export default async function AdminPropuestaReviewPage({ params }: { params: Pro
             </section>
           )}
 
+          {/* CF5/CF6: en cohortes sin coordinación, la administración fija la presentación de revisión y autoriza la impresión */}
+          <PresentacionesDelProceso propuestaId={propuesta.id} modo="coordinador" />
+          <AutorizacionDelProceso propuestaId={propuesta.id} />
           <AvisoCierre propuestaId={propuesta.id} />
           <CasosEspeciales propuestaId={propuesta.id} superadmin={alcance.superadmin} />
           <HistorialProyectoAccordion historial={historialList} />

@@ -1,3 +1,5 @@
+import { leerPresentaciones, textoCita } from "@/lib/presentaciones";
+import { leerRegistro } from "@/lib/presentacionPublica";
 import "server-only";
 // SC4 (specs/SEGUIMIENTO_COORDINADOR_AJUSTES.md): datos de las pestañas de «Ver proceso» del coordinador.
 //   - Documentos: todos los documentos del proceso, por etapa, con su estado, su fecha y dónde abrirlos.
@@ -121,14 +123,14 @@ export async function documentosDelProceso(propuestaId: number, etapas: EtapaTra
     db.select({ estado: informesVisita.estado, completadoEn: informesVisita.completadoEn }).from(informesVisita).where(eq(informesVisita.propuestaId, propuestaId)),
     db.select({ id: informesMensuales.id, numero: informesMensuales.numero, estado: informesMensuales.estado, enviadoEn: informesMensuales.enviadoEn, revisadoEn: informesMensuales.revisadoEn, fechaLimite: informesMensuales.fechaLimite }).from(informesMensuales).where(eq(informesMensuales.propuestaId, propuestaId)).orderBy(asc(informesMensuales.numero)),
     db.select({ periodo: informesPlan.periodo, estado: informesPlan.estado, enviadoEn: informesPlan.enviadoEn, revisadoEn: informesPlan.revisadoEn }).from(informesPlan).where(eq(informesPlan.propuestaId, propuestaId)).orderBy(desc(informesPlan.enviadoEn)),
-    db.select({ estado: informesFinalesFicha.estado, entregadoEn: informesFinalesFicha.entregadoEn, aprobadoEn: informesFinalesFicha.aprobadoEn, comentarioFinal: informesFinalesFicha.comentarioFinal }).from(informesFinalesFicha).where(eq(informesFinalesFicha.propuestaId, propuestaId)),
+    db.select({ estado: informesFinalesFicha.estado, entregadoEn: informesFinalesFicha.entregadoEn, aprobadoEn: informesFinalesFicha.aprobadoEn, comentarioFinal: informesFinalesFicha.comentarioFinal, presentaciones: informesFinalesFicha.presentaciones }).from(informesFinalesFicha).where(eq(informesFinalesFicha.propuestaId, propuestaId)),
     pasantia ? Promise.resolve(null) : fichaDePropuesta(propuestaId).catch(() => null),
   ]);
   // Fecha de aprobación: la de la propuesta o, en las anteriores que no la guardaron, la del historial
   const [aprobacionHist] = prop.fechaAprobacion
     ? []
     : await db.select({ fecha: historialEstados.creadoEn }).from(historialEstados).where(and(eq(historialEstados.propuestaId, propuestaId), eq(historialEstados.a, "aprobada"))).orderBy(desc(historialEstados.creadoEn)).limit(1);
-  const aprobada = !!prop.fechaAprobacion || ["aprobada", "primer_contacto_completado", "en_ejecucion"].includes(prop.estado);
+  const aprobada = !!prop.fechaAprobacion || ["aprobada", "primer_contacto_completado", "en_ejecucion", "finalizada"].includes(prop.estado);
   const fechaAprobacion = iso(prop.fechaAprobacion) ?? iso(aprobacionHist?.fecha);
 
   const archivo = (tipo: string, nombre?: string): DocumentoProceso => {
@@ -296,9 +298,36 @@ export async function documentosDelProceso(propuestaId: number, etapas: EtapaTra
           ? { clave: "dictamen_final", nombre: "Dictamen del informe final", estado: "Emitido", tono: "hecho", fecha: iso(final.aprobadoEn), queFecha: "Emitido", abrir: null, texto: final.comentarioFinal }
           : pendiente("dictamen_final", "Dictamen del informe final", null, hoy, "Lo escribe el asesor al aprobar el informe final."),
       );
+      // CF3 (specs/CIERRE_PROCESO.md): agenda de presentaciones y dictamen de finalización, con el informe aprobado.
+      if (final?.estado === "aprobado") {
+        const pres = leerPresentaciones(final.presentaciones);
+        const cita = (clave: string, nombre: string, c: typeof pres.revision, quien: string): DocumentoProceso => c
+          ? { clave, nombre, estado: "Programada", tono: "hecho", fecha: c.fijadaEn, queFecha: "Fijada", abrir: null, texto: `${textoCita(c)}.` }
+          : pendiente(clave, nombre, null, hoy, quien);
+        cierre.push(cita("presentacion_revision", "Presentación de revisión", pres.revision, "La fija la coordinación (arriba, en «Presentación de resultados»)."));
+        cierre.push(pres.dictamen
+          ? { clave: "dictamen_finalizacion", nombre: "Dictamen aprobado de finalización", estado: "Subido", tono: "hecho", fecha: pres.dictamen.subidoEn, queFecha: "Subido", abrir: `/api/informe-final/${propuestaId}/dictamen` }
+          : pendiente("dictamen_finalizacion", "Dictamen aprobado de finalización", null, hoy, "Lo sube firmado el asesor."));
+        cierre.push(cita("presentacion_publica", "Presentación pública", pres.publica, "La programa el asesor."));
+        // CF4: el registro de la presentación pública, en los anexos del informe final
+        const reg = leerRegistro(pres.registro);
+        if (pres.publica) {
+          cierre.push(reg?.enviadoEn
+            ? { clave: "registro_publica", nombre: "Registro de la presentación pública", estado: "Enviado", tono: "accion", fecha: reg.enviadoEn, queFecha: "Enviado", abrir: `/coordinador/propuestas/${propuestaId}/informe-final` }
+            : pendiente("registro_publica", "Registro de la presentación pública", null, hoy, "Lo llena el equipo después de presentar; va en los anexos del informe final."));
+        }
+      }
     }
   }
 
+  // CF5 (specs/CIERRE_PROCESO.md): la autorización de impresión y el dictamen final, cuando el proceso finalizó.
+  if (prop.impresionAutorizadaEn) {
+    cierre.push({
+      clave: "autorizacion_impresion", nombre: pasantia ? "Dictamen final y autorización de impresión" : "Autorización de impresión",
+      estado: "Proceso finalizado", tono: "hecho", fecha: iso(prop.impresionAutorizadaEn), queFecha: "Autorizada", abrir: null,
+      ...(prop.impresionDictamen ? { texto: prop.impresionDictamen } : {}),
+    });
+  }
   const grupos: GrupoDocumentos[] = [grupoPropuesta, grupoPlan, { clave: "ejecucion", nombre: "Ejecución", documentos: ejecucion }];
   if (cierre.length) grupos.push({ clave: "cierre", nombre: "Informe final", documentos: cierre });
   return grupos;

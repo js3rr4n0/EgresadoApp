@@ -2,6 +2,7 @@ import { getSession } from "@/lib/session";
 import { iniciarEjecucionesPendientes } from "@/lib/inicioEjecucionServidor";
 import InicioEjecucion from "@/components/inicioEjecucion/InicioEjecucion";
 import AvisoCierre from "@/components/cierre/AvisoCierre";
+import AvisoFinalizado from "@/components/cierre/AvisoFinalizado";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { documentosEgresado, propuestas, solicitudesAsesor, usuarios, empresas, supervisores, historialEstados, cartasAceptacion } from "@/lib/schema";
@@ -161,6 +162,8 @@ export default async function EgresadoLandingPage() {
     ? { texto: "", tono: "proceso" }
     : activeSubmittedProp.observaciones
       ? { texto: "Ajustes solicitados", tono: "accion" }
+      : activeSubmittedProp.estado === "finalizada"
+        ? { texto: "Finalizado con éxito", tono: "ok" }
       : activeSubmittedProp.estado === "en_ejecucion"
         ? { texto: "En ejecución", tono: "ok" }
         : activeSubmittedProp.estado === "primer_contacto_completado"
@@ -234,6 +237,8 @@ export default async function EgresadoLandingPage() {
       {activeSubmittedProp && (
         <div className="mb-4 empty:hidden">
           <AvisoCierre propuestaId={activeSubmittedProp.id} paraEgresado />
+          {/* CF5: proceso finalizado con éxito */}
+          <AvisoFinalizado propuestaId={activeSubmittedProp.id} />
         </div>
       )}
       {activeSubmittedProp && (

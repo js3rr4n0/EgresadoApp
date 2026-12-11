@@ -91,6 +91,10 @@ import { estadoInformeCierre, inicioPrevisto } from "../../src/lib/seguimientoCo
 import { fechasPeriodos } from "../../src/lib/seguimientoCoordinacion";
 import { adelantable, periodosPlanificados, ganttPlan, responsables, actividadesDelPeriodo, arrastradasAlPeriodo, avancePorNodo, validarRegistroProyecto, faltaParaAvance, aplanar, cambioNoPermitido, cargaPorIntegrante, numerar, planEjemplo, planIndividual, productosDe, totalesNodo, validarPlanEquipo, type NodoPlan } from "../../src/lib/fichas/planTrabajo";
 import { fechaEntregaInforme as entregaInformeConMargen, MARGEN_ENTREGA_INFORME } from "../../src/lib/entregaInforme";
+import { estadoDocumentoCierre, faltantesCierre, firmantesCronograma, leerDocumentosCierre, sinVerificarCierre } from "../../src/lib/documentosCierre";
+import { pasosImpresion, listaParaAutorizar, DICTAMEN_MIN_PASANTIA, OBSERVACION_MIN } from "../../src/lib/impresionFinal";
+import { pasoPresentaciones, textoCita, validarCita, leerPresentaciones } from "../../src/lib/presentaciones";
+import { bloquesRegistro, faltantesRegistro, limpiarTextos, registroVacio } from "../../src/lib/presentacionPublica";
 
 let fallas = 0;
 function comprobar(descripcion: string, ok: boolean, detalle = "") {
@@ -2620,6 +2624,66 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   comprobar("PC5: el tema 2 lleva el resultado, lo que pide el supervisor y las observaciones", dato(2, "Resultado") === "Con modificaciones" && r[1].detalle?.texto === "Cambiar la semana 2" && r[1].observaciones?.length === 1 && r[1].tituloDecision === "Comentario general");
   comprobar("PC5: las fechas en letras y lo hecho", (dato(6, "Fecha aproximada") ?? "").includes("2027") && !!dato(6, "Hecha") && !dato(7, "Hecha"));
 }
+
+  {
+    // CF1 (specs/CIERRE_PROCESO.md): documentos firmados del cierre del informe final.
+    const docs = leerDocumentosCierre({ cronograma: { paginas: [{ url: "data:image/png;base64,AA", nombre: "p1.png" }], subidoEn: "2026-12-10", subidoPor: 1, verificadoEn: null, verificadoPor: null }, carta: { paginas: [] }, otro: 1 });
+    comprobar("CF1: lee el cronograma subido e ignora un documento sin páginas", !!docs.cronograma && !docs.carta && estadoDocumentoCierre(docs.cronograma) === "por_verificar" && estadoDocumentoCierre(undefined) === "falta");
+    comprobar("CF1: sin la carta no se entrega; sin verificar no se aprueba", faltantesCierre(["cronograma", "carta"], docs).length === 1 && faltantesCierre(["cronograma", "carta"], docs)[0].includes("carta") && sinVerificarCierre(["cronograma"], docs).length === 1 && sinVerificarCierre(["cronograma"], { cronograma: { ...docs.cronograma!, verificadoEn: "2026-12-10" } }).length === 0);
+    const firmasPas = firmantesCronograma({ pasantia: true, integrantes: ["Ana"], asesor: "Asesor", supervisor: null });
+    const firmasEq = firmantesCronograma({ pasantia: false, integrantes: ["A", "B", "C"], asesor: "Asesor" });
+    comprobar("CF1: firman el pasante, el supervisor (si hay) y el asesor; en equipo, cada integrante y el asesor", firmasPas.map((f) => f.cargo).join() === "Pasante,Asesor designado" && firmantesCronograma({ pasantia: true, integrantes: ["Ana"], asesor: "X", supervisor: "S" }).length === 3 && firmasEq.length === 4 && firmasEq[0].cargo === "Integrante" && firmantesCronograma({ pasantia: false, integrantes: ["Irene"], asesor: "X" })[0].cargo === "Egresado");
+  }
+
+  {
+    // CF2 (specs/CIERRE_PROCESO.md): pasos hasta la autorización de impresión.
+    const pas = pasosImpresion("pasantia", { informe_aprobado: true });
+    const inv = pasosImpresion("investigacion", {});
+    comprobar("CF2: pasantía, dos pasos (asesor y decanato); proyecto e investigación, cinco con las presentaciones", pas.length === 2 && pas[0].hecho && !pas[1].hecho && pas[1].texto.includes("decanato") && inv.length === 5 && inv.every((p) => !p.hecho) && inv[4].paso === "autorizacion");
+  }
+
+  {
+    // CF3 (specs/CIERRE_PROCESO.md): agenda de presentaciones.
+    const cita = { fecha: "2026-12-15", hora: "09:30", lugar: "Sala B", fijadaEn: "", fijadaPor: 1 };
+    comprobar("CF3: validación de la cita (fecha, hora, lugar y fecha mínima)", validarCita({ fecha: "2026-12-15", hora: "09:30", lugar: "Sala" }, "2026-12-10") === null
+      && validarCita({ fecha: "2026-12-09", hora: "09:30", lugar: "Sala" }, "2026-12-10")?.includes("anterior") === true
+      && validarCita({ fecha: "2026-12-15", hora: "25:00", lugar: "Sala" }, "2026-12-10") === "Indique la hora."
+      && validarCita({ fecha: "2026-12-15", hora: "09:30", lugar: "  " }, "2026-12-10") === "Indique el lugar.");
+    comprobar("CF3: pasos de la agenda (sin aprobar, revisión, asesor, pública programada)", pasoPresentaciones(false, {}) === "sin_aprobar" && pasoPresentaciones(true, {}) === "revision"
+      && pasoPresentaciones(true, { revision: cita }) === "asesor" && pasoPresentaciones(true, { revision: cita, publica: cita }) === "asesor"
+      && pasoPresentaciones(true, { revision: cita, publica: cita, dictamen: { url: "x", nombre: "d", subidoEn: "", subidoPor: 1 } }) === "publica_programada");
+    comprobar("CF3: texto de la cita y lectura tolerante", textoCita({ fecha: "2026-12-18", hora: "14:00", lugar: "Auditorio" }) === "18 de diciembre de 2026, 2:00 p. m., en Auditorio"
+      && textoCita({ fecha: "2026-01-05", hora: "00:05", lugar: "X" }) === "5 de enero de 2026, 12:05 a. m., en X" && Object.keys(leerPresentaciones({ revision: { fecha: 1 } })).length === 0);
+  }
+
+  {
+    // CF4 (specs/CIERRE_PROCESO.md): registro de la presentación pública.
+    const img = { url: "data:image/png;base64,x", nombre: "f.png" };
+    const base = { ...registroVacio({ fecha: "2026-12-10", hora: "14:00", lugar: "Auditorio" }), publico: "Docentes", descripcion: "x".repeat(80),
+      preguntas: [{ pregunta: "¿P?", respuesta: "R" }], fotos: [img, img, img], asistencia: [img] };
+    comprobar("CF4: registro completo no tiene faltantes", faltantesRegistro(base, "2026-12-10").length === 0);
+    comprobar("CF4: faltan fotos (menos de 3), asistencia, respuesta y fecha futura",
+      faltantesRegistro({ ...base, fotos: [img, img] }, "2026-12-10").some((f) => f.includes("fotografías"))
+      && faltantesRegistro({ ...base, asistencia: [] }, "2026-12-10").some((f) => f.includes("asistencia"))
+      && faltantesRegistro({ ...base, preguntas: [{ pregunta: "¿P?", respuesta: "" }] }, "2026-12-10").some((f) => f.includes("respuesta"))
+      && faltantesRegistro(base, "2026-12-09").some((f) => f.includes("posterior")));
+    const limpio = limpiarTextos({ fecha: "2026-12-10", hora: "14:00", lugar: " A ", publico: "P", descripcion: "D", preguntas: [{ pregunta: " ", respuesta: "" }, { pregunta: "¿Q?", respuesta: "R" }] });
+    comprobar("CF4: limpiar quita filas vacías y espacios; rechaza hora inválida", limpio.ok && limpio.valor.preguntas.length === 1 && limpio.valor.lugar === "A"
+      && !limpiarTextos({ fecha: "", hora: "9:00", lugar: "", publico: "", descripcion: "", preguntas: [] }).ok);
+    const bloques = bloquesRegistro(base);
+    comprobar("CF4: anexo con datos, descripción y tabla de preguntas", bloques.some((b) => b.tipo === "tabla" && b.filas.length === 1) && bloques.some((b) => b.tipo === "subtitulo" && b.texto === "Descripción de la presentación"));
+  }
+
+{
+    // CF5 (specs/CIERRE_PROCESO.md): autorización de impresión.
+    const pasos = (n: number, hechos: number) => Array.from({ length: n }, (_, i) => ({ paso: (i === n - 1 ? "autorizacion" : "informe_aprobado") as "autorizacion" | "informe_aprobado", texto: "", hecho: i < hechos }));
+    comprobar("CF5: lista para autorizar solo con todos los pasos previos hechos y sin autorizar",
+      listaParaAutorizar({ autorizada: false, autorizadaEn: null, pasos: pasos(5, 4) })
+        && !listaParaAutorizar({ autorizada: false, autorizadaEn: null, pasos: pasos(5, 3) })
+        && !listaParaAutorizar({ autorizada: true, autorizadaEn: "2026-12-10", pasos: pasos(5, 4) })
+        && !listaParaAutorizar({ autorizada: false, autorizadaEn: null, pasos: [] }));
+    comprobar("CF5: mínimos del dictamen de pasantía y de la observación al devolver", DICTAMEN_MIN_PASANTIA === 30 && OBSERVACION_MIN === 15);
+  }
 
 console.log(fallas === 0 ? "\nTodo en orden." : `\n${fallas} comprobación(es) fallaron.`);
 process.exit(fallas === 0 ? 0 : 1);

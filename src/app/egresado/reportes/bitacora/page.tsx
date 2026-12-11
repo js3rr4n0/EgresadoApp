@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { propuestas } from "@/lib/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { getBitacoraPropuesta } from "@/app/actions/bitacora";
 import { DESCRIPCION_BITACORA, leerFiltroBitacora, type FiltroBitacora } from "@/lib/bitacoraEventos";
 import BitacoraLista from "@/components/BitacoraLista";
@@ -18,7 +18,7 @@ export default async function BitacoraEgresadoPage({ searchParams }: { searchPar
   const [prop] = await db
     .select({ id: propuestas.id })
     .from(propuestas)
-    .where(and(eq(propuestas.egresadoId, session.userId), eq(propuestas.tipo, "pasantia"), eq(propuestas.estado, "en_ejecucion")))
+    .where(and(eq(propuestas.egresadoId, session.userId), eq(propuestas.tipo, "pasantia"), inArray(propuestas.estado, ["en_ejecucion", "finalizada"])))
     .limit(1);
 
   const res = prop ? await getBitacoraPropuesta(prop.id, filtro, Number(sp.pagina) || 1) : null;

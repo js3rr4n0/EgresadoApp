@@ -408,6 +408,12 @@ export const propuestas = pgTable(
     observaciones: text("observaciones"),
     // R7 (specs/fichas/REVISION_ASESOR.md): comentarios del asesor por paso de la propuesta y huella de lo revisado.
     comentariosRevision: jsonb("comentarios_revision"),
+    // CF2/CF5 (specs/CIERRE_PROCESO.md): autorización de impresión del documento final. Sin ella, el documento final se
+    // imprime y se descarga con marca de agua. Script: scripts/fichas/crear_documentos_cierre.ts
+    impresionAutorizadaEn: timestamp("impresion_autorizada_en", { withTimezone: true }),
+    impresionAutorizadaPor: integer("impresion_autorizada_por").references(() => usuarios.id),
+    /** CF5: dictamen final de la coordinación al autorizar (en pasantía, en nombre del decanato). */
+    impresionDictamen: text("impresion_dictamen"),
     titulo: text("titulo"),
     enviadaEn: timestamp("enviada_en", { withTimezone: true }),
     fechaAprobacion: timestamp("fecha_aprobacion", { withTimezone: true }),
@@ -432,7 +438,7 @@ export const propuestas = pgTable(
     ),
     check(
       "estado_propuesta_check",
-      sql`${table.estado} IN ('redactando', 'pend_empresa_nueva', 'pend_revision_datos', 'empresa_aprobada', 'empresa_rechazada', 'datos_aprobados', 'datos_rechazados', 'enviada', 'coordinador_asignado', 'aprobada', 'primer_contacto_completado', 'en_ejecucion', 'rechazada', 'anulada')`
+      sql`${table.estado} IN ('redactando', 'pend_empresa_nueva', 'pend_revision_datos', 'empresa_aprobada', 'empresa_rechazada', 'datos_aprobados', 'datos_rechazados', 'enviada', 'coordinador_asignado', 'aprobada', 'primer_contacto_completado', 'en_ejecucion', 'finalizada', 'rechazada', 'anulada')`
     ),
   ]
 );
@@ -1166,6 +1172,8 @@ export const informesMensuales = pgTable(
     casillasAsesor: jsonb("casillas_asesor"),
     cartaFinalizacionVerificadaEn: timestamp("carta_finalizacion_verificada_en", { withTimezone: true }),
     cartaFinalizacionVerificadaPor: integer("carta_finalizacion_verificada_por").references(() => usuarios.id),
+    // CF1 (specs/CIERRE_PROCESO.md): cronograma final firmado (lib/documentosCierre.ts). Script: crear_documentos_cierre
+    documentosCierre: jsonb("documentos_cierre"),
 
     creadoEn: timestamp("creado_en", { withTimezone: true }).notNull().defaultNow(),
     actualizadoEn: timestamp("actualizado_en", { withTimezone: true }).defaultNow(),
@@ -1676,6 +1684,12 @@ export const informesFinalesFicha = pgTable(
     comentarioFinal: text("comentario_final"),
     // R5: casillas del informe final que marca el asesor. Script: crear_revision_ficha
     casillasAsesor: jsonb("casillas_asesor"),
+    // CF1 (specs/CIERRE_PROCESO.md): cronograma final firmado y carta de finalización (lib/documentosCierre.ts).
+    // Script: crear_documentos_cierre
+    documentosCierre: jsonb("documentos_cierre"),
+    // CF3 (specs/CIERRE_PROCESO.md): presentación de revisión, dictamen de finalización y presentación pública
+    // (lib/presentaciones.ts). Script: crear_documentos_cierre
+    presentaciones: jsonb("presentaciones"),
     revisadoPor: integer("revisado_por").references(() => usuarios.id),
     actualizadoEn: timestamp("actualizado_en", { withTimezone: true }).notNull().defaultNow(),
   },

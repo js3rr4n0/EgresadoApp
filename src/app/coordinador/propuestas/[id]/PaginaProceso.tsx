@@ -20,6 +20,8 @@ import { leerPestana } from "@/lib/procesoCoordinador";
 import { iniciarSiCorresponde } from "@/lib/inicioEjecucionServidor";
 import InicioEjecucion from "@/components/inicioEjecucion/InicioEjecucion";
 import AvisoCierre from "@/components/cierre/AvisoCierre";
+import PresentacionesDelProceso from "@/components/cierre/PresentacionesCierreServidor";
+import AutorizacionDelProceso from "@/components/cierre/AutorizacionImpresionServidor";
 
 /** Sección del menú desde la que se abre el proceso: decide qué pestaña se marca y a dónde vuelve «Volver». */
 export type SeccionProceso = "propuestas" | "seguimiento" | "asignadas";
@@ -93,6 +95,10 @@ export default async function PaginaProceso({ id, seccion, vista = {} }: { id: s
           <AvisoCierre propuestaId={pId} />
           {/* F3b: cuándo inicia sola la ejecución y qué falta */}
           <InicioEjecucion propuestaId={pId} />
+          {/* CF3: agenda de presentaciones, con el informe final aprobado */}
+          <PresentacionesDelProceso propuestaId={pId} modo="coordinador" />
+          {/* CF5: autorización de impresión y fin del proceso */}
+          <AutorizacionDelProceso propuestaId={pId} />
           <PestanasProceso
             proceso={proceso}
             base={`/coordinador/${seccion}/${pId}`}

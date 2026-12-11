@@ -4,12 +4,20 @@
 import Link from "next/link";
 import { figurasDe, type DocumentoInformeFinal } from "@/lib/fichas/documentoInformeFinal";
 import BotonImprimir from "./BotonImprimir";
+import { AvisoImpresion, CapaMarcaAgua } from "@/components/cierre/MarcaAgua";
+import type { EstadoImpresion } from "@/lib/impresionFinal";
 
 const hoja = "break-before-page";
 
-export default function DocumentoInformeFinalVista({ doc, volver, word, volverTexto = "Volver al informe final" }: { doc: DocumentoInformeFinal; volver: string; word: string; volverTexto?: string }) {
+export default function DocumentoInformeFinalVista({ doc, volver, word, volverTexto = "Volver al informe final", impresion }: {
+  doc: DocumentoInformeFinal; volver: string; word: string; volverTexto?: string;
+  /** CF2: solo el informe final. Sin la autorización de impresión, cada página lleva marca de agua. */
+  impresion?: EstadoImpresion | null;
+}) {
   return (
     <div className="space-y-4">
+      {impresion && !impresion.autorizada && <CapaMarcaAgua />}
+      {impresion && <AvisoImpresion estado={impresion} />}
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Link href={volver} className="text-sm text-gray-500 hover:text-brand-red">← {volverTexto}</Link>
         <div className="flex items-center gap-2">
@@ -108,7 +116,25 @@ export default function DocumentoInformeFinalVista({ doc, volver, word, volverTe
         {doc.anexos.length > 0 && (
           <section className={`${hoja} pt-10 print:pt-0`}>
             <h2 className="text-center font-bold mb-4">ANEXOS</h2>
-            {doc.anexos.map((x) => (
+            {doc.anexos.map((x) => x.tipo === "contenido" ? (
+              // CF4: anexo con texto y tablas (la presentación pública)
+              <div key={x.etiqueta} className="my-6">
+                <p className="font-bold">{x.etiqueta}. {x.descripcion}</p>
+                {(x.bloques ?? []).map((b, i) => {
+                  if (b.tipo === "subtitulo") return <h3 key={i} className="font-bold mt-4 mb-2">{b.texto}</h3>;
+                  if (b.tipo === "parrafos") return b.parrafos.map((p, k) => <p key={`${i}-${k}`} className="text-justify my-3">{p}</p>);
+                  if (b.tipo === "tabla") {
+                    return (
+                      <table key={i} className="w-full border border-black text-[11pt] border-collapse my-3">
+                        <thead><tr>{b.columnas.map((c) => <th key={c} className="border border-black px-2 py-1 bg-gray-200 text-left">{c}</th>)}</tr></thead>
+                        <tbody>{b.filas.map((f, k) => <tr key={k}>{b.columnas.map((c, j) => <td key={c} className="border border-black px-2 py-1 align-top">{f[j]}</td>)}</tr>)}</tbody>
+                      </table>
+                    );
+                  }
+                  return null;
+                })}
+              </div>
+            ) : (
               <figure key={x.etiqueta} className="my-6" style={{ breakInside: "avoid" }}>
                 <p className="font-bold">{x.etiqueta}. {x.descripcion}{x.actividad ? ` (${x.actividad})` : ""}</p>
                 {/* eslint-disable-next-line @next/next/no-img-element */}

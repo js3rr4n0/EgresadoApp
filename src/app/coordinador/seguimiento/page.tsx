@@ -1,3 +1,4 @@
+import ProcesosFinalizados from "@/components/cierre/ProcesosFinalizados";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
@@ -286,6 +287,8 @@ export default async function SeguimientoCoordinadorPage({ searchParams }: { sea
           </section>
         </>
       )}
+      {/* CF5: los procesos que ya finalizaron con éxito */}
+      <ProcesosFinalizados usuario={{ id: session.userId, rol: session.rol }} cohorteId={Number(cohorteTexto) || null} />
     </div>
   );
 }

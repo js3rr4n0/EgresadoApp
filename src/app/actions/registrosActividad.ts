@@ -1284,7 +1284,7 @@ export async function getSeguimientoCoordinador(propuestaIds: number[]) {
     const props = await db
       .select()
       .from(propuestas)
-      .where(and(inArray(propuestas.id, propuestaIds), eq(propuestas.tipo, "pasantia"), eq(propuestas.estado, "en_ejecucion")));
+      .where(and(inArray(propuestas.id, propuestaIds), eq(propuestas.tipo, "pasantia"), inArray(propuestas.estado, ["en_ejecucion", "finalizada"])));
     const visitas = props.length
       ? await db.select({ propuestaId: informesVisita.propuestaId, estado: informesVisita.estado }).from(informesVisita).where(inArray(informesVisita.propuestaId, props.map((p) => p.id)))
       : [];

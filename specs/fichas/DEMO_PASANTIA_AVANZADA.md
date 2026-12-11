@@ -10,8 +10,11 @@ Solo en la base de desarrollo.
 ## 1. Cómo se preparó
 
 ```
-npx tsx --env-file=.env.local scripts/sembrar_pasantias_prueba.ts ana
+npx tsx --conditions=react-server --env-file=.env.local scripts/sembrar_pasantias_prueba.ts ana
 ```
+
+- **Desde el 10-dic** el script necesita `--conditions=react-server`. Con `ana --cierre` la deja al final del proceso,
+  lista para el cierre (CF6, specs/CIERRE_PROCESO.md §11).
 
 - **Qué hace el script:** es el mismo que siembra las pasantías A y B (`andrea.martinez@…`, `kevin.rivas@…`). La opción
   `ana` no crea un usuario: avanza la propuesta 117 en su lugar.
@@ -19,7 +22,7 @@ npx tsx --env-file=.env.local scripts/sembrar_pasantias_prueba.ts ana
 - **Se puede volver a correr:** borra lo que agregó la vez anterior y lo vuelve a crear.
 - **Para dejarla como estaba:**
   ```
-  npx tsx --env-file=.env.local scripts/sembrar_pasantias_prueba.ts ana --restaurar
+  npx tsx --conditions=react-server --env-file=.env.local scripts/sembrar_pasantias_prueba.ts ana --restaurar
   ```
   Restaura el estado, la cohorte, las fechas de la carta y demás datos de la propuesta, y borra lo agregado. La cohorte
   de demostración también se borra si nadie más la usa.

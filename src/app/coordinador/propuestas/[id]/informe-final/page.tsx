@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { informesFinalesFicha } from "@/lib/schema";
 import { getDocumentoInformeFinal } from "@/app/actions/informeFinalFicha";
+import { estadoImpresion } from "@/lib/impresionFinalServidor";
 import DocumentoInformeFinalVista from "@/components/proyecto/DocumentoInformeFinalVista";
 import { puedeVerProceso } from "@/lib/procesoCoordinadorServidor";
 
@@ -17,5 +18,5 @@ export default async function InformeFinalCoordinadorPage({ params }: { params: 
   if (!fila || fila.estado === "redactando") return <p className="p-8 text-center text-sm text-gray-600">El informe final todavía no se ha entregado.</p>;
   const res = await getDocumentoInformeFinal(pId);
   if (!res.success) return <p className="p-8 text-center text-sm text-gray-600">{res.error}</p>;
-  return <DocumentoInformeFinalVista doc={res.documento} volver={volver} volverTexto="Volver a los documentos" word={`/api/informe-final/${pId}/word`} />;
+  return <DocumentoInformeFinalVista doc={res.documento} volver={volver} volverTexto="Volver a los documentos" word={`/api/informe-final/${pId}/word`} impresion={await estadoImpresion(pId)} />;
 }

@@ -42,7 +42,8 @@ function porPersona(atrasos: Atraso[]) {
 }
 
 export default function TarjetaSeguimiento({ p, diasPlazo, enDetalle = false }: { p: ProcesoSeguimiento; diasPlazo: number; /** En la página del proceso: sin «Ver proceso». */ enDetalle?: boolean }) {
-  const tono = TONO_SEMAFORO[p.semaforo];
+  // CF5: un proceso finalizado ya no tiene semáforo: se muestra como hecho.
+  const tono = p.finalizado ? "hecho" : TONO_SEMAFORO[p.semaforo];
   const personas = porPersona(p.atrasos);
   const turnos = ORDEN_QUIEN.map((q) => ({ q, turnos: p.turnos.filter((t) => t.quien === q) })).filter((x) => x.turnos.length);
   const nada = personas.length === 0 && turnos.length === 0;
@@ -61,8 +62,8 @@ export default function TarjetaSeguimiento({ p, diasPlazo, enDetalle = false }: 
         {/* Estado del trabajo y de quién es el proceso */}
         <div className="min-w-0 space-y-1.5">
           <div className="space-y-1">
-            <Etiqueta tono={tono}>{NOMBRE_SEMAFORO[p.semaforo]}</Etiqueta>
-            <p className={`text-xs font-semibold ${p.semaforo === "a_tiempo" ? "text-gray-700" : CLASES_TONO[tono].texto}`}>{p.motivo}</p>
+            <Etiqueta tono={tono}>{p.finalizado ? "Finalizado con éxito" : NOMBRE_SEMAFORO[p.semaforo]}</Etiqueta>
+            <p className={`text-xs font-semibold ${p.finalizado || p.semaforo === "a_tiempo" ? "text-gray-700" : CLASES_TONO[tono].texto}`}>{p.finalizado ? "Impresión del documento final autorizada" : p.motivo}</p>
           </div>
           <p className="pt-1 text-[11px] font-bold uppercase tracking-wide text-gray-500">
             {NOMBRE_MODALIDAD[p.tipo] ?? p.tipo} · N.º {p.numero} · Cohorte {p.cohorte}
@@ -185,8 +186,8 @@ export default function TarjetaSeguimiento({ p, diasPlazo, enDetalle = false }: 
           <Boton href={`/coordinador/seguimiento/${p.id}?pestana=historico`}>
             <span className="w-full text-center">Bitácora</span>
           </Boton>
-          {/* SC1: el recordatorio adicional se puede enviar en cualquier proceso */}
-          <EnviarRecordatorio
+          {/* SC1: el recordatorio adicional se puede enviar en cualquier proceso (CF5: salvo en uno finalizado) */}
+          {!p.finalizado && <EnviarRecordatorio
             propuestaId={p.id}
             proceso={nombreProceso}
             motivo={p.motivo}
@@ -194,7 +195,7 @@ export default function TarjetaSeguimiento({ p, diasPlazo, enDetalle = false }: 
             sugerido={primero === "asesor" ? "asesor" : "egresado"}
             equipo={p.egresados.length > 1}
             asesor={p.asesor}
-          />
+          />}
           <RecordatoriosProceso
             propuestaId={p.id}
             proceso={nombreProceso}

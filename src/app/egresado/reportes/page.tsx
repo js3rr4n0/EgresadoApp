@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { propuestas } from "@/lib/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 import { getSeguimientoEgresado } from "@/app/actions/registrosActividad";
 import { getSolicitudesCambioEgresado, getOpcionesDestinoCambio } from "@/app/actions/cambiosActividad";
 import { verificarCierrePeriodo, getInformesMensuales } from "@/app/actions/informesMensuales";
@@ -62,7 +62,7 @@ export default async function SeguimientoEgresadoPage({
     .select()
     .from(propuestas)
     .where(
-      and(eq(propuestas.egresadoId, session.userId), eq(propuestas.tipo, "pasantia"), eq(propuestas.estado, "en_ejecucion"))
+      and(eq(propuestas.egresadoId, session.userId), eq(propuestas.tipo, "pasantia"), inArray(propuestas.estado, ["en_ejecucion", "finalizada"]))
     )
     .limit(1);
 

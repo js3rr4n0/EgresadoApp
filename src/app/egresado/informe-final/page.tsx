@@ -5,16 +5,17 @@ import { integrantesProyecto, propuestas } from "@/lib/schema";
 import { getSession } from "@/lib/session";
 import { getInformeFinal } from "@/app/actions/informeFinalFicha";
 import InformeFinalEquipo from "@/components/proyecto/InformeFinalEquipo";
+import PresentacionesDelProceso from "@/components/cierre/PresentacionesCierreServidor";
 
 /** Investigación o proyecto en ejecución del egresado, propio o de su equipo (H7: proyecto también tiene informe final). */
 const CON_INFORME_FINAL = ["investigacion", "proyecto"];
 async function trabajoEnEjecucion(userId: number): Promise<number | null> {
   const [propia] = await db.select({ id: propuestas.id }).from(propuestas)
-    .where(and(eq(propuestas.egresadoId, userId), inArray(propuestas.tipo, CON_INFORME_FINAL), inArray(propuestas.estado, ["en_ejecucion"]))).orderBy(desc(propuestas.id)).limit(1);
+    .where(and(eq(propuestas.egresadoId, userId), inArray(propuestas.tipo, CON_INFORME_FINAL), inArray(propuestas.estado, ["en_ejecucion", "finalizada"]))).orderBy(desc(propuestas.id)).limit(1);
   if (propia) return propia.id;
   const [deEquipo] = await db.select({ id: propuestas.id }).from(integrantesProyecto)
     .innerJoin(propuestas, eq(integrantesProyecto.propuestaId, propuestas.id))
-    .where(and(eq(integrantesProyecto.egresadoId, userId), eq(integrantesProyecto.estado, "aceptado"), inArray(propuestas.tipo, CON_INFORME_FINAL), eq(propuestas.estado, "en_ejecucion")))
+    .where(and(eq(integrantesProyecto.egresadoId, userId), eq(integrantesProyecto.estado, "aceptado"), inArray(propuestas.tipo, CON_INFORME_FINAL), inArray(propuestas.estado, ["en_ejecucion", "finalizada"])))
     .orderBy(desc(propuestas.id)).limit(1);
   return deEquipo?.id ?? null;
 }
@@ -34,6 +35,12 @@ export default async function InformeFinalEgresadoPage({ searchParams }: { searc
       </div>
     );
   }
-  return <InformeFinalEquipo datos={res.datos} capitulo={Number(params.cap) || 1} base={`?id=${res.datos.plan.propuesta.id}`}
-    exportar={{ pdf: `/egresado/informe-final/imprimir?id=${res.datos.plan.propuesta.id}`, word: `/api/informe-final/${res.datos.plan.propuesta.id}/word` }} />;
+  return (
+    <div className="space-y-4">
+      {/* CF3: agenda de presentaciones, con el informe final aprobado */}
+      <PresentacionesDelProceso propuestaId={res.datos.plan.propuesta.id} modo="egresado" />
+      <InformeFinalEquipo datos={res.datos} capitulo={Number(params.cap) || 1} base={`?id=${res.datos.plan.propuesta.id}`}
+        exportar={{ pdf: `/egresado/informe-final/imprimir?id=${res.datos.plan.propuesta.id}`, word: `/api/informe-final/${res.datos.plan.propuesta.id}/word` }} />
+    </div>
+  );
 }

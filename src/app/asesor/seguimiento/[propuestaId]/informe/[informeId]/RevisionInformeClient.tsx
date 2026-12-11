@@ -25,7 +25,10 @@ export default function RevisionInformeClient({
   rubrica,
   cartaFinal,
   casillasFinal,
+  cierre,
 }: {
+  /** CF1: documentos firmados del cierre y los que faltan por verificar (solo en el informe final). */
+  cierre?: { nodo: React.ReactNode; sinVerificar: string[] } | null;
   /** R4: casillas del informe final que marca el asesor (lo que el sistema no puede comprobar). */
   casillasFinal: { opciones: ObservacionRubrica[]; marcadas: string[] } | null;
   propuestaId: number;
@@ -80,6 +83,7 @@ export default function RevisionInformeClient({
     ...(comentariosCompletos ? [] : ["Complete y guarde los comentarios del asesor para el decanato."]),
     ...(visita.requerida && !visita.completada ? ["Complete el informe de visita a la empresa (requisito del Informe #3)."] : []),
     ...(cartaFinal && !cartaFinal.verificada ? ["Verifique la carta de finalización satisfactoria."] : []),
+    ...(cierre?.sinVerificar ?? []).map((n) => `Verifique el ${n.charAt(0).toLowerCase()}${n.slice(1)}.`),
     ...(marcadas.length > 0 ? ["Hay casillas del informe final marcadas: devuelva el informe para corrección o desmárquelas si ya se corrigió."] : []),
   ];
 
@@ -200,6 +204,8 @@ export default function RevisionInformeClient({
           )}
         </div>
       )}
+
+      {cierre?.nodo}
 
       {rubrica.length > 0 && (
         <div className="bg-white border border-border rounded-2xl p-5 shadow-sm space-y-3">

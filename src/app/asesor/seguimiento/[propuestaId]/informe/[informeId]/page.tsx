@@ -8,6 +8,9 @@ import { getNotasSeguimiento } from "@/app/actions/comentariosAsesor";
 import { getInformeVisita } from "@/app/actions/informeVisita";
 import { leerComentarios, validarComentariosCompletos, leerNotaSemanal } from "@/lib/comentariosAsesor";
 import RevisionInformeClient from "./RevisionInformeClient";
+import DocumentosCierre from "@/components/cierre/DocumentosCierre";
+import { vistaDocumentosCierre } from "@/lib/documentosCierreServidor";
+import { NOMBRE_DOCUMENTO_CIERRE, sinVerificarCierre } from "@/lib/documentosCierre";
 
 export default async function RevisionInformePage({
   params,
@@ -49,8 +52,22 @@ export default async function RevisionInformePage({
   // Entrega W2: informes y páginas mínimas de la ficha de la pasantía (fase 1: 5 y 20).
   const reglas = await reglasPasantiaDePropuesta(res.informe.propuestaId);
   const carta = leerCartaFinalizacion(res.informe.cartaFinalizacion);
+  // CF1 (specs/CIERRE_PROCESO.md): cronograma final firmado que el asesor verifica.
+  const cierre = esInformeFinal(res.informe.numero, reglas.periodos) ? await vistaDocumentosCierre(res.informe.propuestaId) : null;
   return (
     <RevisionInformeClient
+      cierre={cierre && cierre.documentos.length > 0 ? {
+        nodo: (
+          <section className="bg-white border border-border rounded-2xl p-5 shadow-sm space-y-3">
+            <div>
+              <h2 className="text-sm font-bold text-card-dark">Documentos firmados</h2>
+              <p className="text-xs text-muted mt-0.5">Verifique que estén completos y con todas las firmas. Son requisito para aprobar el informe final.</p>
+            </div>
+            <DocumentosCierre propuestaId={res.informe.propuestaId} documentos={cierre.documentos} modo="asesor" editable={false} puedeVerificar={res.informe.estado === "enviado"} />
+          </section>
+        ),
+        sinVerificar: sinVerificarCierre(cierre.requeridos, cierre.docs).map((c) => NOMBRE_DOCUMENTO_CIERRE[c]),
+      } : null}
       cartaFinal={
         esInformeFinal(res.informe.numero, reglas.periodos) && reglas.documentoFinal.anexos.some((a) => a.clave === "carta" && a.activo)
           ? { carta: carta ? { nombre: carta.nombre, url: carta.url } : null, verificada: !!res.informe.cartaFinalizacionVerificadaEn }

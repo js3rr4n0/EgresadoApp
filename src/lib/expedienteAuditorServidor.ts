@@ -74,7 +74,7 @@ export async function carrerasFiltro(facultadId: number): Promise<OpcionFiltro[]
 }
 
 /** Estados en los que un trabajo puede haber concluido (el informe final solo existe en ejecución). */
-const ESTADOS_CON_INFORME_FINAL = ["aprobada", "primer_contacto_completado", "en_ejecucion"];
+const ESTADOS_CON_INFORME_FINAL = ["aprobada", "primer_contacto_completado", "en_ejecucion", "finalizada"];
 
 export interface EgresadoConcluido {
   propuestaId: number;

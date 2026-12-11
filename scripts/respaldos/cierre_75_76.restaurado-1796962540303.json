@@ -1,0 +1,1323 @@
+{
+  "creado": "2026-12-11T04:11:57.852Z",
+  "maximos": {
+    "registros_plan": 105,
+    "evidencias_plan": 87,
+    "entregas_objetivo": 16,
+    "productos_objetivo": 15,
+    "informes_plan": 56,
+    "bitacora_eventos": 1649,
+    "historial_estados": 285,
+    "versiones_capitulo": 49,
+    "ratificaciones_informe_final": 3,
+    "notificaciones": 581
+  },
+  "usuarios": [
+    85,
+    82,
+    83,
+    84,
+    79,
+    78
+  ],
+  "corridas": [
+    {
+      "tabla": "autorizaciones_cohorte",
+      "columna": "otorgada_en"
+    },
+    {
+      "tabla": "autorizaciones_cohorte",
+      "columna": "revocada_en"
+    },
+    {
+      "tabla": "bitacora_eventos",
+      "columna": "creado_en"
+    },
+    {
+      "tabla": "borradores_revision",
+      "columna": "actualizado_en"
+    },
+    {
+      "tabla": "borradores_revision_ficha",
+      "columna": "actualizado_en"
+    },
+    {
+      "tabla": "documentos_propuesta",
+      "columna": "subido_en"
+    },
+    {
+      "tabla": "entregas_objetivo",
+      "columna": "actualizado_en"
+    },
+    {
+      "tabla": "entregas_objetivo",
+      "columna": "enviado_en"
+    },
+    {
+      "tabla": "entregas_objetivo",
+      "columna": "revisado_en"
+    },
+    {
+      "tabla": "figuras_documento",
+      "columna": "subido_en"
+    },
+    {
+      "tabla": "fuentes_trabajo",
+      "columna": "actualizado_en"
+    },
+    {
+      "tabla": "fuentes_trabajo",
+      "columna": "creado_en"
+    },
+    {
+      "tabla": "historial_estados",
+      "columna": "creado_en"
+    },
+    {
+      "tabla": "informes_finales_ficha",
+      "columna": "actualizado_en"
+    },
+    {
+      "tabla": "informes_finales_ficha",
+      "columna": "aprobado_en"
+    },
+    {
+      "tabla": "informes_finales_ficha",
+      "columna": "entregado_en"
+    },
+    {
+      "tabla": "informes_mensuales",
+      "columna": "actualizado_en"
+    },
+    {
+      "tabla": "informes_mensuales",
+      "columna": "carta_finalizacion_verificada_en"
+    },
+    {
+      "tabla": "informes_mensuales",
+      "columna": "cerrado_en"
+    },
+    {
+      "tabla": "informes_mensuales",
+      "columna": "comentarios_decanato_en"
+    },
+    {
+      "tabla": "informes_mensuales",
+      "columna": "creado_en"
+    },
+    {
+      "tabla": "informes_mensuales",
+      "columna": "enviado_en"
+    },
+    {
+      "tabla": "informes_mensuales",
+      "columna": "fecha_limite"
+    },
+    {
+      "tabla": "informes_mensuales",
+      "columna": "fecha_presentacion"
+    },
+    {
+      "tabla": "informes_mensuales",
+      "columna": "periodo_desde"
+    },
+    {
+      "tabla": "informes_mensuales",
+      "columna": "periodo_hasta"
+    },
+    {
+      "tabla": "informes_mensuales",
+      "columna": "revisado_en"
+    },
+    {
+      "tabla": "informes_plan",
+      "columna": "enviado_en"
+    },
+    {
+      "tabla": "informes_plan",
+      "columna": "revisado_en"
+    },
+    {
+      "tabla": "informes_primer_contacto",
+      "columna": "actualizado_en"
+    },
+    {
+      "tabla": "informes_primer_contacto",
+      "columna": "anulado_en"
+    },
+    {
+      "tabla": "informes_primer_contacto",
+      "columna": "creado_en"
+    },
+    {
+      "tabla": "informes_primer_contacto",
+      "columna": "enviado_en"
+    },
+    {
+      "tabla": "informes_primer_contacto",
+      "columna": "fecha_cita"
+    },
+    {
+      "tabla": "informes_primer_contacto",
+      "columna": "fecha_limite"
+    },
+    {
+      "tabla": "informes_visita",
+      "columna": "actualizado_en"
+    },
+    {
+      "tabla": "informes_visita",
+      "columna": "completado_en"
+    },
+    {
+      "tabla": "informes_visita",
+      "columna": "creado_en"
+    },
+    {
+      "tabla": "integrantes_proyecto",
+      "columna": "creado_en"
+    },
+    {
+      "tabla": "notas_seguimiento_asesor",
+      "columna": "actualizado_en"
+    },
+    {
+      "tabla": "planes_trabajo",
+      "columna": "actualizado_en"
+    },
+    {
+      "tabla": "planes_trabajo",
+      "columna": "enviado_en"
+    },
+    {
+      "tabla": "planes_trabajo",
+      "columna": "revisado_en"
+    },
+    {
+      "tabla": "propuestas_eliminadas",
+      "columna": "eliminada_en"
+    },
+    {
+      "tabla": "propuestas_originales",
+      "columna": "creado_en"
+    },
+    {
+      "tabla": "propuestas_originales",
+      "columna": "enviada_en"
+    },
+    {
+      "tabla": "ratificaciones_informe_final",
+      "columna": "momento"
+    },
+    {
+      "tabla": "ratificaciones_plan",
+      "columna": "momento"
+    },
+    {
+      "tabla": "ratificaciones_propuesta",
+      "columna": "momento"
+    },
+    {
+      "tabla": "rechazos_propuesta",
+      "columna": "creado_en"
+    },
+    {
+      "tabla": "recordatorios_seguimiento",
+      "columna": "creado_en"
+    },
+    {
+      "tabla": "registros_plan",
+      "columna": "actualizado_en"
+    },
+    {
+      "tabla": "registros_plan",
+      "columna": "declaracion_autoria_en"
+    },
+    {
+      "tabla": "registros_plan",
+      "columna": "enviado_en"
+    },
+    {
+      "tabla": "registros_plan",
+      "columna": "fecha_fin"
+    },
+    {
+      "tabla": "registros_plan",
+      "columna": "fecha_inicio"
+    },
+    {
+      "tabla": "registros_plan",
+      "columna": "revisado_en"
+    },
+    {
+      "tabla": "reportes_empresa",
+      "columna": "creado_en"
+    },
+    {
+      "tabla": "reportes_empresa",
+      "columna": "fecha"
+    },
+    {
+      "tabla": "respuestas_espacios",
+      "columna": "actualizado_en"
+    },
+    {
+      "tabla": "revisiones_propuesta",
+      "columna": "confirmada_en"
+    },
+    {
+      "tabla": "solicitudes_asesor",
+      "columna": "creada_en"
+    },
+    {
+      "tabla": "solicitudes_asesor",
+      "columna": "respondido_en"
+    },
+    {
+      "tabla": "solicitudes_baja",
+      "columna": "creada_en"
+    },
+    {
+      "tabla": "solicitudes_baja",
+      "columna": "respondido_en"
+    },
+    {
+      "tabla": "solicitudes_cambio_actividad",
+      "columna": "creada_en"
+    },
+    {
+      "tabla": "solicitudes_cambio_actividad",
+      "columna": "revisado_en"
+    },
+    {
+      "tabla": "solicitudes_cambio_asesor",
+      "columna": "creada_en"
+    },
+    {
+      "tabla": "solicitudes_cambio_asesor",
+      "columna": "resuelto_en"
+    },
+    {
+      "tabla": "solicitudes_empresa",
+      "columna": "creada_en"
+    },
+    {
+      "tabla": "solicitudes_empresa",
+      "columna": "revisado_en"
+    },
+    {
+      "tabla": "validaciones_sin_supervisor",
+      "columna": "validada_en"
+    },
+    {
+      "tabla": "valoraciones",
+      "columna": "creado_en"
+    },
+    {
+      "tabla": "verificaciones_firmas",
+      "columna": "verificada_en"
+    },
+    {
+      "tabla": "versiones_capitulo",
+      "columna": "creado_en"
+    },
+    {
+      "tabla": "propuestas",
+      "columna": "enviada_en"
+    },
+    {
+      "tabla": "propuestas",
+      "columna": "fecha_aprobacion"
+    },
+    {
+      "tabla": "propuestas",
+      "columna": "impresion_autorizada_en"
+    }
+  ],
+  "registros": [
+    {
+      "id": 104,
+      "propuestaId": 76,
+      "nodoId": "e0399968-18c8-4918-98cf-5e06a0863331",
+      "periodo": 4,
+      "egresadoId": 83,
+      "avance": 35,
+      "acciones": "Se redactó el plan de pruebas y se ejecutaron las primeras pruebas funcionales del módulo de reservas.",
+      "resultado": "Se documentaron 12 casos de prueba; 9 pasaron y 3 se reportaron como errores al responsable del módulo.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-11-30",
+      "fechaFin": "2026-12-13",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "borrador",
+      "comentarioAsesor": null,
+      "comentariosRevision": null,
+      "declaracionAutoriaEn": null,
+      "enviadoEn": null,
+      "revisadoPor": null,
+      "revisadoEn": null,
+      "actualizadoEn": "2026-12-09T02:00:00.000Z"
+    },
+    {
+      "id": 91,
+      "propuestaId": 75,
+      "nodoId": "5282c414-060e-4dbc-bf7d-cdd82dc8def2-resultados",
+      "periodo": 3,
+      "egresadoId": 85,
+      "avance": 100,
+      "acciones": "Se procesaron los datos con estadística descriptiva y se elaboraron las tablas y figuras que resumen cada dimensión del instrumento.",
+      "resultado": "Se identificaron los patrones principales de la dimensión estudiada y se documentaron en cuatro tablas y dos figuras para el informe del período.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-11-14",
+      "fechaFin": "2026-11-21",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se procesaron los datos con estadística descriptiva y se elaboraron las tablas y figuras que resumen cada dimensión del instrumento.",
+          "resultado": "Se identificaron los patrones principales de la dimensión estudiada y se documentaron en cuatro tablas y dos figuras para el informe del período.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-11-23T00:30:00.000Z",
+      "enviadoEn": "2026-11-23T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-11-24T15:15:00.000Z",
+      "actualizadoEn": "2026-11-23T00:30:00.000Z"
+    },
+    {
+      "id": 93,
+      "propuestaId": 75,
+      "nodoId": "7b1b4bd5-99d3-4b29-96c2-3f9d522d4e38-metodologia",
+      "periodo": 4,
+      "egresadoId": 85,
+      "avance": 100,
+      "acciones": "Se definió el instrumento de recolección, se validó con dos docentes del área y se aplicó una prueba piloto con diez estudiantes para ajustar la redacción de las preguntas.",
+      "resultado": "Se obtuvo la versión final del instrumento, con 24 ítems agrupados en cuatro dimensiones y una consistencia interna aceptable en la prueba piloto.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-11-30",
+      "fechaFin": "2026-12-06",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se definió el instrumento de recolección, se validó con dos docentes del área y se aplicó una prueba piloto con diez estudiantes para ajustar la redacción de las preguntas.",
+          "resultado": "Se obtuvo la versión final del instrumento, con 24 ítems agrupados en cuatro dimensiones y una consistencia interna aceptable en la prueba piloto.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-12-08T00:30:00.000Z",
+      "enviadoEn": "2026-12-08T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-12-09T15:15:00.000Z",
+      "actualizadoEn": "2026-12-08T00:30:00.000Z"
+    },
+    {
+      "id": 92,
+      "propuestaId": 75,
+      "nodoId": "5282c414-060e-4dbc-bf7d-cdd82dc8def2-conclusiones",
+      "periodo": 3,
+      "egresadoId": 85,
+      "avance": 100,
+      "acciones": "Se contrastaron los resultados con la fundamentación del protocolo y se redactaron las conclusiones preliminares del objetivo.",
+      "resultado": "Se redactaron tres conclusiones preliminares que responden al objetivo y que servirán de base para el capítulo de discusión del informe final.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-11-22",
+      "fechaFin": "2026-11-29",
+      "modificacionTipo": "hallazgo",
+      "modificacion": "La relación fue más fuerte en los estudiantes de primer año, un grupo que no se había considerado por separado en el protocolo.",
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se contrastaron los resultados con la fundamentación del protocolo y se redactaron las conclusiones preliminares del objetivo.",
+          "resultado": "Se redactaron tres conclusiones preliminares que responden al objetivo y que servirán de base para el capítulo de discusión del informe final.",
+          "marcoTeorico": "",
+          "modificacion": "La relación fue más fuerte en los estudiantes de primer año, un grupo que no se había considerado por separado en el protocolo."
+        }
+      },
+      "declaracionAutoriaEn": "2026-12-01T00:30:00.000Z",
+      "enviadoEn": "2026-12-01T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-12-02T15:15:00.000Z",
+      "actualizadoEn": "2026-12-01T00:30:00.000Z"
+    },
+    {
+      "id": 88,
+      "propuestaId": 75,
+      "nodoId": "863dc2b8-06d3-4f68-b271-fb27d7e9c7ff-conclusiones",
+      "periodo": 2,
+      "egresadoId": 85,
+      "avance": 100,
+      "acciones": "Se contrastaron los resultados con la fundamentación del protocolo y se redactaron las conclusiones preliminares del objetivo.",
+      "resultado": "Se redactaron tres conclusiones preliminares que responden al objetivo y que servirán de base para el capítulo de discusión del informe final.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-10-23",
+      "fechaFin": "2026-10-30",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se contrastaron los resultados con la fundamentación del protocolo y se redactaron las conclusiones preliminares del objetivo.",
+          "resultado": "Se redactaron tres conclusiones preliminares que responden al objetivo y que servirán de base para el capítulo de discusión del informe final.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-11-01T00:30:00.000Z",
+      "enviadoEn": "2026-11-01T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-11-02T15:15:00.000Z",
+      "actualizadoEn": "2026-11-01T00:30:00.000Z"
+    },
+    {
+      "id": 81,
+      "propuestaId": 75,
+      "nodoId": "f3850596-3030-4178-94f9-b10399925edb-metodologia",
+      "periodo": 1,
+      "egresadoId": 85,
+      "avance": 100,
+      "acciones": "Se definió el instrumento de recolección, se validó con dos docentes del área y se aplicó una prueba piloto con diez estudiantes para ajustar la redacción de las preguntas.",
+      "resultado": "Se obtuvo la versión final del instrumento, con 24 ítems agrupados en cuatro dimensiones y una consistencia interna aceptable en la prueba piloto.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-09-01",
+      "fechaFin": "2026-09-07",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se definió el instrumento de recolección, se validó con dos docentes del área y se aplicó una prueba piloto con diez estudiantes para ajustar la redacción de las preguntas.",
+          "resultado": "Se obtuvo la versión final del instrumento, con 24 ítems agrupados en cuatro dimensiones y una consistencia interna aceptable en la prueba piloto.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-09-09T00:30:00.000Z",
+      "enviadoEn": "2026-09-09T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-09-10T15:15:00.000Z",
+      "actualizadoEn": "2026-09-09T00:30:00.000Z"
+    },
+    {
+      "id": 82,
+      "propuestaId": 75,
+      "nodoId": "f3850596-3030-4178-94f9-b10399925edb-desarrollo",
+      "periodo": 1,
+      "egresadoId": 85,
+      "avance": 100,
+      "acciones": "Se aplicó el instrumento a la muestra seleccionada en tres jornadas y se digitaron las respuestas en la hoja de cálculo del proyecto, con una revisión cruzada de los datos.",
+      "resultado": "Se recolectaron 186 respuestas válidas de las 200 previstas; las 14 restantes se descartaron por estar incompletas.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-09-08",
+      "fechaFin": "2026-09-14",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se aplicó el instrumento a la muestra seleccionada en tres jornadas y se digitaron las respuestas en la hoja de cálculo del proyecto, con una revisión cruzada de los datos.",
+          "resultado": "Se recolectaron 186 respuestas válidas de las 200 previstas; las 14 restantes se descartaron por estar incompletas.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-09-16T00:30:00.000Z",
+      "enviadoEn": "2026-09-16T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-09-17T15:15:00.000Z",
+      "actualizadoEn": "2026-09-16T00:30:00.000Z"
+    },
+    {
+      "id": 83,
+      "propuestaId": 75,
+      "nodoId": "f3850596-3030-4178-94f9-b10399925edb-resultados",
+      "periodo": 1,
+      "egresadoId": 85,
+      "avance": 100,
+      "acciones": "Se procesaron los datos con estadística descriptiva y se elaboraron las tablas y figuras que resumen cada dimensión del instrumento.",
+      "resultado": "Se identificaron los patrones principales de la dimensión estudiada y se documentaron en cuatro tablas y dos figuras para el informe del período.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-09-15",
+      "fechaFin": "2026-09-22",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se procesaron los datos con estadística descriptiva y se elaboraron las tablas y figuras que resumen cada dimensión del instrumento.",
+          "resultado": "Se identificaron los patrones principales de la dimensión estudiada y se documentaron en cuatro tablas y dos figuras para el informe del período.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-09-24T00:30:00.000Z",
+      "enviadoEn": "2026-09-24T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-09-25T15:15:00.000Z",
+      "actualizadoEn": "2026-09-24T00:30:00.000Z"
+    },
+    {
+      "id": 101,
+      "propuestaId": 76,
+      "nodoId": "bc7d33d9-38eb-411e-82aa-1938985c2b9d",
+      "periodo": 3,
+      "egresadoId": 83,
+      "avance": 100,
+      "acciones": "Se construyeron los reportes de uso por laboratorio y por carrera, con filtros por fecha.",
+      "resultado": "Los cuatro reportes previstos están terminados y se exportan en PDF y en hoja de cálculo.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-10-31",
+      "fechaFin": "2026-11-29",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se construyeron los reportes de uso por laboratorio y por carrera, con filtros por fecha.",
+          "resultado": "Los cuatro reportes previstos están terminados y se exportan en PDF y en hoja de cálculo.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-12-01T00:30:00.000Z",
+      "enviadoEn": "2026-12-01T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-12-02T15:15:00.000Z",
+      "actualizadoEn": "2026-12-01T00:30:00.000Z"
+    },
+    {
+      "id": 97,
+      "propuestaId": 76,
+      "nodoId": "266c3129-234a-4db1-a467-2a36a0a02f00",
+      "periodo": 2,
+      "egresadoId": 82,
+      "avance": 100,
+      "acciones": "Se diseñó la arquitectura del sistema en tres capas y se elaboraron los diagramas de componentes y de despliegue.",
+      "resultado": "Se aprobó el documento de arquitectura y se configuró el repositorio con la estructura base del proyecto.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-10-01",
+      "fechaFin": "2026-10-22",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se diseñó la arquitectura del sistema en tres capas y se elaboraron los diagramas de componentes y de despliegue.",
+          "resultado": "Se aprobó el documento de arquitectura y se configuró el repositorio con la estructura base del proyecto.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-10-24T00:30:00.000Z",
+      "enviadoEn": "2026-10-24T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-10-25T15:15:00.000Z",
+      "actualizadoEn": "2026-10-24T00:30:00.000Z"
+    },
+    {
+      "id": 98,
+      "propuestaId": 76,
+      "nodoId": "bc7d33d9-38eb-411e-82aa-1938985c2b9d",
+      "periodo": 2,
+      "egresadoId": 83,
+      "avance": 40,
+      "acciones": "Se construyeron los reportes de uso por laboratorio y por carrera, con filtros por fecha.",
+      "resultado": "Están terminados dos de los cuatro reportes previstos.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-10-15",
+      "fechaFin": "2026-10-30",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se construyeron los reportes de uso por laboratorio y por carrera, con filtros por fecha.",
+          "resultado": "Están terminados dos de los cuatro reportes previstos.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-11-01T00:30:00.000Z",
+      "enviadoEn": "2026-11-01T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-11-02T15:15:00.000Z",
+      "actualizadoEn": "2026-11-01T00:30:00.000Z"
+    },
+    {
+      "id": 99,
+      "propuestaId": 76,
+      "nodoId": "5f50af7d-088e-4002-bb6e-62de08168760",
+      "periodo": 2,
+      "egresadoId": 84,
+      "avance": 100,
+      "acciones": "Se redactó el manual técnico con la instalación, la configuración y la estructura de la base de datos.",
+      "resultado": "El manual técnico está completo y revisado por el líder del equipo.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-10-01",
+      "fechaFin": "2026-10-14",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se redactó el manual técnico con la instalación, la configuración y la estructura de la base de datos.",
+          "resultado": "El manual técnico está completo y revisado por el líder del equipo.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-10-16T00:30:00.000Z",
+      "enviadoEn": "2026-10-16T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-10-17T15:15:00.000Z",
+      "actualizadoEn": "2026-10-16T00:30:00.000Z"
+    },
+    {
+      "id": 103,
+      "propuestaId": 76,
+      "nodoId": "b66e3459-a3d8-41df-af0b-e95b4e755d43",
+      "periodo": 4,
+      "egresadoId": 82,
+      "avance": 75,
+      "acciones": "Se programaron las pantallas de búsqueda de horarios y de reserva, con las validaciones de choque de horario.",
+      "resultado": "El módulo de reservas permite consultar la disponibilidad y reservar un laboratorio; falta la cancelación y el aviso por correo.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-11-30",
+      "fechaFin": "2026-12-13",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "enviado",
+      "comentarioAsesor": null,
+      "comentariosRevision": null,
+      "declaracionAutoriaEn": "2026-12-09T00:30:00.000Z",
+      "enviadoEn": "2026-12-09T00:30:00.000Z",
+      "revisadoPor": null,
+      "revisadoEn": null,
+      "actualizadoEn": "2026-12-09T00:30:00.000Z"
+    },
+    {
+      "id": 84,
+      "propuestaId": 75,
+      "nodoId": "f3850596-3030-4178-94f9-b10399925edb-conclusiones",
+      "periodo": 1,
+      "egresadoId": 85,
+      "avance": 100,
+      "acciones": "Se contrastaron los resultados con la fundamentación del protocolo y se redactaron las conclusiones preliminares del objetivo.",
+      "resultado": "Se redactaron tres conclusiones preliminares que responden al objetivo y que servirán de base para el capítulo de discusión del informe final.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-09-23",
+      "fechaFin": "2026-09-30",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se contrastaron los resultados con la fundamentación del protocolo y se redactaron las conclusiones preliminares del objetivo.",
+          "resultado": "Se redactaron tres conclusiones preliminares que responden al objetivo y que servirán de base para el capítulo de discusión del informe final.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-10-02T00:30:00.000Z",
+      "enviadoEn": "2026-10-02T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-10-03T15:15:00.000Z",
+      "actualizadoEn": "2026-10-02T00:30:00.000Z"
+    },
+    {
+      "id": 94,
+      "propuestaId": 75,
+      "nodoId": "7b1b4bd5-99d3-4b29-96c2-3f9d522d4e38-desarrollo",
+      "periodo": 4,
+      "egresadoId": 85,
+      "avance": 60,
+      "acciones": "Se aplicó el instrumento a la muestra seleccionada en tres jornadas y se digitaron las respuestas en la hoja de cálculo del proyecto, con una revisión cruzada de los datos.",
+      "resultado": "Se recolectaron 112 de las 200 respuestas previstas; la aplicación continúa la próxima semana.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-12-07",
+      "fechaFin": "2026-12-13",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "enviado",
+      "comentarioAsesor": null,
+      "comentariosRevision": null,
+      "declaracionAutoriaEn": "2026-12-09T00:30:00.000Z",
+      "enviadoEn": "2026-12-09T00:30:00.000Z",
+      "revisadoPor": null,
+      "revisadoEn": null,
+      "actualizadoEn": "2026-12-09T00:30:00.000Z"
+    },
+    {
+      "id": 96,
+      "propuestaId": 76,
+      "nodoId": "5f50af7d-088e-4002-bb6e-62de08168760",
+      "periodo": 1,
+      "egresadoId": 84,
+      "avance": 50,
+      "acciones": "Se redactó el manual técnico con la instalación, la configuración y la estructura de la base de datos.",
+      "resultado": "Se redactó la mitad del manual técnico: instalación y configuración.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-09-08",
+      "fechaFin": "2026-09-30",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se redactó el manual técnico con la instalación, la configuración y la estructura de la base de datos.",
+          "resultado": "Se redactó la mitad del manual técnico: instalación y configuración.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-10-02T00:30:00.000Z",
+      "enviadoEn": "2026-10-02T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-10-03T15:15:00.000Z",
+      "actualizadoEn": "2026-10-02T00:30:00.000Z"
+    },
+    {
+      "id": 89,
+      "propuestaId": 75,
+      "nodoId": "5282c414-060e-4dbc-bf7d-cdd82dc8def2-metodologia",
+      "periodo": 3,
+      "egresadoId": 85,
+      "avance": 100,
+      "acciones": "Se definió el instrumento de recolección, se validó con dos docentes del área y se aplicó una prueba piloto con diez estudiantes para ajustar la redacción de las preguntas.",
+      "resultado": "Se obtuvo la versión final del instrumento, con 24 ítems agrupados en cuatro dimensiones y una consistencia interna aceptable en la prueba piloto.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-10-31",
+      "fechaFin": "2026-11-06",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se definió el instrumento de recolección, se validó con dos docentes del área y se aplicó una prueba piloto con diez estudiantes para ajustar la redacción de las preguntas.",
+          "resultado": "Se obtuvo la versión final del instrumento, con 24 ítems agrupados en cuatro dimensiones y una consistencia interna aceptable en la prueba piloto.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-11-08T00:30:00.000Z",
+      "enviadoEn": "2026-11-08T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-11-09T15:15:00.000Z",
+      "actualizadoEn": "2026-11-08T00:30:00.000Z"
+    },
+    {
+      "id": 100,
+      "propuestaId": 76,
+      "nodoId": "b66e3459-a3d8-41df-af0b-e95b4e755d43",
+      "periodo": 3,
+      "egresadoId": 82,
+      "avance": 45,
+      "acciones": "Se programaron las pantallas de búsqueda de horarios y de reserva, con las validaciones de choque de horario.",
+      "resultado": "Está terminada la búsqueda de horarios; la reserva quedó a medias.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-10-31",
+      "fechaFin": "2026-11-29",
+      "modificacionTipo": "tiempo",
+      "modificacion": "El inicio del módulo se retrasó una semana porque la base de datos de horarios llegó tarde de la institución.",
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se programaron las pantallas de búsqueda de horarios y de reserva, con las validaciones de choque de horario.",
+          "resultado": "Está terminada la búsqueda de horarios; la reserva quedó a medias.",
+          "marcoTeorico": "",
+          "modificacion": "El inicio del módulo se retrasó una semana porque la base de datos de horarios llegó tarde de la institución."
+        }
+      },
+      "declaracionAutoriaEn": "2026-12-01T00:30:00.000Z",
+      "enviadoEn": "2026-12-01T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-12-02T15:15:00.000Z",
+      "actualizadoEn": "2026-12-01T00:30:00.000Z"
+    },
+    {
+      "id": 95,
+      "propuestaId": 76,
+      "nodoId": "7eccb655-eabf-48c9-8b59-350b11b7bd85",
+      "periodo": 1,
+      "egresadoId": 82,
+      "avance": 100,
+      "acciones": "Se realizaron entrevistas con el personal de los laboratorios y se revisaron los formularios de reserva en papel que se usan actualmente.",
+      "resultado": "Se obtuvo el documento de requerimientos con 32 requisitos funcionales y 8 no funcionales, validado por la jefatura de laboratorios.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-09-01",
+      "fechaFin": "2026-09-30",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se realizaron entrevistas con el personal de los laboratorios y se revisaron los formularios de reserva en papel que se usan actualmente.",
+          "resultado": "Se obtuvo el documento de requerimientos con 32 requisitos funcionales y 8 no funcionales, validado por la jefatura de laboratorios.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-10-02T00:30:00.000Z",
+      "enviadoEn": "2026-10-02T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-10-03T15:15:00.000Z",
+      "actualizadoEn": "2026-10-02T00:30:00.000Z"
+    },
+    {
+      "id": 102,
+      "propuestaId": 76,
+      "nodoId": "d92d7fe5-fe22-438c-87f4-d351f9a2bec6",
+      "periodo": 3,
+      "egresadoId": 84,
+      "avance": 40,
+      "acciones": "Se definieron los criterios de calidad del código y se revisaron las entregas del período con la lista de verificación.",
+      "resultado": "Se revisaron dos entregas del código y se registraron las correcciones pendientes en el tablero del proyecto.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-10-31",
+      "fechaFin": "2026-11-29",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se definieron los criterios de calidad del código y se revisaron las entregas del período con la lista de verificación.",
+          "resultado": "Se revisaron dos entregas del código y se registraron las correcciones pendientes en el tablero del proyecto.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-12-01T00:30:00.000Z",
+      "enviadoEn": "2026-12-01T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-12-02T15:15:00.000Z",
+      "actualizadoEn": "2026-12-01T00:30:00.000Z"
+    },
+    {
+      "id": 85,
+      "propuestaId": 75,
+      "nodoId": "863dc2b8-06d3-4f68-b271-fb27d7e9c7ff-metodologia",
+      "periodo": 2,
+      "egresadoId": 85,
+      "avance": 100,
+      "acciones": "Se definió el instrumento de recolección, se validó con dos docentes del área y se aplicó una prueba piloto con diez estudiantes para ajustar la redacción de las preguntas.",
+      "resultado": "Se obtuvo la versión final del instrumento, con 24 ítems agrupados en cuatro dimensiones y una consistencia interna aceptable en la prueba piloto.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-10-01",
+      "fechaFin": "2026-10-07",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se definió el instrumento de recolección, se validó con dos docentes del área y se aplicó una prueba piloto con diez estudiantes para ajustar la redacción de las preguntas.",
+          "resultado": "Se obtuvo la versión final del instrumento, con 24 ítems agrupados en cuatro dimensiones y una consistencia interna aceptable en la prueba piloto.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-10-09T00:30:00.000Z",
+      "enviadoEn": "2026-10-09T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-10-10T15:15:00.000Z",
+      "actualizadoEn": "2026-10-09T00:30:00.000Z"
+    },
+    {
+      "id": 105,
+      "propuestaId": 76,
+      "nodoId": "d92d7fe5-fe22-438c-87f4-d351f9a2bec6",
+      "periodo": 4,
+      "egresadoId": 84,
+      "avance": 65,
+      "acciones": "Se definieron los criterios de calidad del código y se revisaron las entregas del período con la lista de verificación.",
+      "resultado": "Se revisaron dos entregas del código y se registraron las correcciones pendientes en el tablero del proyecto.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-11-30",
+      "fechaFin": "2026-12-13",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "observado",
+      "comentarioAsesor": "El resultado repite las acciones. Indique cuántas correcciones se registraron y cuántas quedan pendientes, y adjunte la lista de verificación usada.",
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se definieron los criterios de calidad del código y se revisaron las entregas del período con la lista de verificación.",
+          "resultado": "Se revisaron dos entregas del código y se registraron las correcciones pendientes en el tablero del proyecto.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-12-09T00:30:00.000Z",
+      "enviadoEn": "2026-12-09T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-12-09T15:15:00.000Z",
+      "actualizadoEn": "2026-12-09T00:30:00.000Z"
+    },
+    {
+      "id": 90,
+      "propuestaId": 75,
+      "nodoId": "5282c414-060e-4dbc-bf7d-cdd82dc8def2-desarrollo",
+      "periodo": 3,
+      "egresadoId": 85,
+      "avance": 100,
+      "acciones": "Se aplicó el instrumento a la muestra seleccionada en tres jornadas y se digitaron las respuestas en la hoja de cálculo del proyecto, con una revisión cruzada de los datos.",
+      "resultado": "Se recolectaron 186 respuestas válidas de las 200 previstas; las 14 restantes se descartaron por estar incompletas.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-11-07",
+      "fechaFin": "2026-11-13",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se aplicó el instrumento a la muestra seleccionada en tres jornadas y se digitaron las respuestas en la hoja de cálculo del proyecto, con una revisión cruzada de los datos.",
+          "resultado": "Se recolectaron 186 respuestas válidas de las 200 previstas; las 14 restantes se descartaron por estar incompletas.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-11-15T00:30:00.000Z",
+      "enviadoEn": "2026-11-15T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-11-16T15:15:00.000Z",
+      "actualizadoEn": "2026-11-15T00:30:00.000Z"
+    },
+    {
+      "id": 86,
+      "propuestaId": 75,
+      "nodoId": "863dc2b8-06d3-4f68-b271-fb27d7e9c7ff-desarrollo",
+      "periodo": 2,
+      "egresadoId": 85,
+      "avance": 100,
+      "acciones": "Se aplicó el instrumento a la muestra seleccionada en tres jornadas y se digitaron las respuestas en la hoja de cálculo del proyecto, con una revisión cruzada de los datos.",
+      "resultado": "Se recolectaron 186 respuestas válidas de las 200 previstas; las 14 restantes se descartaron por estar incompletas.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-10-08",
+      "fechaFin": "2026-10-14",
+      "modificacionTipo": "metodologia",
+      "modificacion": "Se aplicó el instrumento en línea a la mitad de la muestra, porque dos secciones no pudieron reunirse en el horario previsto.",
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se aplicó el instrumento a la muestra seleccionada en tres jornadas y se digitaron las respuestas en la hoja de cálculo del proyecto, con una revisión cruzada de los datos.",
+          "resultado": "Se recolectaron 186 respuestas válidas de las 200 previstas; las 14 restantes se descartaron por estar incompletas.",
+          "marcoTeorico": "",
+          "modificacion": "Se aplicó el instrumento en línea a la mitad de la muestra, porque dos secciones no pudieron reunirse en el horario previsto."
+        }
+      },
+      "declaracionAutoriaEn": "2026-10-16T00:30:00.000Z",
+      "enviadoEn": "2026-10-16T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-10-17T15:15:00.000Z",
+      "actualizadoEn": "2026-10-16T00:30:00.000Z"
+    },
+    {
+      "id": 87,
+      "propuestaId": 75,
+      "nodoId": "863dc2b8-06d3-4f68-b271-fb27d7e9c7ff-resultados",
+      "periodo": 2,
+      "egresadoId": 85,
+      "avance": 100,
+      "acciones": "Se procesaron los datos con estadística descriptiva y se elaboraron las tablas y figuras que resumen cada dimensión del instrumento.",
+      "resultado": "Se identificaron los patrones principales de la dimensión estudiada y se documentaron en cuatro tablas y dos figuras para el informe del período.",
+      "marcoTeorico": "",
+      "fechaInicio": "2026-10-15",
+      "fechaFin": "2026-10-22",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "acciones": "Se procesaron los datos con estadística descriptiva y se elaboraron las tablas y figuras que resumen cada dimensión del instrumento.",
+          "resultado": "Se identificaron los patrones principales de la dimensión estudiada y se documentaron en cuatro tablas y dos figuras para el informe del período.",
+          "marcoTeorico": "",
+          "modificacion": ""
+        }
+      },
+      "declaracionAutoriaEn": "2026-10-24T00:30:00.000Z",
+      "enviadoEn": "2026-10-24T00:30:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-10-25T15:15:00.000Z",
+      "actualizadoEn": "2026-10-24T00:30:00.000Z"
+    }
+  ],
+  "entregas": [
+    {
+      "id": 13,
+      "propuestaId": 76,
+      "nodoId": "713e4df5-8166-4d1c-bcf8-53945b066979",
+      "egresadoId": 82,
+      "conclusion": "Se levantaron y documentaron los requerimientos del sistema de reservas a partir de entrevistas con el personal de los laboratorios. El documento quedó validado por la jefatura y sirvió de base para el diseño de la arquitectura.",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "periodo": 2,
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "archivos": {},
+          "conclusion": "Se levantaron y documentaron los requerimientos del sistema de reservas a partir de entrevistas con el personal de los laboratorios. El documento quedó validado por la jefatura y sirvió de base para el diseño de la arquitectura.",
+          "modificacion": ""
+        }
+      },
+      "enviadoEn": "2026-10-02T22:00:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-10-04T16:00:00.000Z",
+      "actualizadoEn": "2026-10-02T22:00:00.000Z"
+    },
+    {
+      "id": 14,
+      "propuestaId": 76,
+      "nodoId": "5b660d9e-112c-43a5-b477-aeb756f25437",
+      "egresadoId": 84,
+      "conclusion": "Se elaboró el manual técnico del sistema, con la instalación, la configuración y la estructura de la base de datos. El manual quedó revisado por el líder del equipo y se actualizará al terminar el desarrollo.",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "periodo": 3,
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "archivos": {},
+          "conclusion": "Se elaboró el manual técnico del sistema, con la instalación, la configuración y la estructura de la base de datos. El manual quedó revisado por el líder del equipo y se actualizará al terminar el desarrollo.",
+          "modificacion": ""
+        }
+      },
+      "enviadoEn": "2026-11-01T22:00:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-11-03T16:00:00.000Z",
+      "actualizadoEn": "2026-11-01T22:00:00.000Z"
+    },
+    {
+      "id": 15,
+      "propuestaId": 76,
+      "nodoId": "dd6da0f4-7a96-41b1-8f4a-a8c4c5981f4b",
+      "egresadoId": 82,
+      "conclusion": "Se diseñó la arquitectura del sistema en tres capas, con sus diagramas de componentes y de despliegue. El diseño fue aprobado y permitió iniciar el desarrollo con una estructura común para todo el equipo.",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "aprobado",
+      "periodo": 3,
+      "comentarioAsesor": null,
+      "comentariosRevision": {
+        "version": {
+          "archivos": {},
+          "conclusion": "Se diseñó la arquitectura del sistema en tres capas, con sus diagramas de componentes y de despliegue. El diseño fue aprobado y permitió iniciar el desarrollo con una estructura común para todo el equipo.",
+          "modificacion": ""
+        }
+      },
+      "enviadoEn": "2026-11-01T22:00:00.000Z",
+      "revisadoPor": 79,
+      "revisadoEn": "2026-11-03T16:00:00.000Z",
+      "actualizadoEn": "2026-11-01T22:00:00.000Z"
+    },
+    {
+      "id": 16,
+      "propuestaId": 76,
+      "nodoId": "701f7e5f-0021-4eb5-a707-4634de180494",
+      "egresadoId": 83,
+      "conclusion": "Se desarrollaron los cuatro reportes de uso de los laboratorios, por laboratorio y por carrera, con filtros por fecha. Los reportes se exportan en PDF y en hoja de cálculo y quedaron listos para las pruebas del sistema.",
+      "modificacionTipo": null,
+      "modificacion": null,
+      "estado": "enviado",
+      "periodo": 4,
+      "comentarioAsesor": null,
+      "comentariosRevision": null,
+      "enviadoEn": "2026-12-01T22:00:00.000Z",
+      "revisadoPor": null,
+      "revisadoEn": null,
+      "actualizadoEn": "2026-12-01T22:00:00.000Z"
+    }
+  ],
+  "informesFinales": [
+    {
+      "id": 6,
+      "propuestaId": 76,
+      "estado": "redactando",
+      "capitulos": {
+        "if_problema": {
+          "estado": "borrador",
+          "version": null,
+          "editando": {
+            "desde": "2026-11-20T15:16:49.048Z",
+            "nombre": "Pedro Proyecto Líder Demo",
+            "usuarioId": 82
+          },
+          "enviadoEn": null,
+          "comentario": null,
+          "revisadoEn": null
+        },
+        "if_introduccion": {
+          "estado": "aprobado",
+          "version": 2,
+          "editando": {
+            "desde": "2026-11-20T15:17:39.403Z",
+            "nombre": "Pedro Proyecto Líder Demo",
+            "usuarioId": 82
+          },
+          "enviadoEn": "2026-11-20T15:17:40.285Z",
+          "comentario": "Introducción clara y completa.",
+          "revisadoEn": "2026-11-20T15:18:26.921Z"
+        },
+        "if_agradecimientos": {
+          "estado": "borrador",
+          "version": null,
+          "editando": {
+            "desde": "2026-12-10T21:27:02.972Z",
+            "nombre": "Pedro Proyecto Líder Demo",
+            "usuarioId": 82
+          },
+          "enviadoEn": null,
+          "comentario": null,
+          "revisadoEn": null
+        }
+      },
+      "huellaFinal": null,
+      "entregadoEn": null,
+      "aprobadoEn": null,
+      "comentarioFinal": null,
+      "casillasAsesor": null,
+      "documentosCierre": null,
+      "presentaciones": null,
+      "revisadoPor": null,
+      "actualizadoEn": "2026-12-10T21:27:02.972Z"
+    },
+    {
+      "id": 5,
+      "propuestaId": 75,
+      "estado": "redactando",
+      "capitulos": {
+        "if_carta": {
+          "estado": "borrador",
+          "version": null,
+          "editando": {
+            "desde": "2026-11-20T19:54:40.691Z",
+            "nombre": "Irene Investigación Individual Demo",
+            "usuarioId": 85
+          },
+          "enviadoEn": null,
+          "comentario": null,
+          "revisadoEn": null
+        },
+        "if_analisis": {
+          "estado": "borrador",
+          "version": null,
+          "editando": {
+            "desde": "2026-11-20T19:41:27.811Z",
+            "nombre": "Irene Investigación Individual Demo",
+            "usuarioId": 85
+          },
+          "enviadoEn": null,
+          "comentario": null,
+          "revisadoEn": null
+        },
+        "if_objetivos": {
+          "estado": "borrador",
+          "version": null,
+          "editando": {
+            "desde": "2026-11-20T19:30:57.376Z",
+            "nombre": "Irene Investigación Individual Demo",
+            "usuarioId": 85
+          },
+          "enviadoEn": null,
+          "comentario": null,
+          "revisadoEn": null
+        },
+        "if_introduccion": {
+          "estado": "borrador",
+          "version": null,
+          "editando": {
+            "desde": "2026-11-20T19:31:09.309Z",
+            "nombre": "Irene Investigación Individual Demo",
+            "usuarioId": 85
+          },
+          "enviadoEn": null,
+          "comentario": null,
+          "revisadoEn": null
+        },
+        "if_agradecimientos": {
+          "estado": "borrador",
+          "version": null,
+          "editando": {
+            "desde": "2026-12-11T02:33:09.544Z",
+            "nombre": "Irene Investigación Individual Demo",
+            "usuarioId": 85
+          },
+          "enviadoEn": null,
+          "comentario": null,
+          "revisadoEn": null
+        }
+      },
+      "huellaFinal": null,
+      "entregadoEn": null,
+      "aprobadoEn": null,
+      "comentarioFinal": null,
+      "casillasAsesor": null,
+      "documentosCierre": null,
+      "presentaciones": null,
+      "revisadoPor": null,
+      "actualizadoEn": "2026-12-11T02:36:27.091Z"
+    }
+  ],
+  "propuestas": [
+    {
+      "id": 75,
+      "estado": "en_ejecucion"
+    },
+    {
+      "id": 76,
+      "estado": "en_ejecucion"
+    }
+  ],
+  "cohorte": {
+    "inicioRecepcion": "2026-06-15",
+    "finRecepcion": "2026-07-15",
+    "maxAprobacionPropuesta": "2026-08-05",
+    "maxInicioProceso": "2026-09-01",
+    "maxPrimerInforme": "2026-11-07",
+    "maxSegundoInforme": "2026-12-07",
+    "maxTercerInforme": "2027-01-06",
+    "maxCuartoInforme": "2027-02-05",
+    "visitaAsesorInicio": "2026-12-07",
+    "visitaAsesorFin": "2027-01-06",
+    "maxInformeFinal": "2027-03-07",
+    "maxAprobacionFinal": "2027-03-07",
+    "finPeriodoAdministrativo": "2027-03-22"
+  },
+  "cartas": [
+    {
+      "propuestaId": 75,
+      "fechaInicio": "2026-09-01",
+      "fechaFin": "2027-01-28"
+    },
+    {
+      "propuestaId": 76,
+      "fechaInicio": "2026-09-01",
+      "fechaFin": "2027-01-28"
+    }
+  ]
+}

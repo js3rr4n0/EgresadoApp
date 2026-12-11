@@ -31,7 +31,8 @@ import { notificarEquipo } from "@/lib/notificarEquipo";
 import { puedeVerExpediente } from "@/lib/expedienteAuditorServidor";
 
 /** Estados de la propuesta en los que ya existe (o puede crearse) el plan de trabajo. */
-const ESTADOS_CON_PLAN = ["aprobada", "primer_contacto_completado", "en_ejecucion"];
+// CF5: «finalizada» para seguir leyendo el plan (y el informe final que lo usa) después del cierre.
+const ESTADOS_CON_PLAN = ["aprobada", "primer_contacto_completado", "en_ejecucion", "finalizada"];
 const MAX_NODOS = 400;
 
 export type RolPlan = "lider" | "integrante" | "asesor" | "lectura";

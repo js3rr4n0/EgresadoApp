@@ -38,7 +38,10 @@ export default function EnvioInformeClient({
   paginasEstimadas,
   puedeEnviar,
   final,
+  cierre,
 }: {
+  /** CF1: documentos firmados del cierre (cronograma final firmado), solo en el informe final. */
+  cierre?: React.ReactNode;
   informe: InformeResumen;
   /** Solo en el informe final: elementos que aporta el egresado. */
   final: {
@@ -147,6 +150,8 @@ export default function EnvioInformeClient({
           cartaVerificada={final.cartaVerificada}
         />
       )}
+
+      {final && cierre}
 
       {final && final.conGlosario !== false && <GlosarioInformeFinal informeId={informe.id} editable={estadoPermiteEnvio} terminos={final.glosario} />}
 

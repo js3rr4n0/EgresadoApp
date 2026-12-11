@@ -108,8 +108,14 @@ export function conObjetivosFinales(contenido: string, finales: string[], justif
 }
 
 /** Pendientes del informe por capítulo (contenido de la última versión de cada uno). */
-export function problemasInformeFinal(etapa: EtapaInformeFinal, contenidos: Record<string, string | null | undefined>, integrantes: { id: number; nombre: string }[] = []) {
-  return problemasProtocolo(etapa, contenidos, { integrantes });
+export function problemasInformeFinal(
+  etapa: EtapaInformeFinal,
+  contenidos: Record<string, string | null | undefined>,
+  integrantes: { id: number; nombre: string }[] = [],
+  /** Cantidad de objetivos específicos del trabajo (la del plan): en un equipo, de 3 a 4 por integrante (CF6). */
+  rangoObjetivos?: { min: number; max: number },
+) {
+  return problemasProtocolo(etapa, contenidos, { integrantes, rangoObjetivos });
 }
 
 /** Capítulos que faltan aprobar para poder ratificar y entregar (los opcionales vacíos no cuentan). */

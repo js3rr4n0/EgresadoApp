@@ -1,3 +1,4 @@
+import { encabezadoMarcaAgua } from "@/lib/marcaAguaWord";
 import "server-only";
 // Word del informe final de investigación (entrega I5) con el formato del documento final de pasantía y proyecto:
 // carta, márgenes de 3 cm (izquierdo) y 2.54 cm, Times New Roman 12, interlineado 1.5, portada y autoridades sin número,
@@ -35,7 +36,7 @@ function tabla(columnas: string[], filas: string[][]) {
   });
 }
 
-export async function generarInformeFinalFichaWord(doc: DocumentoInformeFinal): Promise<Buffer> {
+export async function generarInformeFinalFichaWord(doc: DocumentoInformeFinal, opciones: { marcaAgua?: boolean } = {}): Promise<Buffer> {
   const contenido: (Paragraph | Table | TableOfContents)[] = [];
   contenido.push(apartadoFinal("Índice", false, false));
   contenido.push(new TableOfContents("Índice", { hyperlink: true, headingStyleRange: "1-2" }));
@@ -81,7 +82,14 @@ export async function generarInformeFinalFichaWord(doc: DocumentoInformeFinal): 
     contenido.push(apartadoFinal("Anexos"));
     doc.anexos.forEach((x, i) => {
       contenido.push(tituloAnexo(`${x.etiqueta}. ${x.descripcion}${x.actividad ? ` (${x.actividad})` : ""}`, i > 0));
-      if (x.tipo === "imagen") {
+      if (x.tipo === "contenido") {
+        // CF4: anexo con texto y tablas (la presentación pública)
+        for (const b of x.bloques ?? []) {
+          if (b.tipo === "subtitulo") contenido.push(parrafo([texto(b.texto, { bold: true })]));
+          else if (b.tipo === "parrafos") contenido.push(...parrafosCuerpo(b.parrafos.join("\n")));
+          else if (b.tipo === "tabla") contenido.push(tabla(b.columnas, b.filas), parrafo(""));
+        }
+      } else if (x.tipo === "imagen") {
         const img = decodificarImagen(x.url);
         if (img) {
           const t = tamanoImagen(img.datos, img.tipo);
@@ -97,9 +105,13 @@ export async function generarInformeFinalFichaWord(doc: DocumentoInformeFinal): 
     size: { width: PAGINA.ancho, height: PAGINA.alto },
     margin: { top: PAGINA.margenOtros, right: PAGINA.margenOtros, bottom: PAGINA.margenOtros, left: PAGINA.margenIzq },
   };
-  const preliminares: ISectionOptions = { properties: { page: pagina }, children: [...portadaWord(doc.portada, await cargarLogo(160)), ...autoridades(doc)] };
+  // CF2: sin la autorización de impresión, el informe final lleva marca de agua.
+  const marca = opciones.marcaAgua ? { headers: { default: await encabezadoMarcaAgua() } } : {};
+  const marca2 = opciones.marcaAgua ? { headers: { default: await encabezadoMarcaAgua() } } : {};
+  const preliminares: ISectionOptions = { properties: { page: pagina }, ...marca, children: [...portadaWord(doc.portada, await cargarLogo(160)), ...autoridades(doc)] };
   const cuerpo: ISectionOptions = {
     properties: { page: pagina },
+    ...marca2,
     footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ children: [PageNumber.CURRENT], font: FUENTE, size: TAMANO_TEXTO })] })] }) },
     children: contenido,
   };

@@ -4,6 +4,7 @@
 //   - Cada "Guardar" y cada guardado automático crean una versión nueva; el historial permite ver y restaurar.
 //   - Si otro integrante guardó antes, el guardado se rechaza y el texto propio queda en pantalla junto a la versión nueva.
 //   - Aviso de quién más está editando el capítulo y aviso al salir con cambios sin guardar.
+import DocumentosCierre from "@/components/cierre/DocumentosCierre";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import RubricaInforme, { textoCasillas } from "@/components/revision/RubricaInforme";
 import type { RubricaInformeFinalFicha } from "@/app/actions/informeFinalFicha";
@@ -211,6 +212,22 @@ export default function InformeFinalEquipo({ datos, capitulo, base, exportar, ru
             ))}
           </ul>
         )}
+        {/* CF1 (specs/CIERRE_PROCESO.md): documentos firmados, obligatorios para entregar y para aprobar. */}
+        {datos.cierre.documentos.length > 0 && (
+          <div className="space-y-2 border-t border-gray-100 pt-3">
+            <h3 className="text-sm font-bold text-card-dark">Documentos firmados</h3>
+            <p className="text-xs text-muted">
+              {esAsesor
+                ? "Verifique que estén completos y con todas las firmas: son requisito para aprobar el informe final."
+                : `Son elementos obligatorios del informe final: sin ellos no se puede entregar la versión final. Van en los anexos del documento.`}
+            </p>
+            <DocumentosCierre propuestaId={plan.propuesta.id} documentos={datos.cierre.documentos} modo={esAsesor ? "asesor" : enEquipo ? "egresado" : "lectura"}
+              editable={enEquipo && estado === "redactando"} puedeVerificar={esAsesor && estado !== "aprobado"} />
+          </div>
+        )}
+        {enEquipo && estado === "redactando" && datos.cierre.faltantes.length > 0 && (
+          <p className="text-xs text-gray-700"><span className="font-semibold">Para entregar falta:</span> {datos.cierre.faltantes.join(" ")}</p>
+        )}
         <div className="flex flex-wrap gap-2">
           {enEquipo && estado === "redactando" && datos.ratificacion.requerida && (
             <button type="button" disabled={pendiente || miFirma?.vigente || datos.pendientesAprobacion.length > 0} onClick={() => ejecutar(() => ratificarInformeFinal(plan.propuesta.id), "Ratificaste la versión completa del informe final.")}
@@ -219,7 +236,7 @@ export default function InformeFinalEquipo({ datos, capitulo, base, exportar, ru
             </button>
           )}
           {plan.rol === "lider" && estado === "redactando" && (
-            <button type="button" disabled={pendiente || datos.pendientesAprobacion.length > 0 || !datos.ratificacion.completa}
+            <button type="button" disabled={pendiente || datos.pendientesAprobacion.length > 0 || !datos.ratificacion.completa || datos.cierre.faltantes.length > 0}
               onClick={() => { if (window.confirm("¿Entregar la versión final? Quedará congelada y pasará a la revisión final del asesor.")) ejecutar(() => entregarInformeFinal(plan.propuesta.id), "Versión final entregada."); }}
               className="px-4 py-2 rounded-lg text-sm font-bold bg-brand-red hover:bg-brand-red-hover text-white disabled:opacity-50">Entregar versión final</button>
           )}
@@ -233,12 +250,13 @@ export default function InformeFinalEquipo({ datos, capitulo, base, exportar, ru
         {esAsesor && estado === "entregado" && (
           <div className="space-y-2 border-t border-gray-100 pt-3">
             {marcadas.length > 0 && <p className="text-[11px] text-amber-900 font-semibold">Hay casillas del informe final marcadas: devuélvalo o desmárquelas si ya se corrigió.</p>}
+            {datos.cierre.sinVerificar.length > 0 && <p className="text-xs text-gray-700"><span className="font-semibold">Para aprobar falta verificar:</span> {datos.cierre.sinVerificar.join(", ")}.</p>}
             <textarea value={comentario} onChange={(e) => setComentario(e.target.value)} rows={3} aria-label="Dictamen del informe final"
               placeholder="Dictamen escrito del informe final (obligatorio)" className="w-full p-3 rounded-lg border border-gray-300 text-sm" />
             <div className="flex flex-wrap gap-2 justify-end">
               <button type="button" disabled={pendiente} onClick={() => { if (window.confirm("¿Devolver el informe al equipo? Todos los capítulos quedarán con observaciones.")) ejecutar(() => revisarInformeFinal(plan.propuesta.id, "devolver", dictamenDevolucion()), "Informe devuelto con observaciones."); }}
                 className="px-4 py-2 rounded-lg text-sm font-bold border border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100 disabled:opacity-50">Devolver con observaciones</button>
-              <button type="button" disabled={pendiente || marcadas.length > 0} onClick={() => { if (window.confirm("¿Aprobar el informe final? Quedará como versión definitiva.")) ejecutar(() => revisarInformeFinal(plan.propuesta.id, "aprobar", comentario), "Informe final aprobado."); }}
+              <button type="button" disabled={pendiente || marcadas.length > 0 || datos.cierre.sinVerificar.length > 0} onClick={() => { if (window.confirm("¿Aprobar el informe final? Quedará como versión definitiva.")) ejecutar(() => revisarInformeFinal(plan.propuesta.id, "aprobar", comentario), "Informe final aprobado."); }}
                 className="px-4 py-2 rounded-lg text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50">Aprobar informe final</button>
             </div>
           </div>
