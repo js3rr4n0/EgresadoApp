@@ -4,7 +4,7 @@
 //   - Cada "Guardar" y cada guardado automático crean una versión nueva; el historial permite ver y restaurar.
 //   - Si otro integrante guardó antes, el guardado se rechaza y el texto propio queda en pantalla junto a la versión nueva.
 //   - Aviso de quién más está editando el capítulo y aviso al salir con cambios sin guardar.
-import DocumentosCierre from "@/components/cierre/DocumentosCierre";
+import DocumentosCierre, { type DocumentoCierreVista } from "@/components/cierre/DocumentosCierre";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import RubricaInforme, { textoCasillas } from "@/components/revision/RubricaInforme";
 import type { RubricaInformeFinalFicha } from "@/app/actions/informeFinalFicha";
@@ -35,6 +35,7 @@ function legible(e: Espacio, contenido: string) {
   return tipo ? textoApartado(tipo, leerApartado(tipo, contenido)) || "(vacío)" : contenido;
 }
 import { openDocument } from "@/lib/pdfViewer";
+import { TEXTO_ESTADO_DOCUMENTO, type EstadoDocumentoCierre } from "@/lib/documentosCierre";
 
 const SEGUNDOS_AUTOGUARDADO = 20;
 // Formato propio (no toLocaleString): el servidor y el navegador deben producir el mismo texto al hidratar.
@@ -50,6 +51,8 @@ const COLOR: Record<string, string> = {
   observado: "bg-amber-100 text-amber-800",
   aprobado: "bg-emerald-100 text-emerald-700",
 };
+// Documentos firmados en la lista de elementos, con los mismos colores que los capítulos.
+const COLOR_DOCUMENTO: Record<EstadoDocumentoCierre, string> = { falta: COLOR.borrador, por_verificar: COLOR.enviado, verificado: COLOR.aprobado };
 const campo = "w-full p-2.5 rounded-lg border border-border bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-red text-sm disabled:opacity-75";
 
 export default function InformeFinalEquipo({ datos, capitulo, base, exportar, rubrica }: {
@@ -59,8 +62,15 @@ export default function InformeFinalEquipo({ datos, capitulo, base, exportar, ru
 }) {
   const router = useRouter();
   const { etapa, plan, estado } = datos;
-  const actual = Math.min(Math.max(capitulo, 1), datos.capitulos.length);
-  const cap = datos.capitulos[actual - 1];
+  // 11-dic-2026: los documentos firmados (cronograma final firmado) son elementos de la lista, antes de la carta de
+  // finalización (o al final si la ficha no la tiene). La lista mezcla capítulos y documentos; «cap» es su posición.
+  const posCarta = datos.capitulos.findIndex((c) => c.espacio.id === "if_carta" || /carta de finalizaci/i.test(c.espacio.titulo));
+  const elementos: ({ tipo: "capitulo"; i: number } | { tipo: "documento"; doc: DocumentoCierreVista })[] = datos.capitulos.map((_, i) => ({ tipo: "capitulo" as const, i }));
+  elementos.splice(posCarta >= 0 ? posCarta : elementos.length, 0, ...datos.cierre.documentos.map((doc) => ({ tipo: "documento" as const, doc })));
+  const actual = Math.min(Math.max(capitulo, 1), elementos.length);
+  const elementoActual = elementos[actual - 1];
+  const cap = elementoActual.tipo === "capitulo" ? datos.capitulos[elementoActual.i] : null;
+  const siguiente = actual < elementos.length ? `${base}&cap=${actual + 1}` : null;
   const esAsesor = plan.rol === "asesor";
   const enEquipo = plan.rol === "lider" || plan.rol === "integrante";
   // Trabajo individual (10-dic-2026): sin «todo el equipo» ni «el líder».
@@ -123,7 +133,20 @@ export default function InformeFinalEquipo({ datos, capitulo, base, exportar, ru
       <div className="grid lg:grid-cols-[17rem_minmax(0,1fr)] gap-4 items-start">
         <nav aria-label="Capítulos del informe final" className="bg-white border border-border rounded-xl p-2 shadow-xs">
           <ol className="space-y-0.5">
-            {datos.capitulos.map((c, i) => (
+            {elementos.map((el, i) => el.tipo === "documento" ? (
+              <li key={`documento-${el.doc.clave}`}>
+                <Link href={`${base}&cap=${i + 1}`} aria-current={i + 1 === actual ? "step" : undefined}
+                  className={`flex items-start gap-2 rounded-lg px-2 py-1.5 text-sm ${i + 1 === actual ? "bg-red-50 text-brand-red font-bold" : "text-gray-700 hover:bg-gray-50"}`}>
+                  <span className="w-5 shrink-0 text-[11px] text-gray-400 mt-0.5 text-right">{i + 1}</span>
+                  <span className="min-w-0 flex-1">
+                    {el.doc.nombre}
+                    <span className="flex flex-wrap gap-1 mt-0.5">
+                      <span className={`text-[10px] font-bold rounded px-1.5 py-0.5 ${COLOR_DOCUMENTO[el.doc.estado]}`}>{TEXTO_ESTADO_DOCUMENTO[el.doc.estado]}</span>
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ) : (() => { const c = datos.capitulos[el.i]; return (
               <li key={c.espacio.id}>
                 <Link href={`${base}&cap=${i + 1}`} aria-current={i + 1 === actual ? "step" : undefined}
                   className={`flex items-start gap-2 rounded-lg px-2 py-1.5 text-sm ${i + 1 === actual ? "bg-red-50 text-brand-red font-bold" : "text-gray-700 hover:bg-gray-50"}`}>
@@ -140,14 +163,27 @@ export default function InformeFinalEquipo({ datos, capitulo, base, exportar, ru
                   </span>
                 </Link>
               </li>
-            ))}
+            ); })())}
           </ol>
         </nav>
 
         <div className="min-w-0 space-y-3">
-          {capituloGenerado(cap.espacio) ? (
+          {!cap && elementoActual.tipo === "documento" ? (
+            <section className="bg-white border border-border rounded-xl p-5 shadow-xs space-y-3">
+              <div>
+                <p className="text-xs text-muted">
+                  {esAsesor
+                    ? "Verifique que esté completo y con todas las firmas: es requisito para aprobar el informe final."
+                    : "Elemento obligatorio del informe final: sin él no se puede entregar la versión final. Va en los anexos del documento."}
+                </p>
+              </div>
+              <DocumentosCierre propuestaId={plan.propuesta.id} documentos={[elementoActual.doc]} modo={esAsesor ? "asesor" : enEquipo ? "egresado" : "lectura"}
+                editable={enEquipo && estado === "redactando"} puedeVerificar={esAsesor && estado !== "aprobado"} />
+              {siguiente && <div className="flex justify-end"><Link href={siguiente} className="text-sm font-bold text-brand-red hover:underline">Siguiente elemento</Link></div>}
+            </section>
+          ) : !cap ? null : capituloGenerado(cap.espacio) ? (
             <CapituloGenerado titulo={cap.espacio.titulo} descripcion={cap.espacio.descripcion} bloques={datos.generados[cap.espacio.id] ?? []} bitacora={cap.espacio.elemento === "reporte_modificaciones"} referencias={cap.espacio.elemento === "referencias_citadas"} elemento={cap.espacio.elemento}
-              siguiente={actual < datos.capitulos.length ? `${base}&cap=${actual + 1}` : null} />
+              siguiente={siguiente} />
           ) : <>
             {(datos.consulta[cap.espacio.id] ?? []).length > 0 && (
               <details className="bg-sky-50/50 border border-sky-200 rounded-xl px-4 py-3 text-sm">
@@ -166,12 +202,12 @@ export default function InformeFinalEquipo({ datos, capitulo, base, exportar, ru
               </details>
             )}
             <EditorCapitulo key={`${cap.espacio.id}-${cap.ultima?.numero ?? 0}-${cap.estado.estado}`} propuestaId={plan.propuesta.id} cap={cap}
-            siguiente={actual < datos.capitulos.length ? `${base}&cap=${actual + 1}` : null}
+            siguiente={siguiente}
             porCapitulo={etapa.revision.porCapitulo} enEquipo={enEquipo}
             contexto={{ ...contextoDeRevision(datos.capitulos.map((c) => c.espacio), Object.fromEntries(datos.capitulos.map((c) => [c.espacio.id, c.ultima?.contenido ?? c.precarga ?? ""]))), rangoObjetivos: plan.rangoObjetivos,
               integrantes: plan.equipo.map((i) => ({ id: i.id, nombre: i.nombre })) }} miId={plan.miId} /></>}
 
-          {esAsesor && cap.estado.estado === "enviado" && (
+          {esAsesor && cap && cap.estado.estado === "enviado" && (
             <section className="bg-white border border-border rounded-xl p-5 shadow-xs space-y-3">
               <h2 className="font-bold text-card-dark">Revisión del capítulo «{cap.espacio.titulo}» (versión {cap.estado.version})</h2>
               <textarea value={comentario} onChange={(e) => setComentario(e.target.value)} rows={3} aria-label="Observaciones del capítulo"
@@ -212,19 +248,7 @@ export default function InformeFinalEquipo({ datos, capitulo, base, exportar, ru
             ))}
           </ul>
         )}
-        {/* CF1 (specs/CIERRE_PROCESO.md): documentos firmados, obligatorios para entregar y para aprobar. */}
-        {datos.cierre.documentos.length > 0 && (
-          <div className="space-y-2 border-t border-gray-100 pt-3">
-            <h3 className="text-sm font-bold text-card-dark">Documentos firmados</h3>
-            <p className="text-xs text-muted">
-              {esAsesor
-                ? "Verifique que estén completos y con todas las firmas: son requisito para aprobar el informe final."
-                : `Son elementos obligatorios del informe final: sin ellos no se puede entregar la versión final. Van en los anexos del documento.`}
-            </p>
-            <DocumentosCierre propuestaId={plan.propuesta.id} documentos={datos.cierre.documentos} modo={esAsesor ? "asesor" : enEquipo ? "egresado" : "lectura"}
-              editable={enEquipo && estado === "redactando"} puedeVerificar={esAsesor && estado !== "aprobado"} />
-          </div>
-        )}
+        {/* CF1: los documentos firmados están en la lista de elementos (11-dic-2026); aquí solo lo que falta. */}
         {enEquipo && estado === "redactando" && datos.cierre.faltantes.length > 0 && (
           <p className="text-xs text-gray-700"><span className="font-semibold">Para entregar falta:</span> {datos.cierre.faltantes.join(" ")}</p>
         )}

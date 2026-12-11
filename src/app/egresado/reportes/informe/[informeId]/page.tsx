@@ -32,19 +32,16 @@ export default async function EnvioInformePage({ params }: { params: Promise<{ i
   const reglas = await reglasPasantiaDePropuesta(res.informe.propuestaId);
   const carta = leerCartaFinalizacion(res.informe.cartaFinalizacion);
   const esFinal = esInformeFinal(res.informe.numero, reglas.periodos);
+  // PS3 (specs/PASANTIA_PESTANAS.md): el informe final tiene su propia pestaña.
+  if (esFinal) redirect("/egresado/informe-final");
   // CF1 (specs/CIERRE_PROCESO.md): cronograma final firmado.
   const cierre = esFinal ? await vistaDocumentosCierre(res.informe.propuestaId) : null;
   const editableCierre = res.informe.estado === "redactando" || res.informe.estado === "observado";
   return (
     <EnvioInformeClient
       cierre={cierre && cierre.documentos.length > 0 ? (
-        <section className="bg-white border border-border rounded-2xl p-5 shadow-sm space-y-3">
-          <div>
-            <h2 className="text-sm font-bold text-card-dark">Documentos firmados</h2>
-            <p className="text-xs text-muted mt-0.5">Son elementos obligatorios del informe final: sin ellos no se puede enviar. El asesor los verifica antes de aprobarlo.</p>
-          </div>
-          <DocumentosCierre propuestaId={res.informe.propuestaId} documentos={cierre.documentos} modo="egresado" editable={editableCierre} puedeVerificar={false} />
-        </section>
+        // 11-dic-2026: dentro de «Elementos del informe final», antes de la carta.
+        <DocumentosCierre propuestaId={res.informe.propuestaId} documentos={cierre.documentos} modo="egresado" editable={editableCierre} puedeVerificar={false} />
       ) : null}
       final={
         esInformeFinal(res.informe.numero, reglas.periodos)

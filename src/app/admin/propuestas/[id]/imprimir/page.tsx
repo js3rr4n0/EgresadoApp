@@ -14,7 +14,7 @@ import {
 } from "@/lib/schema";
 import { getSession } from "@/lib/session";
 import { getEquipoProyecto, getDetallesProyecto } from "@/app/actions/proyecto";
-import { eq, asc } from "drizzle-orm";
+import { and, eq, asc } from "drizzle-orm";
 import { redirect, notFound } from "next/navigation";
 import PrintButton from "@/app/egresado/redactar/imprimir/PrintButton";
 import PdfToImagesViewer from "@/components/PdfToImagesViewer";
@@ -34,13 +34,14 @@ export default async function AdminPrintPropuestaPage({
   searchParams?: Promise<{ ganttOnly?: string; gantt?: string; embebido?: string }>;
 }) {
   const session = await getSession();
-  if (!session || (session.rol !== "admin" && session.rol !== "decanato" && session.rol !== "coordinador" && session.rol !== "asesor")) {
+  if (!session || (session.rol !== "admin" && session.rol !== "decanato" && session.rol !== "coordinador" && session.rol !== "asesor" && session.rol !== "egresado")) {
     redirect("/login");
   }
 
   const p = await params;
   const sp = searchParams ? await searchParams : {};
-  const isGanttOnly = sp.ganttOnly === "true" || sp.gantt === "1";
+  // PS2: el egresado solo entra al Gantt de su propia propuesta (/egresado/plan/gantt/[id]).
+  const isGanttOnly = sp.ganttOnly === "true" || sp.gantt === "1" || session.rol === "egresado";
   // D4: dentro del visor de «Revisar y asignar» se muestra solo el documento, sin menú ni botones
   const embebido = sp.embebido === "1";
 
@@ -49,6 +50,7 @@ export default async function AdminPrintPropuestaPage({
 
   const [propData] = await db.select().from(propuestas).where(eq(propuestas.id, pId)).limit(1);
   if (!propData) return notFound();
+  if (session.rol === "egresado" && propData.egresadoId !== session.userId) return notFound();
 
   const propuesta = propData;
   const isProyecto = propuesta.tipo === "proyecto";
@@ -114,7 +116,7 @@ export default async function AdminPrintPropuestaPage({
   actividadesList = await db
     .select()
     .from(actividades)
-    .where(eq(actividades.propuestaId, propuesta.id))
+    .where(and(eq(actividades.propuestaId, propuesta.id), eq(actividades.eliminada, false))) // sin las eliminadas (11-dic-2026)
     .orderBy(asc(actividades.periodo), asc(actividades.semana), asc(actividades.numero));
 
   if (isMultiUserFlow) {
@@ -150,7 +152,7 @@ export default async function AdminPrintPropuestaPage({
   const today = new Date();
   const options: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" };
   const formattedDate = `SANTA ANA, ${today.toLocaleDateString("es-SV", options).toUpperCase()}`;
-  const backUrl = session.rol === "coordinador" ? "/coordinador" : (session.rol === "decanato" ? "/decanato/propuestas" : (session.rol === "asesor" ? "/asesor" : `/admin/propuestas/${propuesta.id}`));
+  const backUrl = session.rol === "coordinador" ? "/coordinador" : (session.rol === "decanato" ? "/decanato/propuestas" : (session.rol === "asesor" ? "/asesor" : session.rol === "egresado" ? "/egresado/plan" : `/admin/propuestas/${propuesta.id}`));
 
   if (isGanttOnly) {
     const allPeriods = Array.from(new Set(actividadesList.map((act) => act.periodo)));
@@ -215,7 +217,7 @@ export default async function AdminPrintPropuestaPage({
               <div className="flex items-center gap-2">
                 <div className="w-2.5 h-2.5 rounded-full bg-brand-red"></div>
                 <span className="text-[10px] font-black text-brand-red uppercase tracking-widest block">
-                  UNIVERSIDAD DE EL SALVADOR — TRABAJO DE GRADUACIÓN
+                  UNIVERSIDAD CATÓLICA DE EL SALVADOR — TRABAJO DE GRADUACIÓN
                 </span>
               </div>
               <h1 className="text-base sm:text-lg font-black text-slate-900 uppercase tracking-tight leading-tight">

@@ -455,7 +455,7 @@ async function evaluarRequisitosInforme(informe: InformeMensual, prop: Propuesta
       id: `cierre-${d.clave}`,
       titulo: d.nombre,
       cumplido: d.estado !== "falta",
-      detalles: d.estado !== "falta" ? [] : [`Descargue el cronograma, fírmelo con ${d.firmantes ?? "las personas indicadas"} y súbalo en «Documentos firmados».`],
+      detalles: d.estado !== "falta" ? [] : [`Descargue el cronograma, fírmelo con ${d.firmantes ?? "las personas indicadas"} y súbalo en «Cronograma final firmado», en la pestaña «Informe final».`],
     });
     const carta = leerCartaFinalizacion(informe.cartaFinalizacion);
     if (conCarta) requisitos.push({

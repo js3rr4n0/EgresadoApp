@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { guardarAgradecimientos, guardarApartadoExtra, subirCartaFinalizacion, eliminarCartaFinalizacion } from "@/app/actions/informeFinal";
 import { contarPalabras, normalizarTexto, parrafosDe } from "@/lib/reglasRegistroActividad";
@@ -68,6 +68,8 @@ export default function ElementosInformeFinal({
   conAgradecimientos = true,
   conCarta = true,
   extras = [],
+  documentosFirmados,
+  solo,
 }: {
   informeId: number;
   editable: boolean;
@@ -78,6 +80,10 @@ export default function ElementosInformeFinal({
   conAgradecimientos?: boolean;
   conCarta?: boolean;
   extras?: CapituloExtraEgresado[];
+  /** CF1 (11-dic-2026): el cronograma final firmado va en esta lista, antes de la carta, como elemento obligatorio. */
+  documentosFirmados?: ReactNode;
+  /** PS3 (specs/PASANTIA_PESTANAS.md): en la pestaña «Informe final» se muestra un solo elemento, sin el encabezado. */
+  solo?: string;
 }) {
   const router = useRouter();
   const archivoRef = useRef<HTMLInputElement>(null);
@@ -129,13 +135,13 @@ export default function ElementosInformeFinal({
 
   return (
     <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-5">
-      <div>
+      {!solo && <div>
         <h2 className="text-sm font-extrabold text-slate-900">Elementos del informe final</h2>
         <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
           El sistema genera la portada, las autoridades académicas, el índice, la descripción de la empresa, las actividades, las
-          conclusiones y los anexos del cronograma. Usted aporta la introducción, los agradecimientos (opcionales) y la carta de finalización.
+          conclusiones y los anexos del cronograma. Usted aporta la introducción, los agradecimientos (opcionales){documentosFirmados ? ", el cronograma final firmado" : ""} y la carta de finalización. Los elementos obligatorios se necesitan para enviar el informe.
         </p>
-      </div>
+      </div>}
 
       {mensaje && (
         <div
@@ -148,10 +154,10 @@ export default function ElementosInformeFinal({
       )}
 
       {/* Capítulos de texto que agrega la ficha (W3) */}
-      {extras.map((cap) => <CapituloExtra key={cap.clave} informeId={informeId} editable={editable} cap={cap} />)}
+      {extras.filter((cap) => !solo || solo === cap.clave).map((cap) => <CapituloExtra key={cap.clave} informeId={informeId} editable={editable} cap={cap} />)}
 
       {/* Agradecimientos */}
-      {conAgradecimientos && (
+      {conAgradecimientos && (!solo || solo === "agradecimientos") && (
       <div className="space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <label htmlFor="agradecimientos" className="text-xs font-extrabold text-slate-800">
@@ -195,9 +201,12 @@ export default function ElementosInformeFinal({
       </div>
       )}
 
+      {/* Cronograma final firmado (CF1): obligatorio para enviar, como la carta. */}
+      {!solo && documentosFirmados && <div className="pt-4 border-t border-slate-100">{documentosFirmados}</div>}
+
       {/* Carta de finalización satisfactoria */}
-      {conCarta && (
-      <div className="space-y-2 pt-4 border-t border-slate-100">
+      {conCarta && (!solo || solo === "carta") && (
+      <div className={`space-y-2 ${solo ? "" : "pt-4 border-t border-slate-100"}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-extrabold text-slate-800">Carta de finalización satisfactoria</span>
           {carta && (

@@ -3,6 +3,8 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { integrantesProyecto, propuestas } from "@/lib/schema";
 import { getSession } from "@/lib/session";
+import { redirect } from "next/navigation";
+import { procesoDelEgresado } from "@/lib/procesoEgresado";
 import { getEjecucionProyecto } from "@/app/actions/ejecucionProyecto";
 import EjecucionProyecto from "@/components/proyecto/EjecucionProyecto";
 
@@ -22,13 +24,15 @@ export default async function EjecucionEgresadoPage({ searchParams }: { searchPa
   const params = await searchParams;
   const session = await getSession();
   if (!session) return null;
+  // PS1: en pasantía, la ejecución del trabajo es la pantalla de reportes de actividades.
+  if (!params.id && (await procesoDelEgresado(session.userId))?.tipo === "pasantia") redirect("/egresado/reportes");
   const id = params.id ? Number(params.id) : await proyectoEnEjecucion(session.userId);
   const res = id ? await getEjecucionProyecto(id) : null;
   if (!res || !res.success) {
     return (
       <div className="max-w-xl mx-auto my-16 p-8 bg-white border border-border rounded-2xl text-center space-y-3 shadow-sm">
         <h1 className="text-lg font-bold text-card-dark">Ejecución del trabajo</h1>
-        <p className="text-sm text-muted">{res && !res.success ? res.error : "No tienes un proyecto ni una investigación en ejecución. En pasantía, tus actividades están en \"Reportes de actividades\"."}</p>
+        <p className="text-sm text-muted">{res && !res.success ? res.error : "Todavía no tienes un trabajo en ejecución. La ejecución empieza cuando se aprueba la propuesta y se completa el primer contacto."}</p>
         <Link href="/egresado" className="inline-block bg-brand-red text-white text-xs font-bold px-4 py-2.5 rounded-xl">Volver al panel</Link>
       </div>
     );

@@ -33,7 +33,7 @@ import { claveCamposExtra } from "@/lib/fichas/elementosPropios";
 import { fuentesCitadasPlan } from "@/lib/fichas/metodologiaPlan";
 import {
   CAPITULO_NUEVO, capituloEditable, capituloGenerado, capitulosPendientes, conObjetivosFinales, editandoOtro, leerCapitulos, precargaCapitulo, problemasInformeFinal,
-  textoConclusionesObjetivos, textoMarcoRegistros, type EstadoDeCapitulo, type EstadoInformeFinal,
+  sinCapitulosFuera, textoConclusionesObjetivos, textoMarcoRegistros, type EstadoDeCapitulo, type EstadoInformeFinal,
 } from "@/lib/fichas/informeFinalFicha";
 import { getPlanTrabajo, type DatosPlan } from "./planTrabajo";
 import { notificarEquipo } from "@/lib/notificarEquipo";
@@ -154,14 +154,6 @@ async function contexto(propuestaId: number): Promise<Resultado<{ ctx: Contexto 
   return { success: true, ctx: { plan, etapa, todos: etapaFicha.espacios, fila, estados: leerCapitulos(fila.capitulos), ultimas: await ultimasVersiones(propuestaId) } };
 }
 
-/**
- * CF4 (specs/CIERRE_PROCESO.md, §4 pregunta 10): la «Evidencia de presentación pública» ya no es un capítulo del informe
- * final: se registra después, en la fase de presentación (RegistroPresentacionPublica), y va en los anexos.
- */
-const TIPOS_FUERA_DEL_INFORME = ["presentacion_publica"];
-function sinCapitulosFuera(etapa: EtapaInformeFinal): EtapaInformeFinal {
-  return { ...etapa, espacios: etapa.espacios.filter((e) => !(e.elemento === "apartado" && TIPOS_FUERA_DEL_INFORME.includes(tipoApartado(e)?.clave ?? ""))) };
-}
 
 const enEquipo = (ctx: Contexto) => ctx.plan.rol === "lider" || ctx.plan.rol === "integrante";
 const estadoDe = (ctx: Contexto, id: string) => ctx.estados[id] ?? CAPITULO_NUEVO;

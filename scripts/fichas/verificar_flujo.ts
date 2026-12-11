@@ -14,7 +14,7 @@ import { esEtapaEjecucion, esEtapaInformeFinal, esEtapaPlan, esEtapaPropuesta, e
 import { problemasProtocolo } from "../../src/lib/fichas/protocolo";
 import { contextoDeRevision } from "../../src/lib/fichas/apartadosAcademicos";
 import { leerDatosCita, textoCitaApa } from "../../src/lib/citaApa";
-import { capitulosPendientes, leerCapitulos } from "../../src/lib/fichas/informeFinalFicha";
+import { capitulosPendientes, leerCapitulos, sinCapitulosFuera } from "../../src/lib/fichas/informeFinalFicha";
 import crypto from "crypto";
 import { actividadesDelPeriodo, aplanar, numerar, responsables, validarPlanEquipo, type NodoPlan } from "../../src/lib/fichas/planTrabajo";
 import { armarInformePeriodo } from "../../src/lib/fichas/informePeriodo";
@@ -29,7 +29,7 @@ const ok = (d: string, cond: boolean, detalle = "") => {
 const aviso = (d: string) => { console.log(`⚠ ${d}`); avisos++; };
 const etapa = (t: string) => console.log(`\n— ${t}`);
 
-const DESPUES_DEL_ENVIO = ["enviada", "coordinador_asignado", "aprobada", "primer_contacto_completado", "en_ejecucion"];
+const DESPUES_DEL_ENVIO = ["enviada", "coordinador_asignado", "aprobada", "primer_contacto_completado", "en_ejecucion", "finalizada"];
 
 async function main() {
   exigirBaseDesarrollo("verificar_flujo");
@@ -133,7 +133,7 @@ async function main() {
     ok("Los ids de los nodos son únicos", new Set(ids2).size === ids2.length);
     const problemas = validarPlanEquipo(arbol, etPlan, ids, plan.columnas);
     if (plan.estado === "enviado" || plan.estado === "aprobado") ok("El plan enviado/aprobado cumple las reglas de la ficha", problemas.length === 0, problemas.map((p) => p.mensaje).slice(0, 3).join(" | "));
-    if (prop.estado === "en_ejecucion") ok("La ejecución inició con el plan aprobado", plan.estado === "aprobado", plan.estado);
+    if (prop.estado === "en_ejecucion" || prop.estado === "finalizada") ok("La ejecución inició con el plan aprobado", plan.estado === "aprobado", plan.estado);
 
     // 5. Ejecución
     etapa("5. Ejecución");
@@ -146,7 +146,7 @@ async function main() {
     ok("Cada registro lo hizo el responsable de la actividad", regs.every((r) => respMap.get(r.nodoId) === r.egresadoId));
     ok("Cada registro es de una actividad planificada en su período", regs.every((r) => actividadesDelPeriodo(arbol, r.periodo, cols, arrastre ? regs : null).some((a) => a.id === r.nodoId)));
     ok("Ningún registro está en un período fuera de la ejecución", regs.every((r) => r.periodo >= 1 && r.periodo <= ejec.periodos));
-    if (regs.length > 0 && prop.estado !== "en_ejecucion") aviso("Hay registros, pero la propuesta no está en ejecución.");
+    if (regs.length > 0 && !["en_ejecucion", "finalizada"].includes(prop.estado)) aviso("Hay registros, pero la propuesta no está en ejecución.");
 
     // 6. Informes
     etapa("6. Informes del período");
@@ -202,7 +202,9 @@ async function main() {
       }
       if (inf.estado === "entregado" || inf.estado === "aprobado") {
         const contenidos = Object.fromEntries(etInforme.espacios.map((e) => [e.id, ultimas.get(e.id)?.contenido ?? ""]));
-        ok("Todos los capítulos estaban aprobados al entregar", capitulosPendientes(etInforme, estados, contenidos).length === 0);
+        // La presentación pública se registra después de la aprobación (CF4): no cuenta como capítulo.
+        const pendientesCap = capitulosPendientes(sinCapitulosFuera(etInforme), estados, contenidos);
+        ok("Todos los capítulos estaban aprobados al entregar", pendientesCap.length === 0, pendientesCap.map((e) => `${e.titulo} (${estados[e.id]?.estado ?? "borrador"}, ${(contenidos[e.id] ?? "").slice(0, 60)})`).join(" · "));
         // Misma huella que actions/informeFinalFicha.ts: [espacio, versión, contenido] en el orden de la ficha.
         const huella = crypto.createHash("sha256").update(JSON.stringify(etInforme.espacios.map((e) => [e.id, ultimas.get(e.id)?.numero ?? null, ultimas.get(e.id)?.contenido ?? ""]))).digest("hex");
         ok("El contenido vigente es exactamente el entregado (misma huella)", inf.huellaFinal === huella);

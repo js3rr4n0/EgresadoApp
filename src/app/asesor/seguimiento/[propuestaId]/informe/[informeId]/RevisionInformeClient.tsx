@@ -159,6 +159,9 @@ export default function RevisionInformeClient({
         </div>
       )}
 
+      {/* Cronograma final firmado (CF1), antes de la carta: mismo orden que en el egresado (11-dic-2026). */}
+      {cierre?.nodo}
+
       {cartaFinal && (
         <div className="bg-white border border-border rounded-2xl p-5 shadow-sm space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -204,8 +207,6 @@ export default function RevisionInformeClient({
           )}
         </div>
       )}
-
-      {cierre?.nodo}
 
       {rubrica.length > 0 && (
         <div className="bg-white border border-border rounded-2xl p-5 shadow-sm space-y-3">

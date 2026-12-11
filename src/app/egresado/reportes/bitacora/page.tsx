@@ -35,7 +35,7 @@ export default async function BitacoraEgresadoPage({ searchParams }: { searchPar
           href="/egresado/reportes"
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-unicaes hover:bg-unicaes-hover text-white font-extrabold text-xs transition-colors shadow-2xs w-fit"
         >
-          Volver a reportes de actividades
+          Volver a la ejecución del trabajo
         </Link>
       </div>
 

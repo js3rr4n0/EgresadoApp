@@ -69,7 +69,7 @@ export default async function SeguimientoEgresadoPage({
   const encabezado = (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
       <div>
-        <h1 className="text-2xl font-extrabold text-slate-900">Reportes de actividades</h1>
+        <h1 className="text-2xl font-extrabold text-slate-900">Ejecución del trabajo</h1>
         <p className="text-xs text-slate-500 font-medium mt-1">Pasantía como Trabajo de Graduación</p>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -704,7 +704,7 @@ export default async function SeguimientoEgresadoPage({
                 </div>
                 <div className="mt-auto flex flex-col gap-1.5 pt-1">
                   <Link
-                    href={`/egresado/reportes/informe/${im.id}`}
+                    href={im.numero === lim.periodos ? "/egresado/informe-final" : `/egresado/reportes/informe/${im.id}`}
                     className="text-center px-3 py-1.5 rounded-lg bg-unicaes hover:bg-unicaes-hover text-white text-[11px] font-bold"
                   >
                     {im.estado === "redactando" || im.estado === "observado" ? "Revisar y enviar" : "Ver estado"}

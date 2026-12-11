@@ -73,7 +73,7 @@ const IMAGEN = `data:image/png;base64,${readFileSync(RUTA_IMAGEN).toString("base
 /** CF6: página escaneada de demostración del cronograma final firmado. */
 const CRONOGRAMA_FIRMADO = `data:image/png;base64,${readFileSync(path.join(process.cwd(), "scripts", "datos", "cronograma_firmado_demo.png")).toString("base64")}`;
 
-const filas = <T = any>(r: unknown) => ((r as any).rows ?? r) as T[];
+const filas = <T = Record<string, unknown>>(r: unknown) => ((r as { rows?: T[] }).rows ?? r) as T[];
 
 /** Fecha ISO + días. */
 function mas(iso: string, dias: number) {
@@ -324,6 +324,10 @@ async function prepararExistente(c: ConfigPasantia, periodoId: number) {
       justificacionProceso: c.justificacion,
       enviadaEn: en(mas(t0, 2), "10:30"),
       fechaAprobacion: en(mas(t0, 9), "11:00"),
+      // PS4 (11-dic-2026): vuelve a ejecución, así que sin la autorización de impresión del cierre (CF5).
+      impresionAutorizadaEn: null,
+      impresionAutorizadaPor: null,
+      impresionDictamen: null,
     })
     .where(eq(propuestas.id, propuestaId));
   // Documentos del egresado que falten (servicio social, notas, pago): los PDF de demostración.

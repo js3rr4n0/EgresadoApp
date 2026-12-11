@@ -119,6 +119,15 @@ export function problemasInformeFinal(
 }
 
 /** Capítulos que faltan aprobar para poder ratificar y entregar (los opcionales vacíos no cuentan). */
+/**
+ * CF4 (specs/CIERRE_PROCESO.md, §4 pregunta 10): la «Evidencia de presentación pública» ya no es un capítulo del informe
+ * final: se registra después, en la fase de presentación (RegistroPresentacionPublica), y va en los anexos.
+ */
+const TIPOS_FUERA_DEL_INFORME = ["presentacion_publica"];
+export function sinCapitulosFuera(etapa: EtapaInformeFinal): EtapaInformeFinal {
+  return { ...etapa, espacios: etapa.espacios.filter((e) => !(e.elemento === "apartado" && TIPOS_FUERA_DEL_INFORME.includes(tipoApartado(e)?.clave ?? ""))) };
+}
+
 export function capitulosPendientes(etapa: EtapaInformeFinal, estados: Record<string, EstadoDeCapitulo>, contenidos: Record<string, string | null | undefined>) {
   return etapa.espacios.filter((e) => {
     if (capituloGenerado(e)) return false;

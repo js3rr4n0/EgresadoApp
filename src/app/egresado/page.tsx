@@ -27,9 +27,10 @@ import { ESTADOS_CAMBIO_PERMITIDO } from "@/lib/cambioAsesor";
 
 /** Subtítulo del panel según el momento del proceso (10-dic-2026: antes decía «enviada a revisión» también en ejecución). */
 function subtituloPanel(estado: string | undefined, tipo: string | undefined): string {
+  if (estado === "finalizada") return "Su proceso de graduación finalizó con éxito. Aquí ve los datos oficiales y el recorrido completo.";
   if (estado === "en_ejecucion")
     return tipo === "pasantia"
-      ? "Su pasantía está en ejecución. Aquí ve los datos oficiales y el avance del proceso; sus actividades e informes están en «Reportes de actividades»."
+      ? "Su pasantía está en ejecución. Aquí ve los datos oficiales y el avance del proceso; sus actividades y sus informes están en «Ejecución del trabajo»."
       : "Su trabajo está en ejecución. Aquí ve los datos oficiales y el avance del proceso.";
   if (estado === "aprobada" || estado === "primer_contacto_completado")
     return "Su propuesta fue aprobada. Aquí ve los datos oficiales y lo que falta para iniciar la ejecución.";
@@ -269,7 +270,7 @@ export default async function EgresadoLandingPage() {
           )}
           {activeSubmittedProp.estado === "en_ejecucion" && (
             <Link href={rutaEjecucion} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-brand-red px-4 py-2 text-xs font-bold text-white hover:bg-brand-red-hover">
-              {activeSubmittedProp.tipo === "pasantia" ? "Ir a los reportes de actividades" : "Ir a la ejecución"}
+              {activeSubmittedProp.tipo === "pasantia" ? "Ir a la ejecución del trabajo" : "Ir a la ejecución"}
             </Link>
           )}
         </ResumenPropuestaEnviada>

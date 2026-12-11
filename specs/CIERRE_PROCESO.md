@@ -472,6 +472,36 @@ npx tsx --conditions=react-server --env-file=.env.local scripts/fichas/demo_cier
 - **Revisado sin corregir:** tras «Verificar: está completo y firmado», la página del asesor sí se actualiza sola. En
   el servidor de desarrollo tarda unos 20 segundos.
 
+**Verificación (11-dic-2026):**
+- `verificar_flujo.ts` decía que la 75 entregó sin aprobar «Evidencia de presentación pública». Desde CF4 ese apartado no es capítulo. `sinCapitulosFuera` pasó a `src/lib/fichas/informeFinalFicha.ts` y la usan la acción y el verificador.
+- El verificador también acepta el estado `finalizada` como posterior a la ejecución.
+- Lint: se quitó el `any` de `filas` en `sembrar_pasantias_prueba.ts`.
+- `tsc`, lint, `verificar_fichas` y `verificar_flujo` 75 y 76: sin errores ni avisos.
+
 **Capturas** (`specs/capturas/cierre/`):
 - `cf6-01` a `cf6-06`: pasantía 117;
 - `cf6-07` a `cf6-11`: investigación 75, desde la aprobación del asesor hasta la vista de la egresada finalizada.
+
+## 12. Documentos firmados dentro de la lista de elementos (11-dic-2026)
+
+**Pedido del usuario:** el «Cronograma final firmado» debe estar en la lista de elementos del informe final, junto a la «Carta de finalización satisfactoria», y no en un recuadro aparte abajo. También es obligatorio para enviar el informe.
+
+**Proyecto e investigación** (`src/components/proyecto/InformeFinalEquipo.tsx`, vista del equipo y del asesor):
+- La lista de la izquierda mezcla capítulos y documentos firmados.
+- El cronograma va justo antes de la carta (`if_carta`, o el capítulo cuyo título dice «Carta de finalización»). Si la ficha no tiene carta, va al final.
+- Su etiqueta muestra el estado: «Falta subir», «Por verificar» o «Verificado por el asesor».
+- Al abrirlo se sube o se verifica el documento, con el enlace «Siguiente elemento».
+- Se quitó el recuadro «Documentos firmados» de «Entrega de la versión final».
+- Se mantienen las líneas «Para entregar falta» (equipo) y «Para aprobar falta verificar» (asesor), y el botón de entrega sigue bloqueado sin el documento.
+- `cap=N` cuenta ahora los elementos de la lista, documentos incluidos.
+
+**Pasantía:**
+- Egresado: el cronograma va dentro de «Elementos del informe final», antes de la carta. El texto de esa sección dice que los elementos obligatorios se necesitan para enviar.
+- Asesor: el recuadro del cronograma pasa a estar antes del de la carta, en el mismo orden.
+
+**Verificación:**
+- `tsc` y lint, sin errores.
+- 76 como asesor: el cronograma queda en el número 12, antes de la carta, con «Falta subir».
+- 117 como egresada y como asesor: el cronograma queda antes de la carta.
+
+**Capturas:** `cf7-01` a `cf7-04`.
