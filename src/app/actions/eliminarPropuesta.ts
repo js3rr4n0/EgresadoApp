@@ -57,7 +57,7 @@ export async function eliminarPropuestaConJustificacion(
       integrantes.map((i) => ({
         usuarioId: i.id,
         tipo: "propuesta_eliminada",
-        mensaje: `La administración eliminó la propuesta #${prop.numero}${prop.titulo ? ` («${prop.titulo}»)` : ""}. Motivo: «${texto.replace(/[.\s]+$/, "")}».`,
+        mensaje: `La administración eliminó la propuesta #${prop.id}${prop.titulo ? ` («${prop.titulo}»)` : ""}. Motivo: «${texto.replace(/[.\s]+$/, "")}».`,
       })),
     );
   }

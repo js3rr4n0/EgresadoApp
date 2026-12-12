@@ -78,7 +78,7 @@ export default function TablaMisPropuestas({
           <tbody className="divide-y divide-border">
             {equipo ? (
               <tr>
-                <td className="px-6 py-4 font-bold text-card-dark">#{equipo.propuesta.numero}</td>
+                <td className="px-6 py-4 font-bold text-card-dark">#{equipo.propuesta.id}</td>
                 <td className="px-6 py-4">
                   <span className="block max-w-[320px] truncate text-gray-800" title={equipo.propuesta.titulo ?? ""}>
                     {equipo.propuesta.titulo || "Sin título"}

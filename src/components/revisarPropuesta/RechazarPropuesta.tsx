@@ -71,7 +71,7 @@ export default function RechazarPropuesta({
       <button
         type="button"
         onClick={() => { if (motivosIniciales) setMarcados(motivosIniciales); setAbierto(true); }}
-        className={claseBoton ?? "w-full py-2.5 rounded-xl border border-brand-red text-brand-red hover:bg-red-50 text-sm font-bold transition-colors"}
+        className={claseBoton ?? "w-full py-2.5 rounded-xl border border-border text-gray-800 hover:bg-gray-50 text-sm font-bold transition-colors"}
       >
         {textoBoton}
       </button>
@@ -99,7 +99,7 @@ export default function RechazarPropuesta({
                           <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
                             {integrantes.map((i) => (
                               <label key={i.id} className="flex items-center gap-1.5 text-xs text-gray-700 cursor-pointer">
-                                <input type="checkbox" className="accent-brand-red" checked={estaMarcado(m.clave, i.id)} onChange={() => alternar(m.clave, i.id)} />
+                                <input type="checkbox" className="accent-identidad" checked={estaMarcado(m.clave, i.id)} onChange={() => alternar(m.clave, i.id)} />
                                 {i.nombre}
                               </label>
                             ))}
@@ -109,7 +109,7 @@ export default function RechazarPropuesta({
                         <label className="flex items-start gap-2 text-sm text-gray-800 cursor-pointer">
                           <input
                             type="checkbox"
-                            className="mt-0.5 accent-brand-red"
+                            className="mt-0.5 accent-identidad"
                             checked={estaMarcado(m.clave, m.porIntegrante ? integrantes[0]?.id : undefined)}
                             onChange={() => alternar(m.clave, m.porIntegrante ? integrantes[0]?.id : undefined)}
                           />
@@ -129,14 +129,14 @@ export default function RechazarPropuesta({
                   value={mensaje}
                   onChange={(e) => setMensaje(e.target.value)}
                   placeholder="Explica qué debe corregir. Ej: subiste el recibo de pago de inscripción; se necesita la hoja de inscripción del trabajo de graduación."
-                  className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-red"
+                  className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:border-identidad focus:ring-identidad/20"
                 />
                 <p className="text-xs text-muted mt-1">
                   Lo recibe todo el equipo. Mínimo {MIN_MENSAJE_RECHAZO} caracteres ({mensaje.trim().length}).
                 </p>
               </div>
 
-              {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+              {error && <p className="rounded-lg border border-estado-urgente-borde bg-estado-urgente-fondo px-3 py-2 text-sm text-estado-urgente">{error}</p>}
             </div>
 
             <div className="flex justify-end gap-3 border-t border-border px-6 py-4">
@@ -147,7 +147,7 @@ export default function RechazarPropuesta({
                 type="button"
                 onClick={confirmar}
                 disabled={enviando}
-                className="rounded-lg bg-brand-red px-4 py-2 text-sm font-bold text-white hover:bg-brand-red-hover disabled:opacity-50"
+                className="rounded-lg bg-identidad px-4 py-2 text-sm font-bold text-white hover:bg-identidad-hover disabled:opacity-50"
               >
                 {enviando ? "Rechazando..." : "Rechazar propuesta"}
               </button>

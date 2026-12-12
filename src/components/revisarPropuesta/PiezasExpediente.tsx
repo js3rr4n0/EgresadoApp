@@ -1,5 +1,6 @@
 // Piezas de la revisión de una propuesta (A1), compartidas por la administración y la coordinación (D4).
 
+import CopiarTexto from "@/components/ui/CopiarTexto";
 import MediaZoomViewer from "@/components/MediaZoomViewer";
 import type { PersonaEmpresa } from "@/lib/expedientePropuesta";
 
@@ -36,7 +37,17 @@ export function Persona({ p, rol }: { p: PersonaEmpresa; rol: string }) {
       <div className="min-w-0 text-sm">
         <p className="text-[11px] font-bold uppercase tracking-wide text-muted">{rol}</p>
         <p className="font-semibold text-card-dark">{p.nombre}</p>
-        <p className="text-xs text-gray-600">{[p.cargo, p.correo, p.telefono].filter(Boolean).join(" · ")}</p>
+        {/* GP3: el correo con el botón de copiar */}
+        <p className="flex flex-wrap items-center gap-x-1 text-xs text-gray-600">
+          {p.cargo && <span>{p.cargo} ·</span>}
+          {p.correo && (
+            <span className="inline-flex items-center">
+              {p.correo}
+              <CopiarTexto texto={p.correo} etiqueta={`Copiar el correo de ${p.nombre}`} />
+            </span>
+          )}
+          {p.telefono && <span>{p.correo ? "· " : ""}{p.telefono}</span>}
+        </p>
       </div>
       <div className="w-28 shrink-0 text-center">
         {p.firmaUrl ? (

@@ -103,12 +103,12 @@ export async function guardarEntregaObjetivo(
         descripcion: `Entregó los productos y la conclusión del objetivo ${ctx.objetivo.codigo} "${ctx.objetivo.titulo}".`,
         referencia: `objetivo:${objetivoId}`,
       });
-      const [p] = await db.select({ asesorId: propuestas.asesorId, numero: propuestas.numero }).from(propuestas).where(eq(propuestas.id, propuestaId));
+      const [p] = await db.select({ id: propuestas.id, asesorId: propuestas.asesorId, numero: propuestas.numero }).from(propuestas).where(eq(propuestas.id, propuestaId));
       if (p?.asesorId) {
         await db.insert(notificaciones).values({
           usuarioId: p.asesorId,
           tipo: "entrega_objetivo_enviada",
-          mensaje: `Propuesta #${p.numero}: se entregaron los productos del objetivo ${ctx.objetivo.codigo} "${ctx.objetivo.titulo}".`,
+          mensaje: `Propuesta #${p.id}: se entregaron los productos del objetivo ${ctx.objetivo.codigo} "${ctx.objetivo.titulo}".`,
         });
       }
     }

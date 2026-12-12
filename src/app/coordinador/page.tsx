@@ -103,7 +103,7 @@ export default async function PorAsignarPage({ searchParams }: { searchParams: P
                       <td className="whitespace-nowrap px-3 py-3 text-gray-700">{fecha ? fechaCortaSV(fecha) : "—"}</td>
                       <td className="max-w-[22rem] px-3 py-3">
                         <span className="block text-[11px] font-bold uppercase tracking-wide text-gray-500">
-                          {NOMBRE_MODALIDAD[f.tipo] ?? f.tipo} · N.º {f.numero}
+                          {NOMBRE_MODALIDAD[f.tipo] ?? f.tipo} · N.º {f.id}
                         </span>
                         <span className="block font-semibold text-gray-900">{f.titulo}</span>
                         {faltan.length > 0 && (
@@ -146,7 +146,7 @@ export default async function PorAsignarPage({ searchParams }: { searchParams: P
                           {estado !== "esperando" && (
                             <RechazarPropuesta
                               propuestaId={f.id}
-                              numero={f.numero}
+                              numero={f.id}
                               integrantes={f.integrantes ?? []}
                               textoBoton="Rechazar"
                               claseBoton="rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-bold text-estado-urgente hover:bg-estado-urgente-fondo"

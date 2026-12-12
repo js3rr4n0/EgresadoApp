@@ -454,7 +454,7 @@ export default function EjecucionProyecto({ datos }: { datos: DatosEjecucion }) 
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900">Ejecución {t.del}</h1>
           <p className="text-xs text-slate-500 font-medium mt-1">
-            {t.Nombre} como Trabajo de Graduación · Propuesta #{plan.propuesta.numero} · {plan.propuesta.titulo}
+            {t.Nombre} como Trabajo de Graduación · Propuesta #{plan.propuesta.id} · {plan.propuesta.titulo}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

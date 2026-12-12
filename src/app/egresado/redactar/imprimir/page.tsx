@@ -188,7 +188,7 @@ export default async function PrintPropuestaPage({
             HOJA DE INSCRIPCIÓN DE TRABAJO DE GRADUACIÓN
           </h2>
           <p className="text-sm font-bold text-gray-500 uppercase tracking-widest mb-6">
-            MODALIDAD: {propuesta.tipo.toUpperCase()} (PROPUESTA #{propuesta.numero})
+            MODALIDAD: {propuesta.tipo.toUpperCase()} (PROPUESTA #{propuesta.id})
           </p>
 
           <div className="mb-8 p-4 bg-gray-50 border border-gray-300 rounded-lg max-w-xl mx-auto w-full">
@@ -196,7 +196,7 @@ export default async function PrintPropuestaPage({
               TÍTULO DE LA PROPUESTA:
             </p>
             <h3 className="text-base font-extrabold text-gray-900 uppercase leading-snug">
-              {propuesta.titulo || `Propuesta #${propuesta.numero}`}
+              {propuesta.titulo || `Propuesta #${propuesta.id}`}
             </h3>
           </div>
 

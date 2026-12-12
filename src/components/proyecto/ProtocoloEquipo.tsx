@@ -82,7 +82,7 @@ export default function ProtocoloEquipo({ datos, plan, paso, base }: { datos: Da
             <a href={`/api/protocolo/${plan.propuesta.id}/word`} className="px-3 py-1.5 rounded-lg text-xs font-bold border border-gray-300 text-gray-700 hover:bg-gray-50">Descargar Word</a>
           </div>
         </div>
-        <p className="text-sm text-muted">Propuesta #{plan.propuesta.numero} · {plan.propuesta.titulo}</p>
+        <p className="text-sm text-muted">Propuesta #{plan.propuesta.id} · {plan.propuesta.titulo}</p>
         <p className="text-xs text-muted">
           La portada, el índice y el cronograma (que sale del plan de trabajo) se generan solos en el documento del protocolo.
           {esLider && editable && " Como líder, redactas el protocolo; el equipo lo ratifica y lo envías junto con el plan."}

@@ -32,7 +32,7 @@ export async function enviarRecordatorio(
     if (texto.length < 10) return { success: false, error: "Escribe el recordatorio (al menos 10 caracteres)." };
 
     const [prop] = await db
-      .select({ numero: propuestas.numero, tipo: propuestas.tipo, asesorId: propuestas.asesorId })
+      .select({ id: propuestas.id, numero: propuestas.numero, tipo: propuestas.tipo, asesorId: propuestas.asesorId })
       .from(propuestas)
       .where(eq(propuestas.id, propuestaId));
     if (!prop) return { success: false, error: "La propuesta no existe." };
@@ -52,7 +52,7 @@ export async function enviarRecordatorio(
     const rol = session.rol === "coordinador" ? "coordinador" : "admin";
     const quien = rol === "coordinador" ? "la coordinación" : "la administración";
     await db.insert(notificaciones).values(
-      para.map((usuarioId) => ({ usuarioId, tipo: "recordatorio_seguimiento", mensaje: `Recordatorio de ${quien} sobre la propuesta #${prop.numero}: ${texto}` })),
+      para.map((usuarioId) => ({ usuarioId, tipo: "recordatorio_seguimiento", mensaje: `Recordatorio de ${quien} sobre la propuesta #${prop.id}: ${texto}` })),
     );
     await db.insert(recordatoriosSeguimiento).values({ propuestaId, destinatario, enviadoPor: session.userId, rolRemitente: session.rol, motivo: motivo.trim().slice(0, 200) || null, mensaje: texto });
     await registrarEvento({

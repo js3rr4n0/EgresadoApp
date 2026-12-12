@@ -15,6 +15,7 @@ const ESTADOS: Record<string, string> = {
   aprobada: "Aprobada",
   primer_contacto_completado: "Primer contacto completado",
   en_ejecucion: "En ejecución",
+  finalizada: "Finalizada",
   rechazada: "Rechazada",
   anulada: "Anulada",
 };

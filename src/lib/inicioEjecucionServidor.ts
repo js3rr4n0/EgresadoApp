@@ -74,12 +74,12 @@ export async function iniciarSiCorresponde(ids?: number[]): Promise<number[]> {
     // Mediodía de El Salvador del día en que correspondía; si es hoy, la hora real.
     const fecha = prev.fecha === hoy ? new Date() : new Date(`${prev.fecha}T12:00:00-06:00`);
     await db.insert(historialEstados).values({ propuestaId: p.id, de: p.estado, a: "en_ejecucion", usuarioId: null, creadoEn: fecha });
-    await notificarEquipo(p.id, "plan_trabajo_inicio", `La ejecución de tu propuesta #${p.numero} inició el ${prev.fecha.split("-").reverse().join("/")}: se cumplieron los 21 días y los requisitos. Estado actual: EN EJECUCIÓN.`);
+    await notificarEquipo(p.id, "plan_trabajo_inicio", `La ejecución de tu propuesta #${p.id} inició el ${prev.fecha.split("-").reverse().join("/")}: se cumplieron los 21 días y los requisitos. Estado actual: EN EJECUCIÓN.`);
     if (p.asesorId) {
       await db.insert(notificaciones).values({
         usuarioId: p.asesorId,
         tipo: "plan_trabajo_inicio",
-        mensaje: `La ejecución de la propuesta #${p.numero} inició el ${prev.fecha.split("-").reverse().join("/")}: se cumplieron los 21 días y los requisitos. Estado actual: EN EJECUCIÓN.`,
+        mensaje: `La ejecución de la propuesta #${p.id} inició el ${prev.fecha.split("-").reverse().join("/")}: se cumplieron los 21 días y los requisitos. Estado actual: EN EJECUCIÓN.`,
         leida: false,
         creadoEn: new Date(),
       });

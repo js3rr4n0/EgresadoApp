@@ -103,7 +103,7 @@ export default function PropuestaProgresoClient({
           )}
           <PestanaDatos
             propuestaId={propuesta.id}
-            numero={propuesta.numero}
+            numero={propuesta.id}
             estudiante={estudiante}
             integrantes={integrantes.length ? integrantes : [estudiante.nombreCompleto]}
             empresa={empresa}

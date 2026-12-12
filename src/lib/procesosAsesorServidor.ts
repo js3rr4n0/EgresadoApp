@@ -107,9 +107,9 @@ async function armarProcesos(props: FilaProceso[], opciones: { incluirFinalizado
     }
     lista.push({
       id: p.id,
-      numero: p.numero,
+      numero: p.id, // número de la propuesta (su id), como en toda la app
       tipo: p.tipo,
-      titulo: p.titulo || `Propuesta #${p.numero}`,
+      titulo: p.titulo || `Propuesta #${p.id}`,
       estado: p.estado,
       etapa,
       pestana,

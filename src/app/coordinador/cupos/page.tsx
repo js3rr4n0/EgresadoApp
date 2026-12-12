@@ -141,7 +141,7 @@ export default async function CuposPage({ searchParams }: { searchParams: Promis
                                 <ul className="mt-1 space-y-0.5 text-[11px] text-gray-700">
                                   {a.procesos.map((p) => (
                                     <li key={`${p.tipo}-${p.propuestaId}`}>
-                                      N.º {p.numero} · {p.titulo} · {p.tipo === "pendiente" ? "solicitud pendiente" : nombreEstado(p.estado)}
+                                      N.º {p.propuestaId} · {p.titulo} · {p.tipo === "pendiente" ? "solicitud pendiente" : nombreEstado(p.estado)}
                                     </li>
                                   ))}
                                 </ul>

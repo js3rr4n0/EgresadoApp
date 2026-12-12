@@ -47,7 +47,7 @@ export default async function PropuestasEliminadas() {
                   <span className="block text-xs text-muted">{horaSV(e.eliminadaEn.toISOString())}{quien ? ` · ${quien}` : ""}</span>
                 </td>
                 <td className="px-4 py-2">
-                  <span className="font-semibold text-card-dark">#{e.numero} · {TIPO[e.tipo] ?? e.tipo}</span>
+                  <span className="font-semibold text-card-dark">#{e.propuestaId} · {TIPO[e.tipo] ?? e.tipo}</span>
                   <span className="block text-xs text-gray-600">{e.titulo || "Sin título"}{e.empresa ? ` · ${e.empresa}` : ""}</span>
                 </td>
                 <td className="px-4 py-2 text-xs text-gray-700">

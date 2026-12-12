@@ -193,7 +193,7 @@ export async function initPropuesta(tipo: string) {
     if (activeSubmitted) {
       return {
         success: false,
-        error: `Ya tienes la Propuesta #${activeSubmitted.numero} en proceso de evaluación, con coordinador/asesor asignado o enviada. No puedes crear nuevas propuestas mientras una esté activa.`,
+        error: `Ya tienes la Propuesta #${activeSubmitted.id} en proceso de evaluación, con coordinador/asesor asignado o enviada. No puedes crear nuevas propuestas mientras una esté activa.`,
       };
     }
 
@@ -502,7 +502,7 @@ export async function reenviarPropuestaAjustada(id: number) {
       await db.insert(notificaciones).values({
         usuarioId: prop.asesorId,
         tipo: "propuesta_ajustada",
-        mensaje: `El estudiante ha enviado su propuesta ajustada con las correcciones realizadas (Propuesta #${prop.numero}).`,
+        mensaje: `El estudiante ha enviado su propuesta ajustada con las correcciones realizadas (Propuesta #${prop.id}).`,
         leida: false,
         creadoEn: now,
       });

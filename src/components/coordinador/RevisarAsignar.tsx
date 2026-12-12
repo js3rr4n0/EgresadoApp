@@ -60,7 +60,7 @@ export default async function RevisarAsignar({ propuestaId }: { propuestaId: num
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="text-xs font-bold uppercase tracking-wide text-identidad">
-              Revisar y asignar · Propuesta #{propuesta.numero} · {TIPO[propuesta.tipo] ?? propuesta.tipo}
+              Revisar y asignar · Propuesta #{propuesta.id} · {TIPO[propuesta.tipo] ?? propuesta.tipo}
             </p>
             <h1 className="mt-1 text-xl font-bold leading-snug text-card-dark">{propuesta.titulo || "Sin título"}</h1>
           </div>
@@ -106,7 +106,7 @@ export default async function RevisarAsignar({ propuestaId }: { propuestaId: num
           >
             <iframe
               src={`/coordinador/propuestas/${propuestaId}/imprimir?embebido=1`}
-              title={`Documento de la propuesta #${propuesta.numero}`}
+              title={`Documento de la propuesta #${propuesta.id}`}
               className="h-[75vh] w-full rounded-lg border border-border bg-white"
             />
           </Tarjeta>
@@ -222,7 +222,7 @@ export default async function RevisarAsignar({ propuestaId }: { propuestaId: num
         <div className="lg:sticky lg:top-6 lg:col-span-4">
           <PanelAsignacion
             propuestaId={propuestaId}
-            numero={propuesta.numero}
+            numero={propuesta.id}
             integrantes={integrantes.map((i) => ({ id: i.id, nombre: i.nombre }))}
             asesores={asesores}
             regla={regla?.configurada ? regla.regla : null}

@@ -655,7 +655,7 @@ export async function enviarCapitulo(propuestaId: number, espacioId: string): Pr
   ctx.estados[espacioId] = { ...est, estado: "enviado", version: u.numero, enviadoEn: new Date().toISOString() };
   await guardarEstados(propuestaId, ctx.estados);
   await registrarEvento({ propuestaId, actorId: ctx.plan.miId, actorRol: "egresado", tipo: "capitulo_enviado", descripcion: `Envió el capítulo "${e.titulo}" del informe final.`, referencia: `capitulo:${espacioId}` });
-  await avisarAsesor(propuestaId, `El equipo de la propuesta #${ctx.plan.propuesta.numero} envió el capítulo "${e.titulo}" del informe final para revisión.`);
+  await avisarAsesor(propuestaId, `El equipo de la propuesta #${ctx.plan.propuesta.id} envió el capítulo "${e.titulo}" del informe final para revisión.`);
   await notificarEquipo(propuestaId, "informe_final", `Se envió al asesor el capítulo "${e.titulo}" del informe final.`);
   refrescar(propuestaId);
   return { success: true };
@@ -683,7 +683,7 @@ export async function enviarDocumentoCompleto(propuestaId: number): Promise<Resu
   }
   await guardarEstados(propuestaId, ctx.estados);
   await registrarEvento({ propuestaId, actorId: ctx.plan.miId, actorRol: "egresado", tipo: "capitulo_enviado", descripcion: "Envió el informe final completo para revisión.", referencia: "informe_final" });
-  await avisarAsesor(propuestaId, `El equipo de la propuesta #${ctx.plan.propuesta.numero} envió el informe final completo para revisión.`);
+  await avisarAsesor(propuestaId, `El equipo de la propuesta #${ctx.plan.propuesta.id} envió el informe final completo para revisión.`);
   refrescar(propuestaId);
   return { success: true };
 }
@@ -755,7 +755,7 @@ export async function entregarInformeFinal(propuestaId: number): Promise<Resulta
   if (d.cierre.faltantes.length > 0) return { success: false, error: `Antes de entregar: ${d.cierre.faltantes.join(" ")}` };
   await db.update(informesFinalesFicha).set({ estado: "entregado", huellaFinal: d.huellaActual, entregadoEn: new Date(), actualizadoEn: new Date() }).where(eq(informesFinalesFicha.propuestaId, propuestaId));
   await registrarEvento({ propuestaId, actorId: d.plan.miId, actorRol: "egresado", tipo: "informe_final_entregado", descripcion: `Entregó la versión final del ${d.etapa.nombre.toLowerCase()}, ratificada por el equipo.`, referencia: "informe_final" });
-  await avisarAsesor(propuestaId, `El equipo de la propuesta #${d.plan.propuesta.numero} entregó la versión final del ${d.etapa.nombre.toLowerCase()}.`);
+  await avisarAsesor(propuestaId, `El equipo de la propuesta #${d.plan.propuesta.id} entregó la versión final del ${d.etapa.nombre.toLowerCase()}.`);
   await notificarEquipo(propuestaId, "informe_final", `Se entregó la versión final del ${d.etapa.nombre.toLowerCase()} al asesor.`);
   refrescar(propuestaId);
   return { success: true };

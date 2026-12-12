@@ -55,7 +55,7 @@ export async function solicitarCambioAsesor(propuestaId: number, motivo: string)
         avisar.map((usuarioId) => ({
           usuarioId,
           tipo: "cambio_asesor",
-          mensaje: `${session.nombreCompleto} pidió cambio de asesor para la propuesta «${p.titulo || `#${p.numero}`}». Motivo: "${motivo.trim()}"`,
+          mensaje: `${session.nombreCompleto} pidió cambio de asesor para la propuesta «${p.titulo || `#${p.id}`}». Motivo: "${motivo.trim()}"`,
         })),
       );
     }
@@ -163,13 +163,13 @@ export async function aprobarCambioAsesor(id: number, nuevoAsesorId: number, res
       })
       .where(eq(solicitudesCambioAsesor.id, id));
 
-    const [p] = await db.select({ titulo: propuestas.titulo, numero: propuestas.numero }).from(propuestas).where(eq(propuestas.id, c.propuestaId));
+    const [p] = await db.select({ id: propuestas.id, titulo: propuestas.titulo, numero: propuestas.numero }).from(propuestas).where(eq(propuestas.id, c.propuestaId));
     const [u] = await db.select({ nombre: usuarios.nombreCompleto }).from(usuarios).where(eq(usuarios.id, nuevoAsesorId));
     await db.insert(notificaciones).values([
       {
         usuarioId: nuevoAsesorId,
         tipo: "solicitud_asesoria",
-        mensaje: `Se te propone como nuevo asesor de la propuesta «${p?.titulo || `#${p?.numero}`}» (cambio de asesor; el trabajo ya avanzado se conserva). ¿Estarías dispuesto a asesorarla?`,
+        mensaje: `Se te propone como nuevo asesor de la propuesta «${p?.titulo || `#${p?.id}`}» (cambio de asesor; el trabajo ya avanzado se conserva). ¿Estarías dispuesto a asesorarla?`,
       },
       {
         usuarioId: c.solicitanteId,

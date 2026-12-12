@@ -66,7 +66,7 @@ export async function comentariosDelProceso(propuestaId: number): Promise<Coment
 
   const lista: ComentarioAsesor[] = [];
   for (const a of avisos) {
-    const texto = textoAjustesPropuesta(a.mensaje, prop.numero);
+    const texto = textoAjustesPropuesta(a.mensaje, propuestaId, prop.numero);
     if (texto) lista.push({ id: `aviso:${a.id}`, etapa: "propuesta", fecha: a.fecha.toISOString(), sobre: "Solicitud de ajustes a la propuesta", resultado: "observado", texto });
   }
   for (const e of eventos) {

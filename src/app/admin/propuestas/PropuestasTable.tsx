@@ -1,210 +1,123 @@
-"use client";
-
-import { useState } from "react";
+// GP2 (specs/GESTION_PROPUESTAS_ADMIN.md): tabla de Gestión de Propuestas con el sistema de diseño. Recibe las filas ya
+// filtradas y paginadas (GP1, page.tsx). Cinco columnas para que quepa con el menú abierto.
 import Link from "next/link";
+import CopiarTexto from "@/components/ui/CopiarTexto";
+import Etiqueta from "@/components/ui/Etiqueta";
+import { clasesBoton } from "@/components/ui/Boton";
+import { atraso, datosEtapa, etapaDe, type FilaGestion } from "@/lib/gestionPropuestas";
+import { nombreEstado } from "@/lib/historialEstados";
+import { NOMBRE_MODALIDAD } from "@/lib/filtrosListado";
+import { fechaCortaSV } from "@/lib/fechasTexto";
 
-export default function PropuestasTable({
-  data,
-}: {
-  data: any[];
-}) {
-  const [search, setSearch] = useState("");
-  const [filterEstado, setFilterEstado] = useState("todos");
+/** «11 dic» si es de este año; «11 dic 2025» si no. */
+function fechaSinAnioActual(d: Date): string {
+  const texto = fechaCortaSV(d.toISOString());
+  const anio = String(new Date().getFullYear());
+  return texto.endsWith(` ${anio}`) ? texto.slice(0, -anio.length - 1) : texto;
+}
 
-  const isDraftState = (estado: string) =>
-    estado === "borrador" ||
-    estado === "redactando" ||
-    estado.startsWith("pend_") ||
-    estado.includes("empresa") ||
-    estado.includes("datos");
+function Responsable({ funcion, nombre }: { funcion: string; nombre: string | null }) {
+  return (
+    <div className="break-words">
+      <span className="text-gray-500">{funcion}: </span>
+      {nombre ? <span className="text-gray-900">{nombre}</span> : <span className="italic text-gray-400">sin asignar</span>}
+    </div>
+  );
+}
 
-  const filtered = data.filter((p) => {
-    if (filterEstado === "borrador" && !isDraftState(p.estado)) return false;
-    if (filterEstado === "pendiente" && p.estado !== "enviada" && p.estado !== "coordinador_asignado") return false;
-    if (filterEstado === "en_ejecucion" && p.estado !== "en_ejecucion") return false;
-    if (filterEstado === "aprobada" && p.estado !== "aprobada") return false;
-    if (filterEstado === "rechazada" && p.estado !== "rechazada") return false;
-
-    if (search) {
-      const q = search.toLowerCase();
-      return (
-        p.estudiante?.toLowerCase().includes(q) ||
-        p.carnet?.toLowerCase().includes(q) ||
-        p.carrera?.toLowerCase().includes(q) ||
-        p.titulo?.toLowerCase().includes(q)
-      );
-    }
-    return true;
-  });
-
-  const getStatusBadge = (estado: string) => {
-    if (estado === "en_ejecucion") {
-      return <span className="px-3 py-1 bg-emerald-100 text-emerald-950 border border-emerald-300 rounded-md text-xs font-black uppercase tracking-wide">En Ejecución</span>;
-    }
-    if (isDraftState(estado)) {
-      return <span className="px-2.5 py-1 bg-slate-200 text-slate-800 rounded-md text-xs font-black uppercase">En Borrador</span>;
-    }
-    switch (estado) {
-      case "enviada":
-        return <span className="px-2.5 py-1 bg-blue-100 text-blue-900 border border-blue-200 rounded-md text-xs font-black uppercase">Pendiente Revisión</span>;
-      case "coordinador_asignado":
-        return <span className="px-2.5 py-1 bg-purple-100 text-purple-900 border border-purple-200 rounded-md text-xs font-black uppercase">Coordinador Asignado</span>;
-      case "aprobada":
-        return <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-md text-xs font-black uppercase">Aprobada por Asesor</span>;
-      case "primer_contacto_completado":
-        return <span className="px-2.5 py-1 bg-teal-100 text-teal-900 border border-teal-200 rounded-md text-xs font-black uppercase">Primer Contacto Completado</span>;
-      case "rechazada":
-        return <span className="px-2.5 py-1 bg-rose-100 text-rose-800 border border-rose-200 rounded-md text-xs font-black uppercase">Rechazada</span>;
-      default:
-        return <span className="px-2.5 py-1 bg-slate-100 text-slate-700 border border-slate-200 rounded-md text-xs font-bold uppercase">{estado ? estado.replace(/_/g, " ") : "Desconocido"}</span>;
-    }
-  };
-
-  const countTodos = data.length;
-  const countPendientes = data.filter((p) => p.estado === "enviada" || p.estado === "coordinador_asignado").length;
-  const countBorradores = data.filter((p) => isDraftState(p.estado)).length;
-  const countEnEjecucion = data.filter((p) => p.estado === "en_ejecucion").length;
-  const countAprobadas = data.filter((p) => p.estado === "aprobada").length;
-  const countRechazadas = data.filter((p) => p.estado === "rechazada").length;
-
-  const tabs = [
-    { key: "todos", label: "Todos los estados", count: countTodos },
-    { key: "pendiente", label: "Pendientes de Revisión", count: countPendientes },
-    { key: "borrador", label: "En Borrador", count: countBorradores },
-    { key: "en_ejecucion", label: "En Ejecución", count: countEnEjecucion },
-    { key: "aprobada", label: "Aprobadas", count: countAprobadas },
-    { key: "rechazada", label: "Rechazadas", count: countRechazadas },
-  ];
+export default function PropuestasTable({ filas, hoy }: { filas: FilaGestion[]; hoy: string }) {
+  if (!filas.length) {
+    return (
+      <p className="border-t border-border px-6 py-12 text-center text-sm text-gray-600">
+        No hay propuestas con estos filtros.
+      </p>
+    );
+  }
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-border overflow-hidden space-y-0">
-      {/* Horizontal Tabs Bar across the top */}
-      <div className="p-3 bg-slate-100/80 border-b border-border overflow-x-auto scrollbar-none">
-        <div className="flex items-center gap-1.5 min-w-max">
-          {tabs.map((tab) => {
-            const isActive = filterEstado === tab.key;
+    <div className="overflow-x-auto border-t border-border">
+      <table className="w-full table-fixed text-left text-sm">
+        <colgroup>
+          <col className="w-[26%]" />
+          <col className="w-[33%]" />
+          <col className="w-[22%]" />
+          <col className="w-[19%]" />
+          <col className="w-24" />
+        </colgroup>
+        <thead className="bg-gray-50 text-[11px] uppercase tracking-wide text-gray-600">
+          <tr>
+            <th className="px-4 py-3 font-bold">Estudiantes</th>
+            <th className="px-4 py-3 font-bold">Propuesta</th>
+            <th className="px-4 py-3 font-bold">Responsables</th>
+            <th className="px-4 py-3 font-bold">Estado</th>
+            <th className="px-4 py-3 text-right font-bold">
+              <span className="sr-only">Acción</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {filas.map((p) => {
+            const [lider, ...otros] = p.integrantes;
+            const etapa = datosEtapa(etapaDe(p.estado));
+            const titulo = p.titulo || "Sin título todavía";
             return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setFilterEstado(tab.key)}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
-                  isActive
-                    ? "bg-slate-900 text-white shadow-sm"
-                    : "bg-white text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 border border-slate-200"
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold ${
-                    isActive ? "bg-indigo-500 text-white" : "bg-slate-100 text-slate-700"
-                  }`}
-                >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Header Search Bar */}
-      <div className="p-4 lg:p-6 border-b border-border flex flex-col sm:flex-row gap-4 items-center justify-between bg-slate-50/50">
-        <div className="relative w-full sm:w-96">
-          <svg className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-          <input
-            type="text"
-            placeholder="Buscar estudiante, título, carnet..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-border focus:border-brand-red focus:ring-1 focus:ring-brand-red outline-none transition-all text-sm bg-white"
-          />
-        </div>
-
-        {/* Mobile Fallback Select Box */}
-        <div className="w-full sm:w-auto sm:hidden">
-          <select
-            value={filterEstado}
-            onChange={(e) => setFilterEstado(e.target.value)}
-            className="w-full px-4 py-2 rounded-lg border border-border outline-none bg-white text-sm font-bold text-slate-800"
-          >
-            {tabs.map((tab) => (
-              <option key={tab.key} value={tab.key}>
-                {tab.label} ({tab.count})
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {/* Table */}
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-slate-50 text-muted uppercase text-xs">
-            <tr>
-              <th className="px-6 py-4 font-bold">Estudiante</th>
-              <th className="px-6 py-4 font-bold">Título de la Propuesta</th>
-              <th className="px-6 py-4 font-bold">Carrera</th>
-              <th className="px-6 py-4 font-bold">Tipo</th>
-              <th className="px-6 py-4 font-bold">Enviada En</th>
-              <th className="px-6 py-4 font-bold">Estado</th>
-              <th className="px-6 py-4 font-bold text-right">Acciones</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {filtered.length > 0 ? (
-              filtered.map((p) => (
-                <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="px-6 py-4">
-                    <div className="font-bold text-card-dark">{p.estudiante}</div>
-                    <div className="text-muted text-xs">{p.carnet}</div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className="font-bold text-slate-800 line-clamp-2 max-w-xs" title={p.titulo || `Propuesta #${p.numero}`}>
-                      {p.titulo || `Propuesta #${p.numero}`}
+              <tr key={p.id} className="align-top hover:bg-gray-50/70">
+                <td className="px-4 py-3">
+                  <div className="flex min-w-0 items-start gap-0.5">
+                    <span className="min-w-0 font-semibold text-gray-900">{lider.nombre}</span>
+                    <CopiarTexto texto={lider.correo} etiqueta={`Copiar el correo de ${lider.nombre}`} />
+                  </div>
+                  <div className="text-xs text-gray-600">
+                    {lider.carnet ?? "Sin carnet"}
+                    {otros.length > 0 && (
+                      <span title={otros.map((i) => i.nombre).join(", ")} className="ml-1.5 cursor-help font-semibold text-gray-700">
+                        · +{otros.length} {otros.length === 1 ? "integrante" : "integrantes"}
+                      </span>
+                    )}
+                  </div>
+                  {p.carrera && <div className="mt-0.5 line-clamp-2 text-xs text-gray-500" title={p.carrera}>{p.carrera}</div>}
+                </td>
+                <td className="px-4 py-3">
+                  <div className={`line-clamp-2 font-semibold ${p.titulo ? "text-gray-900" : "italic text-gray-500"}`} title={titulo}>
+                    {titulo}
+                  </div>
+                  <div className="mt-0.5 text-xs text-gray-600">
+                    #{p.id} · {NOMBRE_MODALIDAD[p.tipo] ?? p.tipo} · {p.cohorte}
+                  </div>
+                </td>
+                <td className="px-4 py-3 text-xs">
+                  {p.sinCoordinacion && !p.coordinador ? (
+                    <div className="text-gray-500">Sin coordinación en esta cohorte</div>
+                  ) : (
+                    <Responsable funcion="Coordinador" nombre={p.coordinador} />
+                  )}
+                  <Responsable funcion="Asesor" nombre={p.asesor} />
+                </td>
+                <td className="px-4 py-3">
+                  <Etiqueta tono={etapa.tono} title={etapa.nombre}>{nombreEstado(p.estado)}</Etiqueta>
+                  {p.desde && <div className="mt-1 text-xs text-gray-500">desde el {fechaSinAnioActual(p.desde)}</div>}
+                  {/* GP4: enviada y sin aprobar después de la fecha 3 de su cohorte */}
+                  {atraso(p, hoy) === "atrasada" && (
+                    <div className="mt-1.5 space-y-0.5">
+                      <Etiqueta tono="urgente">Atrasada</Etiqueta>
+                      <div className="text-xs text-gray-600">límite {fechaSinAnioActual(new Date(`${p.limiteAprobacion}T12:00:00Z`))}</div>
                     </div>
-                  </td>
-                  <td className="px-6 py-4 font-medium">{p.carrera}</td>
-                  <td className="px-6 py-4 uppercase font-bold text-xs">{p.tipo}</td>
-                  <td className="px-6 py-4 text-xs font-medium text-slate-600">
-                    {p.enviadaEn ? new Date(p.enviadaEn).toLocaleDateString() : "Borrador"}
-                  </td>
-                  <td className="px-6 py-4">{getStatusBadge(p.estado)}</td>
-                  <td className="px-6 py-4 text-right">
-                    <div className="flex items-center justify-end gap-2">
-                      {/* La asignación se hace en la página de la propuesta, que aplica la configuración de la cohorte (C2) */}
-                      {(p.estado === "enviada" || p.estado === "coordinador_asignado") && (
-                        <Link
-                          href={`/admin/propuestas/${p.id}`}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-white rounded-xl transition-colors font-bold text-xs shadow-2xs bg-brand-red hover:bg-brand-red-hover"
-                        >
-                          {p.estado === "coordinador_asignado" ? "Reasignar" : "Asignar"}
-                        </Link>
-                      )}
-
-                      <Link
-                        href={`/admin/propuestas/${p.id}`}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 hover:border-brand-red text-slate-800 hover:text-brand-red rounded-xl transition-colors font-bold text-xs shadow-2xs"
-                      >
-                        Revisar
-                      </Link>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            ) : (
-              <tr>
-                <td colSpan={7} className="px-6 py-12 text-center text-muted">
-                  No se encontraron propuestas con los filtros actuales.
+                  )}
+                  {atraso(p, hoy) === "autorizada" && <div className="mt-1 text-xs text-gray-600">Aprobación fuera de fecha autorizada</div>}
+                </td>
+                <td className="py-3 pl-2 pr-4 text-right">
+                  {/* La asignación se hace en la página de la propuesta, que aplica la configuración de la cohorte (C2) */}
+                  {etapaDe(p.estado) === "por_asignar" ? (
+                    <Link href={`/admin/propuestas/${p.id}`} className={clasesBoton("principal")}>Asignar</Link>
+                  ) : (
+                    <Link href={`/admin/propuestas/${p.id}`} className={clasesBoton("enlace")}>Ver</Link>
+                  )}
                 </td>
               </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }

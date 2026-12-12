@@ -219,7 +219,7 @@ export async function datosPropuestaActual(propuestaId: number): Promise<DatosPr
   return {
     titulo: prop.titulo,
     tipo: prop.tipo,
-    numero: prop.numero,
+    numero: prop.id, // número de la propuesta (su id), como en toda la app
     cohorte: p.cohorte,
     enviadaEn: prop.enviadaEn ? prop.enviadaEn.toISOString() : null,
     egresados,

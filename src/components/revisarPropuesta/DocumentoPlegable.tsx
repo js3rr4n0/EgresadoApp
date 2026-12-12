@@ -1,6 +1,7 @@
 "use client";
 // Fila de un documento con su visor plegable (A1). El visor convierte el PDF en imágenes, así que solo se carga al abrir.
 
+import Etiqueta from "@/components/ui/Etiqueta";
 import { useState } from "react";
 import PdfToImagesViewer from "@/components/PdfToImagesViewer";
 import { fechaCortaSV } from "@/lib/fechasTexto";
@@ -22,12 +23,12 @@ export default function DocumentoPlegable({ nombre, url, subidoEn, detalle }: { 
             type="button"
             onClick={() => setAbierto(!abierto)}
             aria-expanded={abierto}
-            className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-gray-700 hover:border-brand-red hover:text-brand-red"
+            className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-gray-700 hover:border-identidad hover:text-identidad"
           >
             {abierto ? "Ocultar" : "Ver documento"}
           </button>
         ) : (
-          <span className="shrink-0 rounded-full border border-brand-red/30 bg-red-50 px-2 py-0.5 text-xs font-bold text-brand-red">Falta</span>
+          <Etiqueta tono="accion">Falta</Etiqueta>
         )}
       </div>
       {abierto && url && (

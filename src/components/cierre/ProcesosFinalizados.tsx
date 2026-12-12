@@ -27,7 +27,7 @@ export default async function ProcesosFinalizados({ usuario, cohorteId }: { usua
         {filas.map((f) => (
           <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
             <div className="min-w-0">
-              <p className="text-xs text-gray-600">{NOMBRE_MODALIDAD[f.tipo] ?? f.tipo} N.º {f.numero} · {f.egresado}</p>
+              <p className="text-xs text-gray-600">{NOMBRE_MODALIDAD[f.tipo] ?? f.tipo} N.º {f.id} · {f.egresado}</p>
               <p className="truncate text-sm font-bold text-gray-900">{f.titulo}</p>
             </div>
             <div className="flex items-center gap-2">

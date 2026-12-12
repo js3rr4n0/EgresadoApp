@@ -27,6 +27,14 @@ import { estadoVerificacionFirmas, type EstadoVerificacionFirmas } from "@/lib/v
 import { requisitosAsignacion } from "@/lib/requisitosAsignacionServidor";
 import { nombreEstado } from "@/lib/historialEstados";
 import { fechaCortaSV, fechaLargaSV } from "@/lib/fechasTexto";
+import Aviso from "@/components/ui/Aviso";
+import Etiqueta from "@/components/ui/Etiqueta";
+import CopiarTexto from "@/components/ui/CopiarTexto";
+import { clasesBoton } from "@/components/ui/Boton";
+import { atraso, BASE_GESTION, datosEtapa, etapaDe, hrefGestion, VALORES_INICIALES } from "@/lib/gestionPropuestas";
+import { autorizacionVigente, cohorteDePropuesta } from "@/lib/reglasCohorteServidor";
+import { fechaTexto } from "@/lib/fechasCohorte";
+import { hoyISOElSalvador } from "@/lib/periodosPasantia";
 
 const TIPO: Record<string, string> = { proyecto: "Proyecto", investigacion: "Investigación", pasantia: "Pasantía" };
 
@@ -64,12 +72,23 @@ export default async function AdminPropuestaReviewPage({ params }: { params: Pro
   const requisitos = ["enviada", "coordinador_asignado"].includes(propuesta.estado) ? await requisitosAsignacion(propuesta.id).catch(() => null) : null;
   const rechazos = await rechazosDePropuesta(propuesta.id, Object.fromEntries(integrantes.map((i) => [i.id, i.nombre]))).catch(() => []);
 
+  // GP3 (specs/GESTION_PROPUESTAS_ADMIN.md): sistema de diseño. La etapa y su tono son los mismos de la lista.
+  const etapa = datosEtapa(etapaDe(propuesta.estado));
+  // GP4: enviada y sin aprobar después de la fecha 3 de su cohorte
+  const fechasCohorte = await cohorteDePropuesta(propuesta.id);
+  const atrasada =
+    fechasCohorte &&
+    atraso(
+      { estado: propuesta.estado, limiteAprobacion: fechasCohorte.maxAprobacionPropuesta, aprobacionTardia: await autorizacionVigente(propuesta.id, "aprobacion_tardia") },
+      hoyISOElSalvador(),
+    ) === "atrasada";
+
   return (
     <div className="max-w-7xl mx-auto pb-16 space-y-6">
       {/* Encabezado */}
       <div className="bg-white rounded-xl border border-border shadow-sm p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link href="/admin/propuestas" className="text-xs font-bold text-gray-500 hover:text-brand-red">
+          <Link href={BASE_GESTION} className="text-xs font-bold text-gray-500 hover:text-identidad">
             ← Volver a Propuestas
           </Link>
           <div className="flex flex-wrap gap-2">
@@ -77,7 +96,7 @@ export default async function AdminPropuestaReviewPage({ params }: { params: Pro
               href={`/admin/propuestas/${propuesta.id}/imprimir`}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-lg border border-border px-3 py-2 text-xs font-bold text-gray-700 hover:border-brand-red hover:text-brand-red"
+              className={clasesBoton("secundario")}
             >
               Ver documento completo
             </a>
@@ -85,19 +104,35 @@ export default async function AdminPropuestaReviewPage({ params }: { params: Pro
         </div>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-wide text-brand-red">
-              Propuesta #{propuesta.numero} · {TIPO[propuesta.tipo] ?? propuesta.tipo}
+            <p className="text-xs font-bold uppercase tracking-wide text-gray-500">
+              Propuesta #{propuesta.id} · {TIPO[propuesta.tipo] ?? propuesta.tipo}
             </p>
             <h1 className="text-xl font-bold text-card-dark mt-1 leading-snug">{propuesta.titulo || "Sin título"}</h1>
           </div>
-          <span className="shrink-0 rounded-full border border-border bg-gray-50 px-3 py-1 text-xs font-bold text-gray-700">{nombreEstado(propuesta.estado)}</span>
+          <div className="shrink-0 text-right">
+            <Etiqueta tono={etapa.tono} title={etapa.nombre}>{nombreEstado(propuesta.estado)}</Etiqueta>
+            <p className="mt-1 text-[11px] text-gray-500">{etapa.nombre}</p>
+          </div>
         </div>
         <dl className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-3 border-t border-border">
-          <Dato etiqueta="Cohorte" valor={regla?.cohorte} />
+          <div>
+            <Dato etiqueta="Cohorte" valor={regla?.cohorte} />
+            {regla && (
+              <Link href={hrefGestion({ ...VALORES_INICIALES, cohorte: regla.periodoId })} className={`${clasesBoton("enlace")} mt-0.5`}>
+                Ver sus propuestas
+              </Link>
+            )}
+          </div>
           <Dato etiqueta="Facultad" valor={exp.facultad} />
           <Dato etiqueta="Carrera" valor={integrantes[0]?.carrera} />
           <Dato etiqueta="Enviada" valor={propuesta.enviadaEn ? fechaCortaSV(propuesta.enviadaEn.toISOString()) : "No enviada"} />
         </dl>
+        {atrasada && fechasCohorte && (
+          <Aviso tono="urgente" titulo={`Atrasada: pasó la fecha límite de aprobación de la cohorte (${fechaTexto(fechasCohorte.maxAprobacionPropuesta)})`}>
+            Sigue sin aprobar. Ya no se puede aprobar salvo que el superadministrador autorice una aprobación fuera de fecha en
+            «Casos especiales de la cohorte», más abajo.
+          </Aviso>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -110,9 +145,13 @@ export default async function AdminPropuestaReviewPage({ params }: { params: Pro
                   <div>
                     <p className="text-sm font-semibold text-card-dark">
                       {i.nombre}
-                      {i.esLider && esEquipo && <span className="ml-2 rounded bg-red-50 px-1.5 py-px text-[10px] font-bold text-brand-red">Líder</span>}
+                      {i.esLider && esEquipo && <span className="ml-2 rounded border border-border bg-gray-50 px-1.5 py-px text-[10px] font-bold text-gray-700">Líder</span>}
                     </p>
-                    <p className="text-xs text-muted">{i.correo}{i.carrera ? ` · ${i.carrera}` : ""}</p>
+                    <p className="flex flex-wrap items-center text-xs text-muted">
+                      {i.correo}
+                      <CopiarTexto texto={i.correo} etiqueta={`Copiar el correo de ${i.nombre}`} />
+                      {i.carrera ? <span>· {i.carrera}</span> : null}
+                    </p>
                   </div>
                   <span className="font-mono text-xs text-gray-600">{i.carnet ?? "Sin carnet"}</span>
                 </li>
@@ -126,11 +165,9 @@ export default async function AdminPropuestaReviewPage({ params }: { params: Pro
             descripcion="Revisa que cada documento sea el correcto antes de asignar la propuesta."
             accion={
               docsFaltantes > 0 ? (
-                <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800">
-                  {docsFaltantes} documento{docsFaltantes > 1 ? "s" : ""} sin subir
-                </span>
+                <Etiqueta tono="accion">{docsFaltantes} documento{docsFaltantes > 1 ? "s" : ""} sin subir</Etiqueta>
               ) : (
-                <span className="rounded-full border border-green-200 bg-green-50 px-2.5 py-0.5 text-xs font-bold text-green-800">Documentos completos</span>
+                <Etiqueta tono="hecho">Documentos completos</Etiqueta>
               )
             }
           >
@@ -167,7 +204,7 @@ export default async function AdminPropuestaReviewPage({ params }: { params: Pro
                     {carta.archivoUrl && (
                       <VerificarFirmas
                         propuestaId={propuesta.id}
-                        numero={propuesta.numero}
+                        numero={propuesta.id}
                         empresa={empresa ? `${empresa.nombre}${empresa.sucursal ? ` · ${empresa.sucursal}` : ""}` : null}
                         cartaUrl={carta.archivoUrl}
                         firmantes={carta.firmantes}
@@ -181,10 +218,7 @@ export default async function AdminPropuestaReviewPage({ params }: { params: Pro
                       {carta.firmantes.map((f) => <Persona key={f.id} p={f} rol="Firmante" />)}
                       {carta.supervisor && <Persona p={carta.supervisor} rol="Supervisor empresarial" />}
                       {carta.sinSupervisor && (
-                        <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm">
-                          <p className="text-[11px] font-bold uppercase tracking-wide text-amber-800">Sin supervisor empresarial</p>
-                          <p className="text-gray-800">{carta.motivoSinSupervisor}</p>
-                        </div>
+                        <Aviso tono="espera" titulo="Sin supervisor empresarial">{carta.motivoSinSupervisor}</Aviso>
                       )}
                       {carta.supervisorEscrito && (
                         <p className="text-sm text-gray-700">
@@ -246,7 +280,7 @@ export default async function AdminPropuestaReviewPage({ params }: { params: Pro
               )}
               <ConstanciaSinSupervisor propuestaId={propuesta.id} />
               <FortalezaResumen propuestaId={propuesta.id} paraAsesor />
-              <a href={`/admin/propuestas/${propuesta.id}/imprimir`} target="_blank" rel="noopener noreferrer" className="inline-block text-sm font-bold text-brand-red hover:underline">
+              <a href={`/admin/propuestas/${propuesta.id}/imprimir`} target="_blank" rel="noopener noreferrer" className={clasesBoton("enlace")}>
                 Ver el documento completo de la propuesta
               </a>
             </div>
@@ -310,8 +344,8 @@ export default async function AdminPropuestaReviewPage({ params }: { params: Pro
             puedeAsignar={puedeAsignar}
             superadmin={alcance.superadmin}
             requisitos={requisitos}
-            eliminacion={{ numero: propuesta.numero, titulo: propuesta.titulo, integrantes: integrantes.map((i) => i.nombre), permitido: puedeEliminarEnEstado(propuesta.estado) }}
-            rechazo={puedeRechazar ? { numero: propuesta.numero, integrantes: integrantes.map((i) => ({ id: i.id, nombre: i.nombre })) } : null}
+            eliminacion={{ numero: propuesta.id, titulo: propuesta.titulo, integrantes: integrantes.map((i) => i.nombre), permitido: puedeEliminarEnEstado(propuesta.estado) }}
+            rechazo={puedeRechazar ? { numero: propuesta.id, integrantes: integrantes.map((i) => ({ id: i.id, nombre: i.nombre })) } : null}
           />
         </div>
       </div>

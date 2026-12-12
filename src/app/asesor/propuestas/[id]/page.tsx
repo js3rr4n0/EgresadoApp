@@ -138,9 +138,9 @@ export default async function AsesorPropuestaProgresoPage({
     <div className="space-y-6">
       <EncabezadoProgreso
         propuestaId={pId}
-        numero={prop.numero}
+        numero={prop.id}
         tipo={prop.tipo}
-        titulo={proceso?.titulo ?? (prop.titulo || `Propuesta #${prop.numero}`)}
+        titulo={proceso?.titulo ?? (prop.titulo || `Propuesta #${prop.id}`)}
         egresados={proceso?.egresados ?? [datos.estudiante.nombreCompleto]}
         carnet={proceso?.carnet ?? datos.estudiante.carnet}
         carrera={proceso?.carrera ?? datos.estudiante.carrera}

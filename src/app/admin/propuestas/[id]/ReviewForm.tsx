@@ -15,6 +15,12 @@ import type { OpcionAsesor } from "@/lib/asignacionServidor";
 import RechazarPropuesta from "@/components/revisarPropuesta/RechazarPropuesta";
 import ListaRequisitos from "@/components/revisarPropuesta/ListaRequisitos";
 import type { RequisitosAsignacion } from "@/lib/requisitosAsignacionServidor";
+import Aviso from "@/components/ui/Aviso";
+import Etiqueta from "@/components/ui/Etiqueta";
+import { clasesBoton } from "@/components/ui/Boton";
+import { datosEtapa, etapaDe } from "@/lib/gestionPropuestas";
+import { nombreEstado } from "@/lib/historialEstados";
+import { CLASES_TONO } from "@/lib/tonos";
 
 interface Coordinador {
   id: number;
@@ -46,16 +52,9 @@ interface Solicitud {
   respondidoEn: string | null;
 }
 
-const ESTADOS: Record<string, { texto: string; clase: string }> = {
-  borrador: { texto: "En borrador (no enviada)", clase: "bg-slate-100 text-slate-700 border-slate-300" },
-  redactando: { texto: "En borrador (no enviada)", clase: "bg-slate-100 text-slate-700 border-slate-300" },
-  enviada: { texto: "Pendiente de asignación", clase: "bg-blue-50 text-blue-800 border-blue-200" },
-  coordinador_asignado: { texto: "Coordinador asignado", clase: "bg-red-50 text-brand-red border-brand-red/30" },
-  aprobada: { texto: "Aprobada por el asesor", clase: "bg-green-100 text-green-800 border-green-200" },
-  primer_contacto_completado: { texto: "Primer contacto completado", clase: "bg-green-100 text-green-800 border-green-200" },
-  en_ejecucion: { texto: "En ejecución", clase: "bg-green-100 text-green-900 border-green-300" },
-  rechazada: { texto: "Rechazada", clase: "bg-red-100 text-red-800 border-red-200" },
-};
+// GP3 (specs/GESTION_PROPUESTAS_ADMIN.md): el estado usa la etapa y el tono de la lista. La selección (coordinador o
+// asesor elegido) va en granate de identidad; los estados, con su tono.
+const SELECCIONADO = "border-identidad ring-1 ring-identidad bg-identidad-suave";
 
 const fecha = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("es-SV", { day: "numeric", month: "long", year: "numeric" }) : "");
 
@@ -102,7 +101,7 @@ export default function ReviewForm({
   const [loading, setLoading] = useState(false);
   const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(null);
 
-  const estado = ESTADOS[estadoActual] ?? ESTADOS.enviada;
+  const etapa = datosEtapa(etapaDe(estadoActual));
   const enEspera = ["enviada", "coordinador_asignado"].includes(estadoActual);
   const directo = !!regla?.sinCoordinador;
 
@@ -137,22 +136,22 @@ export default function ReviewForm({
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-border overflow-hidden">
-      <div className="px-5 py-4 bg-brand-red text-white">
-        <h2 className="font-bold text-lg">Gestión de la propuesta</h2>
-        <span className={`inline-block mt-1 px-2.5 py-0.5 rounded-md text-xs font-bold border bg-white ${estado.clase}`}>{estado.texto}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
+        <h2 className="font-bold text-gray-900">Gestión de la propuesta</h2>
+        <Etiqueta tono={etapa.tono} title={nombreEstado(estadoActual)}>{etapa.nombre}</Etiqueta>
       </div>
 
       <div className="p-5 space-y-5">
         {/* Regla que se aplica según la configuración de la cohorte */}
         {regla && (
-          <div className={`rounded-xl border p-3 text-sm space-y-1 ${regla.configurada ? "border-border bg-gray-50" : "border-amber-300 bg-amber-50"}`}>
+          <div className={`rounded-xl border p-3 text-sm space-y-1 ${regla.configurada ? "border-border bg-gray-50" : `${CLASES_TONO.accion.borde} ${CLASES_TONO.accion.fondo}`}`}>
             <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Regla de asignación</p>
             <p className="text-xs text-gray-600">
               {regla.cohorte} · {regla.facultad ?? "Sin facultad"} · {regla.carrera ?? "Sin carrera"}
             </p>
-            <p className={`font-semibold ${regla.configurada ? "text-gray-800" : "text-amber-900"}`}>{regla.texto}</p>
+            <p className={`font-semibold ${regla.configurada ? "text-gray-800" : CLASES_TONO.accion.texto}`}>{regla.texto}</p>
             {!regla.configurada && (
-              <Link href={`/admin/periodos/${regla.periodoId}/configuracion`} className="inline-block text-xs font-bold text-brand-red hover:underline">
+              <Link href={`/admin/periodos/${regla.periodoId}/configuracion`} className={clasesBoton("enlace")}>
                 Configurar la cohorte
               </Link>
             )}
@@ -165,9 +164,9 @@ export default function ReviewForm({
             <p className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1">Solicitud de asesoría</p>
             <p className="text-gray-800">
               <span className="font-semibold">{ultimaSolicitud.asesor}</span>{" "}
-              <span className={`ml-1 px-1.5 py-px rounded text-[11px] font-bold ${ultimaSolicitud.estado === "aceptada" ? "bg-green-100 text-green-800" : ultimaSolicitud.estado === "rechazada" ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-800"}`}>
-                {ultimaSolicitud.estado === "aceptada" ? "Aceptó" : ultimaSolicitud.estado === "rechazada" ? "Rechazó" : "Pendiente de respuesta"}
-              </span>
+              <Etiqueta tono={ultimaSolicitud.estado === "aceptada" ? "hecho" : ultimaSolicitud.estado === "rechazada" ? "accion" : "espera"}>
+                {ultimaSolicitud.estado === "aceptada" ? "Aceptó" : ultimaSolicitud.estado === "rechazada" ? "Rechazó: elige otro asesor" : "Pendiente de respuesta"}
+              </Etiqueta>
             </p>
             <p className="text-xs text-muted mt-0.5">Enviada el {fecha(ultimaSolicitud.creadaEn)}{ultimaSolicitud.respondidoEn ? ` · respondida el ${fecha(ultimaSolicitud.respondidoEn)}` : ""}</p>
             {ultimaSolicitud.justificacion && <p className="text-xs text-gray-700 mt-1">Motivo: {ultimaSolicitud.justificacion}</p>}
@@ -192,15 +191,15 @@ export default function ReviewForm({
                 value={buscar}
                 onChange={(e) => setBuscar(e.target.value)}
                 placeholder="Buscar por nombre o correo..."
-                className="w-full px-3 py-2 text-sm border border-border rounded-lg focus:border-brand-red focus:ring-1 focus:ring-brand-red outline-none"
+                className="w-full px-3 py-2 text-sm border border-border rounded-lg focus:border-identidad focus:ring-1 focus:ring-identidad outline-none"
               />
             )}
 
             {directo ? (
               asesoresDirecto.length === 0 ? (
-                <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
-                  No hay asesores habilitados para esta carrera en la cohorte. Agrégalos en la configuración de la cohorte.
-                </p>
+                <Aviso tono="accion" titulo="No hay asesores habilitados para esta carrera en la cohorte">
+                  Agrégalos en la configuración de la cohorte.
+                </Aviso>
               ) : (
                 <ul className="space-y-2 max-h-80 overflow-y-auto pr-1">
                   {asesoresFiltrados.map((a) => (
@@ -209,7 +208,7 @@ export default function ReviewForm({
                         type="button"
                         onClick={() => setAsesorId(a.id)}
                         disabled={a.lleno}
-                        className={`w-full text-left rounded-xl border p-3 transition-colors ${a.lleno ? "cursor-not-allowed bg-gray-50 opacity-70 border-border" : asesorId === a.id ? "border-brand-red ring-1 ring-brand-red bg-red-50/40" : "border-border hover:border-gray-400"}`}
+                        className={`w-full text-left rounded-xl border p-3 transition-colors ${a.lleno ? "cursor-not-allowed bg-gray-50 opacity-70 border-border" : asesorId === a.id ? SELECCIONADO : "border-border hover:border-gray-400"}`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
@@ -218,20 +217,20 @@ export default function ReviewForm({
                           </div>
                           <div className="flex shrink-0 flex-col items-end gap-1">
                             {a.prioridad && <Prioritario motivo={motivoPrioridad(a.prioridad)} />}
-                            {a.deLaCarrera && <span className="px-1.5 py-px rounded bg-green-100 text-green-800 text-[10px] font-bold">De la carrera</span>}
+                            {a.deLaCarrera && <span className="px-1.5 py-px rounded border border-border bg-gray-50 text-gray-700 text-[10px] font-bold">De la carrera</span>}
                           </div>
                         </div>
-                        {a.prioridad && <p className="text-[11px] text-amber-900 mt-1">{motivoPrioridad(a.prioridad)}</p>}
-                        <p className={`text-[11px] mt-1 ${a.lleno ? "font-bold text-red-800" : "text-gray-600"}`}>{a.activos} en curso · {a.pendientes} {a.pendientes === 1 ? "solicitud pendiente" : "solicitudes pendientes"} · cupo {a.cupo}{a.lleno ? " · Cupo lleno" : ""}</p>
+                        {a.prioridad && <p className="text-[11px] text-gray-700 mt-1">{motivoPrioridad(a.prioridad)}</p>}
+                        <p className={`text-[11px] mt-1 ${a.lleno ? "font-bold text-gray-700" : "text-gray-600"}`}>{a.activos} en curso · {a.pendientes} {a.pendientes === 1 ? "solicitud pendiente" : "solicitudes pendientes"} · cupo {a.cupo}{a.lleno ? " · Cupo lleno" : ""}</p>
                       </button>
                     </li>
                   ))}
                 </ul>
               )
             ) : coordinadores.length === 0 ? (
-              <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
-                No hay coordinadores habilitados para esta carrera en la cohorte. Revisa la configuración de la cohorte.
-              </p>
+              <Aviso tono="accion" titulo="No hay coordinadores habilitados para esta carrera en la cohorte">
+                Revisa la configuración de la cohorte.
+              </Aviso>
             ) : (
               <ul className="space-y-2 max-h-80 overflow-y-auto pr-1">
                 {filtrados.map((c) => (
@@ -240,7 +239,7 @@ export default function ReviewForm({
                       type="button"
                       onClick={() => setCoordinadorId(c.id)}
                       disabled={!!unico && c.id !== unico}
-                      className={`w-full text-left rounded-xl border p-3 transition-colors ${coordinadorId === c.id ? "border-brand-red ring-1 ring-brand-red bg-red-50/40" : "border-border hover:border-gray-400"}`}
+                      className={`w-full text-left rounded-xl border p-3 transition-colors ${coordinadorId === c.id ? SELECCIONADO : "border-border hover:border-gray-400"}`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -258,7 +257,7 @@ export default function ReviewForm({
                     </button>
                     {coordinadorId === c.id && c.proyectosDetalle.length > 0 && (
                       <div className="mt-1 ml-3">
-                        <button type="button" onClick={() => setDetalle(detalle === c.id ? null : c.id)} className="text-[11px] font-bold text-brand-red hover:underline">
+                        <button type="button" onClick={() => setDetalle(detalle === c.id ? null : c.id)} className={clasesBoton("enlace")}>
                           {detalle === c.id ? "Ocultar propuestas a cargo" : "Ver propuestas a cargo"}
                         </button>
                         {detalle === c.id && (
@@ -279,11 +278,11 @@ export default function ReviewForm({
             {unico && <p className="text-xs text-muted">Es el único coordinador configurado para esta carrera en la cohorte.</p>}
 
             {requisitos && (
-              <div className={`rounded-lg border p-3 space-y-2 ${requisitos.listo ? "border-border bg-gray-50" : "border-red-200 bg-red-50/40"}`}>
+              <div className={`rounded-lg border p-3 space-y-2 ${requisitos.listo ? "border-border bg-gray-50" : `${CLASES_TONO.accion.borde} ${CLASES_TONO.accion.fondo}`}`}>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Requisitos para asignar</p>
                 <ListaRequisitos requisitos={requisitos.requisitos} compacta />
                 {!requisitos.listo && (
-                  <p className="text-xs text-red-800">
+                  <p className="text-xs text-gray-700">
                     No se puede asignar hasta que se cumplan todos. Las firmas se marcan con «Verificar firmas» en la tarjeta de la carta; si
                     lo que falta es del egresado, rechaza la propuesta por requisitos.
                   </p>
@@ -292,14 +291,14 @@ export default function ReviewForm({
             )}
 
             {mensaje && (
-              <p className={`text-sm rounded-lg p-3 border ${mensaje.ok ? "bg-green-50 text-green-800 border-green-200" : "bg-red-50 text-red-700 border-red-200"}`}>{mensaje.texto}</p>
+              <p className={`text-sm rounded-lg p-3 border ${mensaje.ok ? `${CLASES_TONO.hecho.fondo} ${CLASES_TONO.hecho.texto} ${CLASES_TONO.hecho.borde}` : `${CLASES_TONO.urgente.fondo} ${CLASES_TONO.urgente.texto} ${CLASES_TONO.urgente.borde}`}`}>{mensaje.texto}</p>
             )}
 
             <button
               type="button"
               onClick={directo ? solicitarAsesor : asignarCoordinador}
               disabled={loading || (directo ? !asesorId : !coordinadorId) || (!!requisitos && !requisitos.listo)}
-              className="w-full py-3 rounded-xl bg-brand-red hover:bg-brand-red-hover text-white text-sm font-bold transition-colors disabled:opacity-50"
+              className={`${clasesBoton("principal")} w-full justify-center py-2.5 text-sm`}
             >
               {loading
                 ? "Procesando..."

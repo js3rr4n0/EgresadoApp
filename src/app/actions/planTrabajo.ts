@@ -319,14 +319,14 @@ export async function enviarPlanTrabajo(propuestaId: number): Promise<Resultado>
 
   const enviadoEn = new Date();
   await db.update(planesTrabajo).set({ estado: "enviado", enviadoEn }).where(eq(planesTrabajo.propuestaId, propuestaId));
-  const [prop] = await db.select({ asesorId: propuestas.asesorId, numero: propuestas.numero }).from(propuestas).where(eq(propuestas.id, propuestaId));
+  const [prop] = await db.select({ id: propuestas.id, asesorId: propuestas.asesorId, numero: propuestas.numero }).from(propuestas).where(eq(propuestas.id, propuestaId));
   const que = datos.protocolo ? "el protocolo y el plan de trabajo" : "el plan de trabajo";
   await registrarEvento({ propuestaId, actorId: datos.miId, actorRol: "egresado", tipo: "plan_enviado", descripcion: `Envió ${que} al asesor para revisión.`, referencia: "plan" });
   const plazo = datos.protocolo
     ? ` Dictamen a más tardar el ${fechaCorta(fechaLimiteDictamen(enviadoEn, { revision: { diasRevision: datos.protocolo.diasRevision, diasHabiles: datos.protocolo.diasHabiles } }))}.`
     : "";
   if (prop?.asesorId) {
-    await db.insert(notificaciones).values({ usuarioId: prop.asesorId, tipo: "plan_trabajo_enviado", mensaje: `El equipo de la propuesta #${prop.numero} envió ${que} para revisión.${plazo}` });
+    await db.insert(notificaciones).values({ usuarioId: prop.asesorId, tipo: "plan_trabajo_enviado", mensaje: `El equipo de la propuesta #${prop.id} envió ${que} para revisión.${plazo}` });
   }
   await notificarEquipo(propuestaId, "plan_trabajo_enviado", `Se envió al asesor ${que} de la propuesta #${prop?.numero ?? ""}.${plazo}`);
   revalidatePath("/egresado/plan");
@@ -435,8 +435,8 @@ export async function revisarPlanTrabajo(propuestaId: number, decision: "aprobar
     propuestaId,
     decision === "aprobar" ? "plan_trabajo_aprobado" : "plan_trabajo_observado",
     decision === "aprobar"
-      ? `El asesor aprobó ${datos.protocolo ? "el protocolo y el plan de trabajo" : "el plan de trabajo"} de la propuesta #${datos.propuesta.numero}.`
-      : `El asesor hizo observaciones ${datos.protocolo ? "al protocolo y el plan de trabajo" : "al plan de trabajo"} de la propuesta #${datos.propuesta.numero}: ${texto}`
+      ? `El asesor aprobó ${datos.protocolo ? "el protocolo y el plan de trabajo" : "el plan de trabajo"} de la propuesta #${datos.propuesta.id}.`
+      : `El asesor hizo observaciones ${datos.protocolo ? "al protocolo y el plan de trabajo" : "al plan de trabajo"} de la propuesta #${datos.propuesta.id}: ${texto}`
   );
   revalidatePath(`/asesor/propuestas/${propuestaId}`);
   return { success: true };

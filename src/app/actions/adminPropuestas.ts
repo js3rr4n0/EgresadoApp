@@ -129,7 +129,7 @@ export async function getCoordinadoresConEstadisticas(empresaId?: number | null,
         const proyectosDetalle = result.map((p) => ({
           id: p.id,
           numero: p.numero,
-          titulo: p.titulo || `Propuesta #${p.numero}`,
+          titulo: p.titulo || `Propuesta #${p.id}`,
           tipo: p.tipo,
           estado: p.estado,
           empresaId: p.empresaId,
@@ -228,7 +228,7 @@ export async function asignarPropuestaACoordinador(propuestaId: number, coordina
     await db.insert(notificaciones).values({
       usuarioId: coordinadorId,
       tipo: "asignacion_coordinador",
-      mensaje: `Se le ha asignado la propuesta "${propuesta.titulo || `Propuesta #${propuesta.numero}`}" del estudiante ${estNombre} para asignación de asesor.`,
+      mensaje: `Se le ha asignado la propuesta "${propuesta.titulo || `Propuesta #${propuesta.id}`}" del estudiante ${estNombre} para asignación de asesor.`,
       leida: false,
       creadoEn: new Date(),
     });

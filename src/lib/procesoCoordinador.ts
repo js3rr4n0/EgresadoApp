@@ -103,7 +103,12 @@ export const resultadoComentario = (tipo: string): ResultadoComentario =>
  * Texto de una solicitud de ajustes a la propuesta, desde el aviso que recibe el líder («Tu asesor designado ha
  * solicitado ajustes en tu propuesta #N: …»). null si el aviso es de otra propuesta.
  */
-export function textoAjustesPropuesta(mensaje: string, numero: number): string | null {
-  const prefijo = `Tu asesor designado ha solicitado ajustes en tu propuesta #${numero}: `;
-  return mensaje.startsWith(prefijo) ? mensaje.slice(prefijo.length).trim() || null : null;
+export function textoAjustesPropuesta(mensaje: string, ...numeros: number[]): string | null {
+  // Desde el 12-dic-2026 el aviso usa el número de la propuesta (su id); los avisos anteriores, el número interno del
+  // egresado. Se aceptan los dos.
+  for (const numero of numeros) {
+    const prefijo = `Tu asesor designado ha solicitado ajustes en tu propuesta #${numero}: `;
+    if (mensaje.startsWith(prefijo)) return mensaje.slice(prefijo.length).trim() || null;
+  }
+  return null;
 }

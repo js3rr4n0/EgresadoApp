@@ -326,9 +326,9 @@ export async function guardarRegistroPlan(
       });
       const [prop] = await db.select().from(registrosPlan).where(and(eq(registrosPlan.propuestaId, propuestaId), eq(registrosPlan.nodoId, nodoId), eq(registrosPlan.periodo, periodo)));
       const { propuestas } = await import("@/lib/schema");
-      const [p] = await db.select({ asesorId: propuestas.asesorId, numero: propuestas.numero }).from(propuestas).where(eq(propuestas.id, propuestaId));
+      const [p] = await db.select({ id: propuestas.id, asesorId: propuestas.asesorId, numero: propuestas.numero }).from(propuestas).where(eq(propuestas.id, propuestaId));
       if (p?.asesorId && prop) {
-        await db.insert(notificaciones).values({ usuarioId: p.asesorId, tipo: "registro_plan_enviado", mensaje: `Propuesta #${p.numero}: se envió el registro de "${nodo.titulo}" (período ${periodo}).` });
+        await db.insert(notificaciones).values({ usuarioId: p.asesorId, tipo: "registro_plan_enviado", mensaje: `Propuesta #${p.id}: se envió el registro de "${nodo.titulo}" (período ${periodo}).` });
       }
     }
     revalidatePath("/egresado/ejecucion");
@@ -500,8 +500,8 @@ export async function enviarInformeGeneral(propuestaId: number, periodo: number)
   await guardarInforme(propuestaId, periodo, null);
   await registrarEvento({ propuestaId, actorId: plan.miId, actorRol: "egresado", tipo: "informe_enviado", descripcion: `Envió el informe ${modoInforme === "unico" ? "" : "general "}del período ${periodo} al asesor.`, referencia: `informe:${periodo}` });
   const { propuestas } = await import("@/lib/schema");
-  const [p] = await db.select({ asesorId: propuestas.asesorId, numero: propuestas.numero }).from(propuestas).where(eq(propuestas.id, propuestaId));
-  if (p?.asesorId) await db.insert(notificaciones).values({ usuarioId: p.asesorId, tipo: "informe_plan_enviado", mensaje: `Propuesta #${p.numero}: el equipo envió el informe general del período ${periodo}.` });
+  const [p] = await db.select({ id: propuestas.id, asesorId: propuestas.asesorId, numero: propuestas.numero }).from(propuestas).where(eq(propuestas.id, propuestaId));
+  if (p?.asesorId) await db.insert(notificaciones).values({ usuarioId: p.asesorId, tipo: "informe_plan_enviado", mensaje: `Propuesta #${p.id}: el equipo envió el informe general del período ${periodo}.` });
   await notificarEquipo(propuestaId, "informe_plan_enviado", `Se envió al asesor el informe general del período ${periodo}.`);
   revalidatePath("/egresado/ejecucion");
   return { success: true };

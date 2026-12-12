@@ -427,8 +427,8 @@ export async function enviarSemanaActividades(propuestaId: number, declaraAutori
         usuarioId: prop.asesorId,
         tipo: "actividad_registrada",
         mensaje: semanasLote.length > 1
-          ? `El estudiante de la propuesta #${prop.numero} completó el envío de los ${nombreSemanas(semanasLote)} del Período ${grupo.periodo} para su revisión.`
-          : `El estudiante de la propuesta #${prop.numero} envió ${porEnviar.length} actividad${porEnviar.length > 1 ? "es" : ""} del Subperíodo ${grupo.semana} del Período ${grupo.periodo} para su revisión.`,
+          ? `El estudiante de la propuesta #${prop.id} completó el envío de los ${nombreSemanas(semanasLote)} del Período ${grupo.periodo} para su revisión.`
+          : `El estudiante de la propuesta #${prop.id} envió ${porEnviar.length} actividad${porEnviar.length > 1 ? "es" : ""} del Subperíodo ${grupo.semana} del Período ${grupo.periodo} para su revisión.`,
       });
     }
 

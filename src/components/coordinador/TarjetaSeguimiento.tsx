@@ -54,7 +54,7 @@ export default function TarjetaSeguimiento({ p, diasPlazo, enDetalle = false }: 
   const ultimoTexto = ultimo
     ? `Último ${ultimo.dias === 0 ? "hoy" : `hace ${ultimo.dias} día${ultimo.dias === 1 ? "" : "s"}`}, ${ultimo.destinatario === "asesor" ? "al asesor" : p.egresados.length > 1 ? "al equipo" : "al egresado"}`
     : null;
-  const nombreProceso = `${NOMBRE_MODALIDAD[p.tipo] ?? p.tipo} N.º ${p.numero} · ${p.egresados.join(", ")}`;
+  const nombreProceso = `${NOMBRE_MODALIDAD[p.tipo] ?? p.tipo} N.º ${p.id} · ${p.egresados.join(", ")}`;
 
   return (
     <article className={`rounded-xl border border-l-4 border-border bg-white p-4 shadow-sm ${CLASES_TONO[tono].franja}`}>
@@ -66,7 +66,7 @@ export default function TarjetaSeguimiento({ p, diasPlazo, enDetalle = false }: 
             <p className={`text-xs font-semibold ${p.finalizado || p.semaforo === "a_tiempo" ? "text-gray-700" : CLASES_TONO[tono].texto}`}>{p.finalizado ? "Impresión del documento final autorizada" : p.motivo}</p>
           </div>
           <p className="pt-1 text-[11px] font-bold uppercase tracking-wide text-gray-500">
-            {NOMBRE_MODALIDAD[p.tipo] ?? p.tipo} · N.º {p.numero} · Cohorte {p.cohorte}
+            {NOMBRE_MODALIDAD[p.tipo] ?? p.tipo} · N.º {p.id} · Cohorte {p.cohorte}
           </p>
           <h3 className="text-base font-bold leading-snug text-card-dark">{p.egresados.join(", ")}</h3>
           <p className="text-xs text-gray-700">{p.titulo}</p>
@@ -191,7 +191,7 @@ export default function TarjetaSeguimiento({ p, diasPlazo, enDetalle = false }: 
             propuestaId={p.id}
             proceso={nombreProceso}
             motivo={p.motivo}
-            textos={{ egresado: textoRecordatorio(p, "egresado", diasPlazo), asesor: textoRecordatorio(p, "asesor", diasPlazo) }}
+            textos={{ egresado: textoRecordatorio({ ...p, numero: p.id }, "egresado", diasPlazo), asesor: textoRecordatorio({ ...p, numero: p.id }, "asesor", diasPlazo) }}
             sugerido={primero === "asesor" ? "asesor" : "egresado"}
             equipo={p.egresados.length > 1}
             asesor={p.asesor}

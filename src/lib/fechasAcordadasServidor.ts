@@ -26,7 +26,7 @@ export async function fechasAcordadasAsesor(asesorId: number): Promise<FechaAcor
       informeId: informesPrimerContacto.id,
       acuerdos: informesPrimerContacto.acuerdos,
       propuestaId: propuestas.id,
-      numero: propuestas.numero,
+      numero: propuestas.id, // número de la propuesta, como en toda la app
       tipo: propuestas.tipo,
       titulo: propuestas.titulo,
       egresado: usuarios.nombreCompleto,

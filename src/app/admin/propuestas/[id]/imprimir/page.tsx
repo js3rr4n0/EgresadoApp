@@ -224,7 +224,7 @@ export default async function AdminPrintPropuestaPage({
                 DIAGRAMA DE GANTT — CRONOGRAMA DE EJECUCIÓN
               </h1>
               <p className="text-xs text-slate-800 font-bold leading-snug">
-                Propuesta #{propuesta.numero} — <span className="text-slate-900 font-extrabold">Título:</span> <span className="font-semibold italic text-slate-700">{propuesta.titulo || "Sin título especificado"}</span>
+                Propuesta #{propuesta.id} — <span className="text-slate-900 font-extrabold">Título:</span> <span className="font-semibold italic text-slate-700">{propuesta.titulo || "Sin título especificado"}</span>
               </p>
             </div>
 
@@ -243,7 +243,7 @@ export default async function AdminPrintPropuestaPage({
                 <span className="font-bold text-brand-red">{asesorName}</span>
               </p>
               <p className="pt-0.5 border-t border-slate-200 text-[9px] font-bold text-slate-600">
-                MODALIDAD: <span className="uppercase text-slate-900">{propuesta.tipo}</span> #{propuesta.numero}
+                MODALIDAD: <span className="uppercase text-slate-900">{propuesta.tipo}</span> #{propuesta.id}
               </p>
             </div>
           </div>
@@ -471,7 +471,7 @@ export default async function AdminPrintPropuestaPage({
             HOJA DE INSCRIPCIÓN DE TRABAJO DE GRADUACIÓN
           </h2>
           <p className="text-sm font-bold text-gray-500 uppercase tracking-widest mb-6">
-            MODALIDAD: {propuesta.tipo.toUpperCase()} (PROPUESTA #{propuesta.numero})
+            MODALIDAD: {propuesta.tipo.toUpperCase()} (PROPUESTA #{propuesta.id})
           </p>
 
           <div className="mb-8 p-4 bg-gray-50 border border-gray-300 rounded-lg max-w-xl mx-auto w-full text-center">
@@ -479,7 +479,7 @@ export default async function AdminPrintPropuestaPage({
               TÍTULO DE LA PROPUESTA:
             </p>
             <h3 className="text-base font-extrabold text-gray-900 uppercase leading-snug">
-              {propuesta.titulo || `Propuesta #${propuesta.numero}`}
+              {propuesta.titulo || `Propuesta #${propuesta.id}`}
             </h3>
           </div>
 

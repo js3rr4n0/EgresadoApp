@@ -245,7 +245,7 @@ export default async function EgresadoLandingPage() {
       {activeSubmittedProp && (
         <ResumenPropuestaEnviada
           propuestaId={activeSubmittedProp.id}
-          numero={activeSubmittedProp.numero}
+          numero={activeSubmittedProp.id}
           tipo={activeSubmittedProp.tipo}
           titulo={activeSubmittedProp.titulo}
           estado={estadoResumen.texto}
@@ -281,7 +281,7 @@ export default async function EgresadoLandingPage() {
         <section key={p.id} id={`rechazo-${p.id}`} className="rounded-2xl border border-brand-red/30 bg-red-50/60 p-6 space-y-4 scroll-mt-6">
           <div>
             <p className="text-xs font-bold uppercase tracking-wide text-brand-red">Propuesta rechazada por requisitos</p>
-            <h2 className="text-lg font-bold text-card-dark mt-1">{p.titulo || `Propuesta #${p.numero}`}</h2>
+            <h2 className="text-lg font-bold text-card-dark mt-1">{p.titulo || `Propuesta #${p.id}`}</h2>
             <p className="text-sm text-gray-700 mt-1">
               {rechazo
                 ? `${rechazo.funcion === "coordinador" ? "El coordinador" : "La administración"} la devolvió el ${fechaCortaSV(rechazo.fecha)} porque no cumple los requisitos previos para asignarla.`
@@ -302,7 +302,7 @@ export default async function EgresadoLandingPage() {
               <p className="text-xs text-gray-600">
                 Puedes modificarla (conserva todos sus datos) y enviarla de nuevo, o eliminarla. Al reenviarla vuelve a empezar desde la asignación.
               </p>
-              <AccionesPropuestaRechazada propuestaId={p.id} numero={p.numero} />
+              <AccionesPropuestaRechazada propuestaId={p.id} numero={p.id} />
             </>
           ) : (
             <p className="text-xs text-gray-600">El líder del equipo decide si la modifica o la elimina.</p>

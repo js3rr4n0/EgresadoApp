@@ -3,6 +3,8 @@
 // el egresado con la firma registrada en la empresa. La comparación es a simple vista; al terminar se marca «Firmas
 // verificadas» o se rechaza la propuesta con el motivo de la firma ya marcado.
 
+import { clasesBoton } from "@/components/ui/Boton";
+import Etiqueta from "@/components/ui/Etiqueta";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -30,7 +32,7 @@ function PersonaFirma({ p, rol }: { p: PersonaEmpresa; rol: string }) {
             <MediaZoomViewer url={p.firmaUrl} alt={`Firma de ${p.nombre}`} title={`Firma de ${p.nombre}`} isSignature />
           </div>
         ) : (
-          <p className="text-sm text-amber-800">Sin firma registrada. Pide a la empresa una muestra o regístrala en Gestión de Empresas.</p>
+          <p className="text-sm text-gray-700">Sin firma registrada. Pide a la empresa una muestra o regístrala en Gestión de Empresas.</p>
         )}
       </div>
     </div>
@@ -80,18 +82,16 @@ export default function VerificarFirmas({
         <button
           type="button"
           onClick={() => setAbierto(true)}
-          className="rounded-lg border border-brand-red px-3 py-1.5 text-xs font-bold text-brand-red hover:bg-red-50"
+          className={clasesBoton("secundario")}
         >
           Verificar firmas
         </button>
         {estado.verificada ? (
-          <span className="rounded-full border border-green-200 bg-green-50 px-2.5 py-0.5 text-xs font-bold text-green-800">
+          <Etiqueta tono="hecho">
             Firmas verificadas{estado.quien ? ` por ${estado.quien}` : ""}{estado.fecha ? ` el ${fechaCortaSV(estado.fecha)}` : ""}
-          </span>
+          </Etiqueta>
         ) : estado.cambioDespues ? (
-          <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800">
-            La carta cambió después de verificarla
-          </span>
+          <Etiqueta tono="accion">La carta cambió después de verificarla</Etiqueta>
         ) : (
           <span className="rounded-full border border-border bg-gray-50 px-2.5 py-0.5 text-xs font-bold text-gray-600">Firmas sin verificar</span>
         )}
@@ -125,7 +125,7 @@ export default function VerificarFirmas({
                   {firmantes.map((f) => <PersonaFirma key={f.id} p={f} rol="Firmante elegido por el egresado" />)}
                   {supervisor && <PersonaFirma p={supervisor} rol="Supervisor elegido por el egresado" />}
                   {sinSupervisor && (
-                    <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">El egresado indicó que no hay supervisor empresarial.</p>
+                    <p className="rounded-xl border border-estado-espera-borde bg-estado-espera-fondo px-4 py-3 text-sm text-estado-espera">El egresado indicó que no hay supervisor empresarial.</p>
                   )}
                   {firmantes.length === 0 && !supervisor && !sinSupervisor && (
                     <p className="text-sm text-muted">El egresado no eligió personas de la empresa (propuesta anterior a la selección de firmantes).</p>
@@ -138,7 +138,7 @@ export default function VerificarFirmas({
                   {estado.verificada && estado.fecha
                     ? `Verificadas por ${estado.quien ?? "—"} el ${fechaCortaSV(estado.fecha)} a las ${horaSV(estado.fecha)}`
                     : "Al marcarlas queda registrado quién y cuándo. No bloquea la asignación."}
-                  {error && <span className="block font-semibold text-brand-red mt-1">{error}</span>}
+                  {error && <span className="block font-semibold text-estado-urgente mt-1">{error}</span>}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {rechazo && (
@@ -149,7 +149,7 @@ export default function VerificarFirmas({
                       motivosIniciales={[{ clave: "firma" }]}
                       textoBoton="La firma no coincide: rechazar"
                       alRechazar={() => { setAbierto(false); router.refresh(); }}
-                      claseBoton="rounded-lg border border-brand-red px-4 py-2 text-sm font-bold text-brand-red hover:bg-red-50"
+                      claseBoton="rounded-lg border border-border px-4 py-2 text-sm font-bold text-gray-800 hover:bg-gray-50"
                     />
                   )}
                   {estado.verificada ? (
@@ -159,7 +159,7 @@ export default function VerificarFirmas({
                     </button>
                   ) : (
                     <button type="button" onClick={() => marcar(true)} disabled={guardando}
-                      className="rounded-lg bg-brand-red px-4 py-2 text-sm font-bold text-white hover:bg-brand-red-hover disabled:opacity-50">
+                      className="rounded-lg bg-identidad px-4 py-2 text-sm font-bold text-white hover:bg-identidad-hover disabled:opacity-50">
                       {guardando ? "Guardando..." : "Firmas verificadas"}
                     </button>
                   )}

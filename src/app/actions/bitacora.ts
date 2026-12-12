@@ -110,7 +110,7 @@ export async function getBitacoraAsesor(asesorId: number, filtro: FiltroBitacora
     return {
       success: true as const,
       asesor: { id: asesor.id, nombreCompleto: asesor.nombreCompleto },
-      egresados: props.map((p) => ({ propuestaId: p.id, tipo: p.tipo, numero: p.numero, nombreCompleto: p.egresadoNombre, carnet: p.carnet })),
+      egresados: props.map((p) => ({ propuestaId: p.id, tipo: p.tipo, numero: p.id, nombreCompleto: p.egresadoNombre, carnet: p.carnet })),
       ...(await consultarEventos(
         props.map((p) => p.id),
         filtro,

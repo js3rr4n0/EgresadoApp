@@ -269,7 +269,7 @@ export default function InformePrimerContactoClient({ informeData, propuesta, eg
               )}
             </div>
             <p className="text-xs text-muted">
-              Propuesta #{propuesta.numero} · {propuesta.titulo || "Trabajo de graduación"}
+              Propuesta #{propuesta.id} · {propuesta.titulo || "Trabajo de graduación"}
             </p>
           </div>
           <div className="text-right text-xs">

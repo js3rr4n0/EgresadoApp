@@ -380,7 +380,7 @@ export async function crearSolicitudCambioActividad(
       await db.insert(notificaciones).values({
         usuarioId: prop.asesorId,
         tipo: "solicitud_cambio_actividad",
-        mensaje: `El estudiante de la propuesta #${prop.numero} solicitó ${TIPO_TEXTO[datos.tipo]} del cronograma. Requiere su validación.`,
+        mensaje: `El estudiante de la propuesta #${prop.id} solicitó ${TIPO_TEXTO[datos.tipo]} del cronograma. Requiere su validación.`,
       });
     }
 

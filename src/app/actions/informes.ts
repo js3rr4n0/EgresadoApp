@@ -371,7 +371,7 @@ export async function enviarInformePrimerContacto(
         await db.insert(notificaciones).values({
           usuarioId: prop.egresadoId,
           tipo: "informe_primer_contacto_aprobado",
-          mensaje: `¡Felicidades! El Informe de Primer Contacto para la propuesta #${prop.numero} fue completado y el plan de trabajo ha sido validado por la empresa. Estado actualizado: Primer Contacto Completado.`,
+          mensaje: `¡Felicidades! El Informe de Primer Contacto para la propuesta #${prop.id} fue completado y el plan de trabajo ha sido validado por la empresa. Estado actualizado: Primer Contacto Completado.`,
         });
       } else if (resultadoValidacion === "con_modificaciones") {
         await db
@@ -385,7 +385,7 @@ export async function enviarInformePrimerContacto(
         await db.insert(notificaciones).values({
           usuarioId: prop.egresadoId,
           tipo: "informe_primer_contacto_modificaciones",
-          mensaje: `El supervisor empresarial solicitó ajustes en el plan de trabajo de tu propuesta #${prop.numero}. Revisa el apartado de observaciones.`,
+          mensaje: `El supervisor empresarial solicitó ajustes en el plan de trabajo de tu propuesta #${prop.id}. Revisa el apartado de observaciones.`,
         });
       } else if (resultadoValidacion === "rechazada") {
         await db
@@ -400,7 +400,7 @@ export async function enviarInformePrimerContacto(
         await db.insert(notificaciones).values({
           usuarioId: prop.egresadoId,
           tipo: "informe_primer_contacto_rechazado",
-          mensaje: `Tu propuesta #${prop.numero} ha sido rechazada por el supervisor empresarial. El Trabajo de Graduación entra en estado suspendido.`,
+          mensaje: `Tu propuesta #${prop.id} ha sido rechazada por el supervisor empresarial. El Trabajo de Graduación entra en estado suspendido.`,
         });
       }
     }

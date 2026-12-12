@@ -106,7 +106,7 @@ export async function propuestasPorRecibir(usuario: { id: number; rol: string },
         carreraId: g.carreraId,
         carrera: nombreCarrera(g.carreraId),
         estado: top ? estadoDe(top.p) : "sin_propuesta",
-        propuesta: top ? { numero: top.p.numero, tipo: top.p.tipo, titulo: top.p.titulo } : null,
+        propuesta: top ? { numero: top.p.id, tipo: top.p.tipo, titulo: top.p.titulo } : null,
         enGrupo: !!top?.grupo,
       };
     })

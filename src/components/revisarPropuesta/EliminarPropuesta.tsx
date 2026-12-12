@@ -35,7 +35,7 @@ export default function EliminarPropuesta({ propuestaId, numero, titulo, integra
       <button
         type="button"
         onClick={() => setAbierto(true)}
-        className="w-full py-2.5 rounded-xl border border-red-300 text-red-700 hover:bg-red-50 text-sm font-bold transition-colors"
+        className="w-full py-2.5 rounded-xl border border-border text-gray-700 hover:bg-gray-50 text-sm font-bold transition-colors"
       >
         Eliminar propuesta definitivamente
       </button>
@@ -49,8 +49,8 @@ export default function EliminarPropuesta({ propuestaId, numero, titulo, integra
                 <p className="text-sm text-muted mt-0.5">{titulo || "Sin título"}</p>
               </div>
               <div className="space-y-4 px-6 py-5">
-                <div className="rounded-lg border border-brand-red/30 bg-red-50 px-4 py-3 text-sm text-gray-800 space-y-1">
-                  <p className="font-bold text-brand-red">No se puede deshacer.</p>
+                <div className="rounded-lg border border-estado-urgente-borde bg-estado-urgente-fondo px-4 py-3 text-sm text-gray-800 space-y-1">
+                  <p className="font-bold text-estado-urgente">No se puede deshacer.</p>
                   <p>
                     Se borran la propuesta y todo lo relacionado: equipo, contenido, carta, solicitudes, historial y revisiones. Los documentos de
                     soporte de cada egresado no se borran.
@@ -66,7 +66,7 @@ export default function EliminarPropuesta({ propuestaId, numero, titulo, integra
                     value={justificacion}
                     onChange={(e) => setJustificacion(e.target.value)}
                     placeholder="Ej: propuesta duplicada por error; el equipo trabaja en la propuesta #2."
-                    className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-red"
+                    className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:border-identidad focus:ring-identidad/20"
                   />
                   <p className="text-xs text-muted mt-1">Mínimo {MIN_JUSTIFICACION_ELIMINAR} caracteres ({justificacion.trim().length}). La recibe el equipo.</p>
                 </div>
@@ -79,10 +79,10 @@ export default function EliminarPropuesta({ propuestaId, numero, titulo, integra
                     value={confirmacion}
                     onChange={(e) => setConfirmacion(e.target.value)}
                     autoComplete="off"
-                    className="w-full rounded-lg border border-border px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-red"
+                    className="w-full rounded-lg border border-border px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:border-identidad focus:ring-identidad/20"
                   />
                 </div>
-                {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+                {error && <p className="rounded-lg border border-estado-urgente-borde bg-estado-urgente-fondo px-3 py-2 text-sm text-estado-urgente">{error}</p>}
               </div>
               <div className="flex justify-end gap-3 border-t border-border px-6 py-4">
                 <button type="button" onClick={() => { setAbierto(false); setError(null); }} className="rounded-lg border border-border px-4 py-2 text-sm font-bold text-gray-700 hover:bg-gray-50">
@@ -92,7 +92,7 @@ export default function EliminarPropuesta({ propuestaId, numero, titulo, integra
                   type="button"
                   onClick={eliminar}
                   disabled={enviando || !listo}
-                  className="rounded-lg bg-brand-red px-4 py-2 text-sm font-bold text-white hover:bg-brand-red-hover disabled:opacity-50"
+                  className="rounded-lg bg-identidad px-4 py-2 text-sm font-bold text-white hover:bg-identidad-hover disabled:opacity-50"
                 >
                   {enviando ? "Eliminando..." : "Eliminar definitivamente"}
                 </button>

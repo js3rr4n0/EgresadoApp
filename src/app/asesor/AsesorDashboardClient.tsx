@@ -533,7 +533,7 @@ export default function AsesorDashboardClient({
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="font-extrabold text-sm sm:text-base leading-tight">
-                      Propuesta #{viewingPropuesta.numero}
+                      Propuesta #{viewingPropuesta.id}
                     </h3>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-white/20 text-white">
                       {getTipoLabel(viewingPropuesta.tipo)}

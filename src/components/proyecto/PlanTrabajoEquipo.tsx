@@ -204,7 +204,7 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
             {sucio && <span className="text-xs font-bold text-estado-atencion">Cambios sin guardar</span>}
           </div>
           <p className="text-sm text-muted mt-1">
-            Propuesta #{datos.propuesta.numero} · {datos.propuesta.titulo} · {equipoMultiple ? `equipo de ${equipo.length}` : "individual"}
+            Propuesta #{datos.propuesta.id} · {datos.propuesta.titulo} · {equipoMultiple ? `equipo de ${equipo.length}` : "individual"}
           </p>
           {prot?.fechaLimite && estado === "enviado" && (
             <p className="text-sm font-bold text-estado-accion mt-1">

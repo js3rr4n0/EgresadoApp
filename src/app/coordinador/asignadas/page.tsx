@@ -86,7 +86,7 @@ export default async function AsignadasPage({ searchParams }: { searchParams: Pr
                   <tr key={f.id} className="align-top hover:bg-gray-50/60">
                     <td className="max-w-[22rem] px-3 py-3">
                       <span className="block text-[11px] font-bold uppercase tracking-wide text-gray-500">
-                        {NOMBRE_MODALIDAD[f.tipo] ?? f.tipo} · N.º {f.numero}
+                        {NOMBRE_MODALIDAD[f.tipo] ?? f.tipo} · N.º {f.id}
                       </span>
                       <span className="block font-semibold text-gray-900">{f.titulo}</span>
                     </td>

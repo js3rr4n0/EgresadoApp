@@ -112,7 +112,7 @@ export default function InformeFinalEquipo({ datos, capitulo, base, exportar, ru
             <h1 className="text-xl font-bold text-card-dark">{etapa.nombre}</h1>
             <span className={`text-xs font-bold rounded-md px-2 py-0.5 ${estado === "aprobado" ? "bg-emerald-100 text-emerald-700" : estado === "entregado" ? "bg-blue-100 text-blue-800" : "bg-amber-100 text-amber-800"}`}>{ESTADO_INFORME[estado]}</span>
           </div>
-          <p className="text-sm text-muted mt-1">Propuesta #{plan.propuesta.numero} · {plan.propuesta.titulo}</p>
+          <p className="text-sm text-muted mt-1">Propuesta #{plan.propuesta.id} · {plan.propuesta.titulo}</p>
           <p className="text-xs text-muted mt-1">
             {enEquipo && (individual ? "Cada guardado queda como versión: puedes ver el historial y volver a una versión anterior." : "Todo el equipo redacta cualquier capítulo. Cada guardado queda como versión, con su autor: puedes ver el historial y volver a una versión anterior.")}
             {esAsesor && (etapa.revision.porCapitulo

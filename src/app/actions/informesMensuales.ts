@@ -257,7 +257,7 @@ export async function verificarCierrePeriodo(
         await db.insert(notificaciones).values({
           usuarioId: prop.asesorId,
           tipo: "periodo_cerrado",
-          mensaje: `El Período ${mesActual} de la propuesta #${prop.numero} cerró con la información registrada hasta la fecha límite.`,
+          mensaje: `El Período ${mesActual} de la propuesta #${prop.id} cerró con la información registrada hasta la fecha límite.`,
         });
       }
 
@@ -268,7 +268,7 @@ export async function verificarCierrePeriodo(
         await db.insert(notificaciones).values({
           usuarioId: prop.coordinadorId,
           tipo: "periodo_cerrado_coordinador",
-          mensaje: `El Período ${mesActual} de la propuesta #${prop.numero} cerró con ${actividadesPendientesMes} actividad(es) sin completar.${avanceTexto}`,
+          mensaje: `El Período ${mesActual} de la propuesta #${prop.id} cerró con ${actividadesPendientesMes} actividad(es) sin completar.${avanceTexto}`,
         });
       }
     }
@@ -709,7 +709,7 @@ export async function enviarInformeMensual(informeId: number) {
       await db.insert(notificaciones).values({
         usuarioId: prop.asesorId,
         tipo: "informe_mensual_enviado",
-        mensaje: `El estudiante de la propuesta #${prop.numero} envió el Informe #${informe.numero} para su revisión.`,
+        mensaje: `El estudiante de la propuesta #${prop.id} envió el Informe #${informe.numero} para su revisión.`,
       });
     }
 
@@ -833,7 +833,7 @@ export async function aprobarInformeMensual(informeId: number, comentario?: stri
       await db.insert(notificaciones).values({
         usuarioId: prop.coordinadorId,
         tipo: "informe_mensual_aprobado_coordinador",
-        mensaje: `El Informe #${informe.numero} de la propuesta #${prop.numero} fue aprobado por el asesor designado.`,
+        mensaje: `El Informe #${informe.numero} de la propuesta #${prop.id} fue aprobado por el asesor designado.`,
       });
     }
 

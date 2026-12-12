@@ -566,7 +566,7 @@ export async function getCasosEspeciales(periodoId: number, filtro: FiltroInform
     filas.push({
       propuestaId: p.id,
       diasRetrasoTecnico: hastaRetraso ? Math.round((Date.parse(hastaRetraso) - Date.parse(finTecnico)) / 86_400_000) : null,
-      numero: p.numero,
+      numero: p.id, // número de la propuesta (su id), como en toda la app
       titulo: p.titulo ?? "Sin título",
       modalidad: p.tipo,
       egresado: eg?.nombre ?? "—",

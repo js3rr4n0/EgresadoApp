@@ -120,7 +120,7 @@ export async function getPropuestasPendientesCoordinador() {
           id: row.propuesta.id,
           numero: row.propuesta.numero,
           tipo: row.propuesta.tipo,
-          titulo: row.propuesta.titulo || `Propuesta #${row.propuesta.numero}`,
+          titulo: row.propuesta.titulo || `Propuesta #${row.propuesta.id}`,
           fechaAprobacion: row.propuesta.fechaAprobacion || row.propuesta.enviadaEn,
           aprobada: !!row.propuesta.fechaAprobacion && !["enviada", "coordinador_asignado", "solicitud_asesor_enviada"].includes(row.propuesta.estado),
           estudiantes: estudiantesNombres,
@@ -483,7 +483,7 @@ export async function getPropuestasAsignadasCoordinador() {
           id: row.propuesta.id,
           numero: row.propuesta.numero,
           tipo: row.propuesta.tipo,
-          titulo: row.propuesta.titulo || `Propuesta #${row.propuesta.numero}`,
+          titulo: row.propuesta.titulo || `Propuesta #${row.propuesta.id}`,
           asesorNombre: row.asesor ? row.asesor.nombreCompleto : "Sin Asesor Asignado",
           estudiantes: estudiantesNombres,
           fechaInicio,
@@ -731,7 +731,7 @@ export async function solicitarBajaProyectoAsesor(propuestaId: number, motivo: s
     await db.insert(notificaciones).values({
       usuarioId: coordinadorTargetId,
       tipo: "solicitud_baja_proyecto",
-      mensaje: `El asesor de la propuesta #${prop.numero} (${prop.titulo || "Sin Título"}) ha solicitado DAR DE BAJA el proyecto.`,
+      mensaje: `El asesor de la propuesta #${prop.id} (${prop.titulo || "Sin Título"}) ha solicitado DAR DE BAJA el proyecto.`,
       leida: false,
       creadoEn: new Date(),
     });
@@ -788,7 +788,7 @@ export async function getSolicitudesBajaCoordinador() {
         return {
           id: r.solicitud.id,
           propuestaId: r.propuesta.id,
-          titulo: r.propuesta.titulo || `Propuesta #${r.propuesta.numero}`,
+          titulo: r.propuesta.titulo || `Propuesta #${r.propuesta.id}`,
           tipo: r.propuesta.tipo,
           asesorNombre: r.asesor.nombreCompleto,
           estudianteNombre: est?.nombreCompleto || "Estudiante",
@@ -958,7 +958,7 @@ export async function responderAsignacionCoordinador(
         await db.insert(notificaciones).values({
           usuarioId: admin.id,
           tipo: "coordinador_rechazo",
-          mensaje: `El coordinador ${coordNombre} NO aceptó la asignación de la propuesta #${propuesta.numero} (${propuesta.titulo || "Sin Título"}). La propuesta ha regresado a Pendiente de Revisión. ${motivoRechazo ? `Motivo: ${motivoRechazo}` : ""}`,
+          mensaje: `El coordinador ${coordNombre} NO aceptó la asignación de la propuesta #${propuesta.id} (${propuesta.titulo || "Sin Título"}). La propuesta ha regresado a Pendiente de Revisión. ${motivoRechazo ? `Motivo: ${motivoRechazo}` : ""}`,
           leida: false,
           creadoEn: new Date(),
         });

@@ -482,7 +482,7 @@ export async function solicitarAjustesPropuestaAsesor(propuestaId: number, obser
     });
 
     // Notify student
-    await notificarEquipo(prop.id, "observaciones_propuesta", `Tu asesor designado ha solicitado ajustes en tu propuesta #${prop.numero}: ${observaciones.trim()}`);
+    await notificarEquipo(prop.id, "observaciones_propuesta", `Tu asesor designado ha solicitado ajustes en tu propuesta #${prop.id}: ${observaciones.trim()}`);
 
     revalidatePath(`/asesor/propuestas/${propuestaId}`);
     revalidatePath(`/egresado/redactar`);
@@ -565,7 +565,7 @@ export async function aprobarPropuestaAsesor(propuestaId: number) {
     const { borradoresRevisionFicha } = await import("@/lib/schema");
     await db.delete(borradoresRevisionFicha).where(and(eq(borradoresRevisionFicha.propuestaId, propuestaId), inArray(borradoresRevisionFicha.ambito, ["propuesta", "cronograma"])));
 
-    await notificarEquipo(prop.id, "propuesta_aprobada", `¡Felicidades! Tu asesor designado ha aprobado tu plan de trabajo y propuesta #${prop.numero}.`);
+    await notificarEquipo(prop.id, "propuesta_aprobada", `¡Felicidades! Tu asesor designado ha aprobado tu plan de trabajo y propuesta #${prop.id}.`);
 
     revalidatePath(`/asesor/propuestas/${propuestaId}`);
     revalidatePath(`/asesor`);

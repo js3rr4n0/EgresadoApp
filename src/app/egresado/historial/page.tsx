@@ -116,7 +116,7 @@ export default async function HistorialEgresadoPage({ searchParams }: { searchPa
                 className={`rounded-lg border px-3 py-2 text-left text-xs ${activa ? "border-identidad bg-white text-identidad ring-1 ring-identidad" : "border-border bg-white text-gray-700 hover:bg-gray-50"}`}
               >
                 <span className="block font-bold">
-                  N.º {x.numero} · {MODALIDAD[x.tipo] ?? x.tipo}
+                  N.º {x.id} · {MODALIDAD[x.tipo] ?? x.tipo}
                 </span>
                 <span className="block text-[11px] text-gray-600">{estadoDe(x)}</span>
               </Link>
@@ -130,7 +130,7 @@ export default async function HistorialEgresadoPage({ searchParams }: { searchPa
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="min-w-0 space-y-1">
             <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">
-              Propuesta N.º {p.numero} · {MODALIDAD[p.tipo] ?? p.tipo}
+              Propuesta N.º {p.id} · {MODALIDAD[p.tipo] ?? p.tipo}
               {p.egresadoId !== session.userId ? " · Eres integrante del equipo" : ""}
             </p>
             <h2 id="propuesta-titulo" className="text-base font-bold text-card-dark">

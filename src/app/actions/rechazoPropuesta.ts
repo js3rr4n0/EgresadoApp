@@ -73,7 +73,7 @@ export async function rechazarPropuestaRequisitos(propuestaId: number, entrada: 
   await notificarEquipo(
     propuestaId,
     "propuesta_rechazada",
-    `Tu propuesta #${prop.numero} fue rechazada por ${quien} porque no cumple los requisitos previos (${lista}). Mensaje: "${e.mensaje}". Puedes modificarla y enviarla de nuevo.`,
+    `Tu propuesta #${prop.id} fue rechazada por ${quien} porque no cumple los requisitos previos (${lista}). Mensaje: "${e.mensaje}". Puedes modificarla y enviarla de nuevo.`,
   );
 
   revalidatePath("/admin/propuestas");
@@ -122,7 +122,7 @@ export async function eliminarPropuestaRechazada(propuestaId: number): Promise<{
   await db.delete(propuestas).where(eq(propuestas.id, propuestaId));
   if (otros.length) {
     await db.insert(notificaciones).values(
-      otros.map((usuarioId) => ({ usuarioId, tipo: "propuesta_eliminada", mensaje: `El líder eliminó la propuesta #${r.prop.numero} después de que fue rechazada por requisitos.` })),
+      otros.map((usuarioId) => ({ usuarioId, tipo: "propuesta_eliminada", mensaje: `El líder eliminó la propuesta #${r.prop.id} después de que fue rechazada por requisitos.` })),
     );
   }
   revalidatePath("/egresado");

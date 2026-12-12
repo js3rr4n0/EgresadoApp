@@ -93,8 +93,8 @@ export async function cuposAsesores(usuario: { id: number; rol: string }, period
       estado: estadoCupo(carga, cupo),
       todasLasCarreras: todas,
       procesos: [
-        ...c.map((x) => ({ propuestaId: x.id, numero: x.numero, titulo: x.titulo || `Propuesta #${x.numero}`, tipo: "en_curso" as const, estado: x.estado })),
-        ...p.map((x) => ({ propuestaId: x.id, numero: x.numero, titulo: x.titulo || `Propuesta #${x.numero}`, tipo: "pendiente" as const, estado: x.estado })),
+        ...c.map((x) => ({ propuestaId: x.id, numero: x.numero, titulo: x.titulo || `Propuesta #${x.id}`, tipo: "en_curso" as const, estado: x.estado })),
+        ...p.map((x) => ({ propuestaId: x.id, numero: x.numero, titulo: x.titulo || `Propuesta #${x.id}`, tipo: "pendiente" as const, estado: x.estado })),
       ],
     };
   };
