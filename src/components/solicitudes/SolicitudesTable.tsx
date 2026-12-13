@@ -1,10 +1,13 @@
 "use client";
 
 // Tabla de solicitudes de la administración: de empresa (en Gestión de Empresas) y de corrección de datos del
-// egresado (en Solicitudes). Se movió aquí desde admin/empresas/solicitudes.
+// egresado (en Solicitudes). Se movió aquí desde admin/empresas/solicitudes. VA7 (specs/VER_PROCESO_COORDINADOR_AJUSTES.md):
+// sistema de diseño; el estado con Etiqueta, los botones con clasesBoton y lo demás en neutros, sin verdes, ámbar ni azules.
 import { fechaCortaSV, horaSV } from "@/lib/fechasTexto";
 
 import { useState } from "react";
+import Etiqueta from "@/components/ui/Etiqueta";
+import { clasesBoton } from "@/components/ui/Boton";
 
 import { aprobarSolicitudEmpresa, rechazarSolicitudEmpresa } from "@/app/actions/solicitudes";
 import { MIN_MOTIVO, type DatosSolicitudCarta, type PersonaNueva } from "@/lib/personasCarta";
@@ -40,8 +43,8 @@ function DetalleCarta({ datos, empresa }: { datos: DatosSolicitudCarta; empresa?
       )}
       {datos.supervisorNuevo && <PersonaPropuesta p={datos.supervisorNuevo} rol="Supervisor nuevo" />}
       {datos.sinSupervisor && (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-amber-800">Sin supervisor empresarial</p>
+        <div className="rounded-lg border border-border bg-gray-50 px-4 py-3">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-gray-600">Sin supervisor empresarial</p>
           <p className="text-sm text-gray-800 whitespace-pre-wrap">{datos.sinSupervisor.motivo}</p>
         </div>
       )}
@@ -182,11 +185,11 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                 </td>
                 <td className="px-6 py-4">
                   {s.tipo === "nueva" && !data?.empresa?.targetEmpresaId ? (
-                    <span className="bg-red-50 text-brand-red border border-brand-red/20 px-2 py-1 rounded-md text-xs font-bold whitespace-nowrap">Empresa nueva</span>
+                    <span className="bg-gray-100 text-gray-700 border border-gray-200 px-2 py-1 rounded-md text-xs font-bold whitespace-nowrap">Empresa nueva</span>
                   ) : s.tipo === "carta" ? (
-                    <span className="bg-sky-50 text-sky-800 border border-sky-200 px-2 py-1 rounded-md text-xs font-bold whitespace-nowrap">Carta de aceptación</span>
+                    <span className="bg-gray-100 text-gray-700 border border-gray-200 px-2 py-1 rounded-md text-xs font-bold whitespace-nowrap">Carta de aceptación</span>
                   ) : s.tipo === "datos_alumno" ? (
-                    <span className="bg-amber-50 text-amber-800 border border-amber-200 px-2 py-1 rounded-md text-xs font-bold whitespace-nowrap">Datos del egresado</span>
+                    <span className="bg-gray-100 text-gray-700 border border-gray-200 px-2 py-1 rounded-md text-xs font-bold whitespace-nowrap">Datos del egresado</span>
                   ) : (
                     <span className="bg-gray-100 text-gray-700 border border-gray-200 px-2 py-1 rounded-md text-xs font-bold whitespace-nowrap">
                       {data?.supervisor && !data?.empresa?.nombre ? "Supervisor nuevo" : "Actualización de datos"}
@@ -200,7 +203,7 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                       <div className="font-bold text-foreground">{s.empresaTarget || "Empresa nueva en revisión"}</div>
                       <div className="text-xs text-muted">{resumenCarta(data)}</div>
                       {!s.empresaTarget && data?.solicitudEmpresaId && s.estado === "pendiente" && (
-                        <div className="text-xs font-semibold text-sky-800">Se aprueba junto con la empresa nueva.</div>
+                        <div className="text-xs font-semibold text-gray-600">Se aprueba junto con la empresa nueva.</div>
                       )}
                     </div>
                   ) : s.tipo === "datos_alumno" ? (
@@ -226,15 +229,15 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                   )}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">
-                  {s.estado === "pendiente" && <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800 border border-amber-300">Pendiente</span>}
-                  {s.estado === "aprobada" && <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">Aprobada</span>}
-                  {s.estado === "rechazada" && <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-extrabold bg-rose-100 text-rose-800 border border-rose-300">Rechazada</span>}
+                  {s.estado === "pendiente" && <Etiqueta tono="accion">Pendiente</Etiqueta>}
+                  {s.estado === "aprobada" && <Etiqueta tono="hecho">Aprobada</Etiqueta>}
+                  {s.estado === "rechazada" && <Etiqueta tono="cerrado">Rechazada</Etiqueta>}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-right">
                   <div className="flex items-center justify-end gap-2">
                     <button
                       onClick={() => setViewDetails(s)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl border border-slate-200 transition-all shadow-xs"
+                      className={clasesBoton("secundario")}
                       title="Ver Detalles"
                     >
                       <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -248,7 +251,7 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                         <button
                           onClick={() => handleApprove(s.id)}
                           disabled={loadingId === s.id}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-all shadow-xs disabled:opacity-50 active:scale-95"
+                          className={clasesBoton("secundario")}
                         >
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
@@ -258,7 +261,7 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                         <button
                           onClick={() => setRejectingId(s.id)}
                           disabled={loadingId === s.id}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs rounded-xl border border-rose-200 transition-all shadow-xs disabled:opacity-50 active:scale-95"
+                          className={clasesBoton("secundario")}
                         >
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
@@ -288,8 +291,8 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
             </p>
           </div>
           {aprobandoSinSup.datos?.sinSupervisor?.motivo && (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-amber-800">Motivo del egresado</p>
+            <div className="rounded-lg border border-border bg-gray-50 px-4 py-3">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-gray-600">Motivo del egresado</p>
               <p className="text-sm text-gray-800 whitespace-pre-wrap">{aprobandoSinSup.datos.sinSupervisor.motivo}</p>
             </div>
           )}
@@ -301,21 +304,21 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
               rows={4}
               maxLength={1000}
               placeholder="Por ejemplo: la empresa no cuenta con personal para supervisar; el asesor hará el seguimiento directo y la jefatura firmó la carta."
-              className="mt-1 w-full px-3 py-2 border border-border rounded-lg resize-none focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red text-sm"
+              className="mt-1 w-full px-3 py-2 border border-border rounded-lg resize-none focus:border-identidad focus:outline-none text-sm"
             />
-            <span className={`block text-[11px] mt-1 ${mensajeSinSup.trim().length < MIN_MOTIVO ? "text-amber-800" : "text-gray-500"}`}>
+            <span className={`block text-[11px] mt-1 ${mensajeSinSup.trim().length < MIN_MOTIVO ? "text-estado-atencion" : "text-gray-500"}`}>
               {mensajeSinSup.trim().length < MIN_MOTIVO
                 ? `Mínimo ${MIN_MOTIVO} caracteres (llevas ${mensajeSinSup.trim().length}).`
                 : `${mensajeSinSup.trim().length} caracteres.`}
             </span>
           </label>
           <div className="flex justify-end gap-3">
-            <button type="button" onClick={() => setAprobandoSinSup(null)} className="px-4 py-2 border border-border rounded-lg font-bold text-sm">Cancelar</button>
+            <button type="button" onClick={() => setAprobandoSinSup(null)} className={clasesBoton("secundario")}>Cancelar</button>
             <button
               type="button"
               onClick={handleApproveSinSupervisor}
               disabled={loadingId === aprobandoSinSup.id || mensajeSinSup.trim().length < MIN_MOTIVO}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              className={clasesBoton("principal")}
             >
               {loadingId === aprobandoSinSup.id ? "Procesando..." : "Aprobar con este mensaje"}
             </button>
@@ -335,11 +338,11 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
             onChange={e => setRejectReason(e.target.value)}
             placeholder="Motivo del rechazo..."
             rows={3}
-            className="w-full px-3 py-2 border border-border rounded-lg mb-4 resize-none focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red"
+            className="w-full px-3 py-2 border border-border rounded-lg mb-4 resize-none focus:border-identidad focus:outline-none"
           />
           <div className="flex justify-end gap-3">
-            <button onClick={() => setRejectingId(null)} className="px-4 py-2 border border-border rounded-lg font-bold text-sm">Cancelar</button>
-            <button onClick={() => handleReject(rejectingId)} disabled={loadingId === rejectingId} className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-bold text-sm">
+            <button onClick={() => setRejectingId(null)} className={clasesBoton("secundario")}>Cancelar</button>
+            <button onClick={() => handleReject(rejectingId)} disabled={loadingId === rejectingId} className={clasesBoton("principal")}>
               {loadingId === rejectingId ? "Procesando..." : "Confirmar Rechazo"}
             </button>
           </div>
@@ -392,14 +395,14 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                       </div>
 
                       {/* AFTER */}
-                      <div className="bg-emerald-50/50 border border-emerald-200 rounded-xl p-4 space-y-3">
-                        <h5 className="font-bold text-xs uppercase tracking-wider text-emerald-700 mb-2 border-b border-emerald-200 pb-1">
+                      <div className="bg-white border border-gray-300 rounded-xl p-4 space-y-3">
+                        <h5 className="font-bold text-xs uppercase tracking-wider text-gray-700 mb-2 border-b border-border pb-1">
                           Cambios Propuestos (Después)
                         </h5>
                         <div>
-                          <span className="font-bold text-xs text-emerald-800 block">Nombre Completo Solicitado:</span>
+                          <span className="font-bold text-xs text-gray-600 block">Nombre Completo Solicitado:</span>
                           {nombreChanged ? (
-                            <span className="font-bold text-emerald-900 bg-emerald-100 px-2 py-0.5 rounded text-sm">
+                            <span className="font-bold text-gray-900 bg-gray-100 px-2 py-0.5 rounded text-sm">
                               {nuevos.nombreCompleto}
                             </span>
                           ) : (
@@ -407,9 +410,9 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                           )}
                         </div>
                         <div>
-                          <span className="font-bold text-xs text-emerald-800 block">Carnet Solicitado:</span>
+                          <span className="font-bold text-xs text-gray-600 block">Carnet Solicitado:</span>
                           {carnetChanged ? (
-                            <span className="font-bold text-emerald-900 bg-emerald-100 px-2 py-0.5 rounded text-sm">
+                            <span className="font-bold text-gray-900 bg-gray-100 px-2 py-0.5 rounded text-sm">
                               {nuevos.carnet}
                             </span>
                           ) : (
@@ -419,11 +422,11 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                       </div>
                     </div>
 
-                    <div className="bg-amber-50/50 border border-amber-200 rounded-xl p-4">
-                      <h5 className="font-bold text-xs uppercase tracking-wider text-amber-800 mb-1">
+                    <div className="bg-gray-50 border border-border rounded-xl p-4">
+                      <h5 className="font-bold text-xs uppercase tracking-wider text-gray-600 mb-1">
                         Justificación del Egresado
                       </h5>
-                      <p className="text-xs text-amber-900 whitespace-pre-wrap">
+                      <p className="text-xs text-gray-800 whitespace-pre-wrap">
                         {viewDetails.datos?.justificacion || "Sin justificación especificada"}
                       </p>
                     </div>
@@ -433,16 +436,16 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
             ) : (
               <>
                 {viewDetails.cartaVinculada && (
-                  <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-4 space-y-3">
-                    <h4 className="font-bold text-sky-900">Firmantes y supervisor de la carta, que se aprueban con la empresa</h4>
+                  <div className="rounded-xl border border-border bg-gray-50 p-4 space-y-3">
+                    <h4 className="font-bold text-gray-900">Firmantes y supervisor de la carta, que se aprueban con la empresa</h4>
                     <DetalleCarta datos={viewDetails.cartaVinculada} empresa={viewDetails.datos?.empresa?.nombre} />
                     {viewDetails.cartaVinculada.sinSupervisor && (
-                      <p className="text-xs text-sky-900">«Sin supervisor empresarial» se aprueba aparte, con su mensaje, después de aprobar la empresa.</p>
+                      <p className="text-xs text-gray-700">«Sin supervisor empresarial» se aprueba aparte, con su mensaje, después de aprobar la empresa.</p>
                     )}
                   </div>
                 )}
                 <div>
-                  <h4 className="font-bold text-brand-red border-b border-border pb-1 mb-4">Datos de la Empresa</h4>
+                  <h4 className="font-bold text-gray-900 border-b border-border pb-1 mb-4">Datos de la Empresa</h4>
                   
                   {viewDetails.tipo === "actualizacion" ? (
                     (() => {
@@ -489,7 +492,7 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                                       <button
                                         type="button"
                                         onClick={() => handleViewMap(oldMapUrl)}
-                                        className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded text-xs font-bold border border-blue-200"
+                                        className={clasesBoton("secundario")}
                                       >
                                         Ver Mapa Actual (Viejo)
                                       </button>
@@ -504,7 +507,7 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                                       <button
                                         type="button"
                                         onClick={() => handleViewOrganigrama(oldOrgUrl)}
-                                        className="inline-flex items-center gap-1.5 px-3 py-1 bg-purple-50 text-purple-700 hover:bg-purple-100 rounded text-xs font-bold border border-purple-200"
+                                        className={clasesBoton("secundario")}
                                       >
                                         Ver Organigrama Actual (Viejo)
                                       </button>
@@ -528,13 +531,13 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                                 </div>
 
                                 {/* AFTER */}
-                                <div className="bg-emerald-50/50 border border-emerald-100 rounded-lg p-4 space-y-3">
-                                  <h5 className="font-bold text-xs uppercase tracking-wider text-emerald-600 mb-2 border-b border-emerald-200 pb-1">Cambios Propuestos (Después)</h5>
+                                <div className="bg-white border border-gray-300 rounded-lg p-4 space-y-3">
+                                  <h5 className="font-bold text-xs uppercase tracking-wider text-gray-700 mb-2 border-b border-border pb-1">Cambios Propuestos (Después)</h5>
                                   <div><span className="font-bold">Nombre:</span> {viewDetails.datos.empresa.nombre}</div>
                                   <div><span className="font-bold">Área:</span> {viewDetails.datos.empresa.area}</div>
                                   <div>
                                     <span className="font-bold block mb-1">Dirección:</span>
-                                    <div className={`text-xs p-1 rounded ${dirChanged ? 'bg-emerald-100 text-emerald-900 font-bold' : ''}`}>
+                                    <div className={`text-xs p-1 rounded ${dirChanged ? 'bg-gray-100 text-gray-900 font-bold' : ''}`}>
                                       {newDireccion || "Sin dirección"}
                                     </div>
                                   </div>
@@ -546,15 +549,11 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                                         <button
                                           type="button"
                                           onClick={() => handleViewMap(newMapUrl)}
-                                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-bold border transition ${
-                                            mapChanged 
-                                              ? 'bg-emerald-600 text-white hover:bg-emerald-700 border-emerald-700 shadow-sm' 
-                                              : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border-emerald-200'
-                                          }`}
+                                          className={clasesBoton("secundario")}
                                         >
                                           Ver Mapa Propuesto (Nuevo)
                                         </button>
-                                        {mapChanged && <span className="text-[10px] bg-emerald-200 text-emerald-900 px-1.5 py-0.5 rounded font-extrabold">Modificado</span>}
+                                        {mapChanged && <span className="text-[10px] bg-gray-200 text-gray-800 px-1.5 py-0.5 rounded font-extrabold">Modificado</span>}
                                       </div>
                                     ) : (
                                       <span className="text-xs text-slate-400 italic">Sin mapa propuesto</span>
@@ -568,11 +567,11 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                                         <button
                                           type="button"
                                           onClick={() => handleViewOrganigrama(newOrgUrl)}
-                                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-bold border transition bg-purple-600 text-white hover:bg-purple-700 border-purple-700 shadow-sm"
+                                          className={clasesBoton("secundario")}
                                         >
                                           Ver Organigrama Propuesto (Nuevo)
                                         </button>
-                                        <span className="text-[10px] bg-purple-200 text-purple-900 px-1.5 py-0.5 rounded font-extrabold">Nuevo Adjunto</span>
+                                        <span className="text-[10px] bg-gray-200 text-gray-800 px-1.5 py-0.5 rounded font-extrabold">Nuevo Adjunto</span>
                                       </div>
                                     ) : (
                                       <span className="text-xs text-slate-400 italic">Sin cambios de organigrama</span>
@@ -581,13 +580,13 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
 
                                   <div>
                                     <span className="font-bold block mb-1">Descripción:</span>
-                                    <div className="bg-white p-2 rounded border border-emerald-50 whitespace-pre-wrap max-h-32 overflow-y-auto text-xs">
+                                    <div className="bg-white p-2 rounded border border-border whitespace-pre-wrap max-h-32 overflow-y-auto text-xs">
                                       {viewDetails.datos.empresa.descripcion || "Sin descripción"}
                                     </div>
                                   </div>
                                   <div>
                                     <span className="font-bold block mb-1">Antecedentes:</span>
-                                    <div className="bg-white p-2 rounded border border-emerald-50 whitespace-pre-wrap max-h-32 overflow-y-auto text-xs">
+                                    <div className="bg-white p-2 rounded border border-border whitespace-pre-wrap max-h-32 overflow-y-auto text-xs">
                                       {viewDetails.datos.empresa.antecedentes || "Sin antecedentes"}
                                     </div>
                                   </div>
@@ -617,7 +616,7 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                           <button
                             type="button"
                             onClick={() => handleViewMap(viewDetails.datos.empresa.mapaUrl)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded text-xs font-bold shadow-sm"
+                            className={clasesBoton("secundario")}
                           >
                             Abrir Ubicación en Mapa GPS
                           </button>
@@ -632,7 +631,7 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                           <button
                             type="button"
                             onClick={() => handleViewOrganigrama(viewDetails.datos.empresa.organigramaUrl)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 text-white hover:bg-purple-700 rounded text-xs font-bold shadow-sm"
+                            className={clasesBoton("secundario")}
                           >
                             Ver Organigrama Adjunto
                           </button>
@@ -658,7 +657,7 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                 </div>
                 
                 <div>
-                  <h4 className="font-bold text-brand-red border-b border-border pb-1 mb-2">Datos del Supervisor</h4>
+                  <h4 className="font-bold text-gray-900 border-b border-border pb-1 mb-2">Datos del Supervisor</h4>
                   
                   {viewDetails.tipo === "actualizacion" ? (
                     (() => {
@@ -688,8 +687,8 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                           </div>
 
                           {/* AFTER */}
-                          <div className="bg-emerald-50/50 border border-emerald-100 rounded-lg p-4 space-y-3">
-                            <h5 className="font-bold text-xs uppercase tracking-wider text-emerald-600 mb-2">
+                          <div className="bg-white border border-gray-300 rounded-lg p-4 space-y-3">
+                            <h5 className="font-bold text-xs uppercase tracking-wider text-gray-700 mb-2">
                               {targetSupervisor ? "Cambios Propuestos (Después)" : "Nuevo Supervisor A Registrar"}
                             </h5>
                             <div><span className="font-bold">Título:</span> {viewDetails.datos.supervisor?.titulo || "N/A"}</div>
@@ -728,7 +727,7 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                     setViewDetails(null);
                     setRejectingId(id);
                   }}
-                  className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs rounded-xl border border-rose-200 transition-all shadow-xs"
+                  className={clasesBoton("secundario")}
                 >
                   Rechazar Solicitud
                 </button>
@@ -738,7 +737,7 @@ export default function SolicitudesTable({ solicitudes, allEmpresas = [], allSuc
                     setViewDetails(null);
                     await handleApprove(id);
                   }}
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-all shadow-xs"
+                  className={clasesBoton("principal")}
                 >
                   Aprobar Solicitud
                 </button>

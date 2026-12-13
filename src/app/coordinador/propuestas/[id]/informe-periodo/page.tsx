@@ -8,5 +8,5 @@ export default async function InformePeriodoCoordinadorPage({ params, searchPara
   const { periodo, de } = await searchParams;
   const pId = Number(id);
   if (!Number.isInteger(pId) || !(await puedeVerProceso(pId))) notFound();
-  return <InformePeriodoProyecto propuestaId={pId} periodo={Number(periodo ?? 1)} de={de ?? "general"} volver={`/coordinador/seguimiento/${pId}?pestana=documentos`} />;
+  return <InformePeriodoProyecto propuestaId={pId} periodo={Number(periodo ?? 1)} de={de ?? "general"} volver={`/coordinador/seguimiento/${pId}?pestana=expediente`} />;
 }

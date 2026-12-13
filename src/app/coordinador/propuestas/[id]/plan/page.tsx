@@ -8,9 +8,9 @@ export default async function PlanCoordinadorPage({ params }: { params: Promise<
   const { id } = await params;
   const pId = Number(id);
   if (!Number.isInteger(pId) || !(await puedeVerProceso(pId))) notFound();
-  const volver = `/coordinador/seguimiento/${pId}?pestana=documentos`;
+  const volver = `/coordinador/seguimiento/${pId}?pestana=expediente`;
   const res = await getDocumentoProtocolo(pId);
-  if (res.success) return <DocumentoInformeFinalVista doc={res.documento} volver={volver} volverTexto="Volver a los documentos" word={`/api/protocolo/${pId}/word`} />;
+  if (res.success) return <DocumentoInformeFinalVista doc={res.documento} volver={volver} volverTexto="Volver al expediente" word={`/api/protocolo/${pId}/word`} />;
   // Sin protocolo en la ficha: el plan de trabajo se ve en la pestaña Cronograma del proceso
   return <p className="p-8 text-center text-sm text-gray-600">{res.error} El plan de trabajo está en la pestaña «Cronograma» del proceso.</p>;
 }

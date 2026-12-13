@@ -19,7 +19,7 @@ export default function DocumentoInformeFinalVista({ doc, volver, word, volverTe
       {impresion && !impresion.autorizada && <CapaMarcaAgua />}
       {impresion && <AvisoImpresion estado={impresion} />}
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <Link href={volver} className="text-sm text-gray-500 hover:text-brand-red">← {volverTexto}</Link>
+        <Link href={volver} className="text-sm text-gray-600 hover:text-identidad">← {volverTexto}</Link>
         <div className="flex items-center gap-2">
           <span className="text-xs text-muted">
             {doc.estado === "redactando" ? "Vista previa: todavía no entregado" : `Versión ${doc.estado === "aprobado" ? "aprobada" : "entregada"}${doc.huella ? ` · huella ${doc.huella.slice(0, 12)}…` : ""}`}

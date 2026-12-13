@@ -11,8 +11,12 @@ import { fechaCortaSV } from "@/lib/fechasTexto";
 import { estadoFechaAcordada, fechasAcordadas, leerAcuerdos } from "@/lib/acuerdosPrimerContacto";
 import { db } from "@/lib/db";
 import {
+  actividades,
   bitacoraEventos,
+  carreras,
   cartasAceptacion,
+  empresas,
+  evidenciasInformePrimerContacto,
   documentosPropuesta,
   historialEstados,
   informesFinalesFicha,
@@ -22,8 +26,10 @@ import {
   informesVisita,
   planesTrabajo,
   propuestas,
+  supervisores,
   usuarios,
 } from "@/lib/schema";
+import { trabajaSinSupervisor } from "@/lib/constanciaSinSupervisorServidor";
 import { getSession } from "@/lib/session";
 import { fichaDePropuesta } from "@/lib/fichas/fichaDePropuesta";
 import { esEtapaInformeFinal, esEtapaProtocolo } from "@/lib/fichas/tipos";
@@ -203,7 +209,7 @@ export async function documentosDelProceso(propuestaId: number, etapas: EtapaTra
   // VP4 (specs/VER_PROGRESO_ASESOR.md): el primer contacto va en las tres modalidades, igual que en pasantía.
   ejecucion.push(
     contacto?.estado === "enviado"
-      ? { clave: "primer_contacto", nombre: "Informe de primer contacto", estado: "Enviado", tono: "hecho", fecha: iso(contacto.enviadoEn), queFecha: "Enviado", abrir: null, nota: "Lo registra el asesor con el supervisor; el paso queda en el Histórico." }
+      ? { clave: "primer_contacto", nombre: "Informe de primer contacto", estado: "Enviado", tono: "hecho", fecha: iso(contacto.enviadoEn), queFecha: "Enviado", abrir: null, nota: "Se lee en la pestaña «Primer contacto»." }
       : contacto?.estado === "borrador"
         ? { ...pendiente("primer_contacto", "Informe de primer contacto", iso(contacto.fechaLimite)?.slice(0, 10), hoy), estado: "En borrador" }
         : prop.supervisorId
@@ -419,4 +425,86 @@ export async function historicoDelProceso(propuestaId: number, opciones: { paraE
     });
   }
   return lista.sort((a, b) => b.fecha.localeCompare(a.fecha));
+}
+
+// ───────────── Primer contacto (VA3, specs/VER_PROCESO_COORDINADOR_AJUSTES.md) ─────────────
+
+/** Fecha acordada con el supervisor (visita o carta), con su estado a hoy. */
+export interface FechaAcordadaProceso {
+  clave: string;
+  nombre: string;
+  fecha: string;
+  decision: string;
+  estado: string;
+  tono: Tono;
+}
+
+/** Datos del informe enviado, con la forma que usa el componente del asesor. */
+export interface PrimerContactoEnviado {
+  tipo: "enviado";
+  /* eslint-disable @typescript-eslint/no-explicit-any -- filas de la base, como las pasa la página del asesor */
+  informe: any;
+  propuesta: { id: number; tipo: string; titulo: string | null };
+  egresado: { nombreCompleto: string } | null;
+  supervisor: any;
+  empresa: any;
+  carrera: { nombre: string } | null;
+  actividades: any[];
+  evidencias: any[];
+  /* eslint-enable @typescript-eslint/no-explicit-any */
+  fechas: FechaAcordadaProceso[];
+}
+
+export type PrimerContactoProceso =
+  | PrimerContactoEnviado
+  | { tipo: "no_aplica"; motivo: string }
+  | { tipo: "sin_enviar"; borrador: boolean; fechaLimite: string | null };
+
+/**
+ * VA3: el informe de primer contacto para la coordinación. Solo lee: nunca crea el informe ni su plazo (eso lo hace la
+ * página del asesor). Respuesta 2 del 13-dic-2026: se muestra cuando el asesor ya lo envió; antes, solo un mensaje.
+ * Un informe anulado se muestra igual que uno enviado, con su etiqueta.
+ */
+export async function primerContactoDelProceso(propuestaId: number): Promise<PrimerContactoProceso> {
+  const [[prop], [informe]] = await Promise.all([
+    db.select().from(propuestas).where(eq(propuestas.id, propuestaId)),
+    db.select().from(informesPrimerContacto).where(eq(informesPrimerContacto.propuestaId, propuestaId)),
+  ]);
+  if (!prop) return { tipo: "no_aplica", motivo: "No se encontró la propuesta." };
+  if (!informe || informe.estado === "borrador") {
+    // Igual que la fila del Expediente: sin informe y sin supervisor, no aplica.
+    if (!informe && !prop.supervisorId) {
+      const validado = await trabajaSinSupervisor(propuestaId);
+      return { tipo: "no_aplica", motivo: `Trabaja sin supervisor empresarial${validado ? ", validado por la administración" : ""}. El informe de primer contacto se hace con el supervisor.` };
+    }
+    return { tipo: "sin_enviar", borrador: !!informe, fechaLimite: iso(informe?.fechaLimite)?.slice(0, 10) ?? null };
+  }
+  const pasantia = prop.tipo === "pasantia";
+  const [[egresado], [supervisor], [empresa], acts, evidencias] = await Promise.all([
+    db.select({ nombreCompleto: usuarios.nombreCompleto, carreraId: usuarios.carreraId }).from(usuarios).where(eq(usuarios.id, prop.egresadoId)),
+    db.select().from(supervisores).where(eq(supervisores.id, informe.supervisorId)),
+    prop.empresaId ? db.select().from(empresas).where(eq(empresas.id, prop.empresaId)) : Promise.resolve([]),
+    pasantia ? db.select().from(actividades).where(eq(actividades.propuestaId, propuestaId)).orderBy(actividades.periodo, actividades.semana, actividades.numero) : Promise.resolve([]),
+    db.select().from(evidenciasInformePrimerContacto).where(eq(evidenciasInformePrimerContacto.informeId, informe.id)).orderBy(evidenciasInformePrimerContacto.id),
+  ]);
+  const [carrera] = egresado?.carreraId ? await db.select({ nombre: carreras.nombre }).from(carreras).where(eq(carreras.id, egresado.carreraId)) : [];
+  const hoy = hoyISOElSalvador();
+  const fechas = informe.estado === "enviado" && informe.acuerdos
+    ? fechasAcordadas(leerAcuerdos(informe.acuerdos)).map((f) => {
+        const e = estadoFechaAcordada(f, hoy);
+        return { clave: f.clave, nombre: f.nombre, fecha: f.fecha, decision: f.decision, estado: f.hechaEn ? `Hecha el ${fechaCortaSV(f.hechaEn)}` : e.estado, tono: e.tono };
+      })
+    : [];
+  return {
+    tipo: "enviado",
+    informe,
+    propuesta: { id: prop.id, tipo: prop.tipo, titulo: prop.titulo },
+    egresado: egresado ? { nombreCompleto: egresado.nombreCompleto } : null,
+    supervisor: supervisor ?? null,
+    empresa: empresa ?? null,
+    carrera: carrera ?? null,
+    actividades: acts,
+    evidencias,
+    fechas,
+  };
 }

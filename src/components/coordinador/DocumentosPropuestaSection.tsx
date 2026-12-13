@@ -154,7 +154,7 @@ export default function DocumentosPropuestaSection({
   if (idValido && loading) {
     return (
       <div className="p-8 bg-slate-50 rounded-2xl border border-slate-200 text-center space-y-3">
-        <div className="w-8 h-8 border-3 border-brand-red border-t-transparent rounded-full animate-spin mx-auto" />
+        <div className="w-8 h-8 border-3 border-gray-400 border-t-transparent rounded-full animate-spin mx-auto" />
         <p className="text-xs font-bold text-slate-600">Cargando estado de documentos de la propuesta...</p>
       </div>
     );

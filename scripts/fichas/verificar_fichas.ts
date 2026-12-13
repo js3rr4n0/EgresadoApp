@@ -77,7 +77,7 @@ import { ID_CARTA_PRESENTACION, informeFinalNuevo as informeFinalInv, informeFin
 import { leerConfigRevision as leerConfigRevisionR3, OBSERVACIONES_PRODUCTOS } from "../../src/lib/revision/configRevision";
 import { lotesDeRevision, nombreLote, subperiodoPlanificado, subperiodosDelPeriodo } from "../../src/lib/revision/lotesRegistros";
 import { seOfreceEn, sedesPorCarrera } from "../../src/lib/carrerasSedes";
-import { EVENTOS_COMENTARIO, PESTANAS_PROCESO, informesPasantia, leerFiltroHistorico, leerPestana, resultadoComentario, textoAjustesPropuesta } from "../../src/lib/procesoCoordinador";
+import { EVENTOS_COMENTARIO, PESTANAS_PROCESO, avisoPropuestaSinProceso, informesPasantia, leerFiltroHistorico, leerPestana, respuestasDeInforme, resultadoComentario, textoAjustesPropuesta } from "../../src/lib/procesoCoordinador";
 import { atrasosDelProceso, recordatoriosAutomaticos, avanceEsperadoPasantia, avanceEsperadoPlan, estadoTrabajo, textoRecordatorio, turnosAntes, turnosEjecucion, vencimientosCronograma, type EntradaAtrasos, type EntradaEstadoTrabajo } from "../../src/lib/seguimientoCoordinacion";
 import { contenidoPaso, leerRevisionPropuesta, leerVersionPropuesta, pasosCambiados, pasosComentados, versionPropuesta } from "../../src/lib/revision/revisionPropuesta";
 import type { Espacio as EspacioR7 } from "../../src/lib/fichas/tipos";
@@ -2441,13 +2441,24 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
 
 // 60. «Ver proceso» del coordinador (SC4, specs/SEGUIMIENTO_COORDINADOR_AJUSTES.md)
 {
-  comprobar("SC4: siete pestañas en el orden de las notas", PESTANAS_PROCESO.map((p) => p.id).join() === "documentos,detalles,comentarios,cronograma,avance,actores,historico");
-  comprobar("SC4: pestaña desconocida o vacía abre Documentos; filtro desconocido muestra todo", leerPestana("historico") === "historico" && leerPestana("x") === "documentos" && leerPestana() === "documentos" && leerFiltroHistorico("estado") === "estado" && leerFiltroHistorico("otro") === "todo");
+  comprobar("SC4/VA2/VA3/VA4: ocho pestañas, sin «Actores» y con «Primer contacto» y «Visita del asesor» después de «Detalles»", PESTANAS_PROCESO.map((p) => p.id).join() === "expediente,detalles,primer_contacto,visita,comentarios,cronograma,avance,historico");
+  comprobar("VA2: sin pestaña «Actores»; su enlace viejo abre «Detalles»", !PESTANAS_PROCESO.some((p) => (p.id as string) === "actores") && leerPestana("actores") === "detalles");
+  comprobar("VA1: las pestañas se llaman «Expediente» y «Detalles»", PESTANAS_PROCESO[0].nombre === "Expediente" && PESTANAS_PROCESO[1].nombre === "Detalles");
+  comprobar("SC4/VA1: pestaña desconocida o vacía abre el Expediente, y el enlace viejo «documentos» también; filtro desconocido muestra todo", leerPestana("historico") === "historico" && leerPestana("x") === "expediente" && leerPestana() === "expediente" && leerPestana("documentos") === "expediente" && leerFiltroHistorico("estado") === "estado" && leerFiltroHistorico("otro") === "todo");
   const en = informesPasantia([{ nombre: "Informe #1" }, { nombre: "Informe #2" }, { nombre: "Informe final" }, { nombre: "Visita del asesor" }], [1]);
   comprobar("SC4: pasantía en curso lista los informes que faltan y el final es el que sigue al último «Informe #n»", en.numeros.join() === "1,2,3" && en.final === 3);
   comprobar("SC4: pasantía de un solo informe: ese es el final", informesPasantia([{ nombre: "Informe final" }], []).final === 1);
   const fin = informesPasantia([], [1, 2, 3, 4, 5]);
-  comprobar("SC5: comentarios por etapa: plan, ejecución (con notas de seguimiento) e informe final; los cambios de actividad no son comentarios", EVENTOS_COMENTARIO.plan_observado === "plan" && EVENTOS_COMENTARIO.nota_seguimiento === "ejecucion" && EVENTOS_COMENTARIO.capitulo_observado === "informe_final" && !("cambio_rechazado" in EVENTOS_COMENTARIO));
+  comprobar("SC5/VA5: comentarios por etapa: plan, ejecución e informe final; ni las notas semanales ni los cambios de actividad son comentarios", EVENTOS_COMENTARIO.plan_observado === "plan" && EVENTOS_COMENTARIO.semana_observada === "ejecucion" && !("nota_seguimiento" in EVENTOS_COMENTARIO) && EVENTOS_COMENTARIO.capitulo_observado === "informe_final" && !("cambio_rechazado" in EVENTOS_COMENTARIO));
+  {
+    const cats = [{ id: "retos", titulo: "Retos", pregunta: "¿Qué retos?" }, { id: "mejora", titulo: "Mejora", pregunta: "¿Qué mejorar?" }, { id: "acciones", titulo: "Acciones", pregunta: "¿Qué acciones?" }];
+    const r = respuestasDeInforme({ respuestas: { acciones: " Reunión semanal ", retos: "Tiempos", mejora: "  " }, general: "Va bien" }, cats);
+    comprobar("VA5: respuestas de un informe en el orden de las preguntas, sin las vacías y con el comentario general", !!r && r.respuestas.map((x) => x.titulo).join() === "Retos,Acciones" && r.respuestas[1].texto === "Reunión semanal" && r.general === "Va bien");
+    comprobar("VA5: un informe sin respuestas no sale en «Informes»", respuestasDeInforme(null, cats) === null && respuestasDeInforme({ respuestas: { retos: " " }, general: "" }, cats) === null);
+    const red = avisoPropuestaSinProceso("redactando", false), rec = avisoPropuestaSinProceso("rechazada", false), anu = avisoPropuestaSinProceso("anulada", false);
+    comprobar("VA8: sin la vista vieja, un aviso según el estado: en redacción espera; rechazada y anulada fuera de proceso",
+      red.tono === "espera" && red.titulo.includes("no ha sido enviada") && rec.tono === "cerrado" && rec.titulo.includes("rechazada") && anu.titulo.includes("anulada") && avisoPropuestaSinProceso(null, false).tono === "cerrado" && avisoPropuestaSinProceso("en_ejecucion", true).titulo.includes("no es de tu coordinación"));
+  }
   comprobar("SC5: resultado del comentario según el evento", resultadoComentario("semana_observada") === "observado" && resultadoComentario("informe_final_devuelto") === "observado" && resultadoComentario("registro_aprobado") === "aprobado" && resultadoComentario("nota_seguimiento") === "nota");
   comprobar("SC5: ajustes a la propuesta solo del aviso de esa propuesta", textoAjustesPropuesta("Tu asesor designado ha solicitado ajustes en tu propuesta #2: Revise el objetivo 1.", 2) === "Revise el objetivo 1." && textoAjustesPropuesta("Tu asesor designado ha solicitado ajustes en tu propuesta #12: x", 1) === null && textoAjustesPropuesta("Otro aviso", 2) === null);
   comprobar("SC4: pasantía terminada (sin etapas): el final es el de número mayor", fin.final === 5 && fin.numeros.length === 5 && informesPasantia([], []).final === null);

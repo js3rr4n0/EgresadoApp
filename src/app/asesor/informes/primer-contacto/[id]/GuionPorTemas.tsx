@@ -199,6 +199,7 @@ export default function GuionPorTemas({
   bloqueado,
   conFicha,
   propuestaId,
+  rutaPlan,
   actividades,
   sugerencias,
   informesDeAvance,
@@ -213,6 +214,8 @@ export default function GuionPorTemas({
   bloqueado: boolean;
   conFicha: boolean;
   propuestaId: number;
+  /** VA3: a dónde lleva «Plan de trabajo» (la coordinación tiene su propia pestaña). */
+  rutaPlan?: string;
   actividades: Actividad[];
   sugerencias: SugerenciasFechas | null;
   /** «los informes mensuales» o «los informes de período». */
@@ -286,7 +289,7 @@ export default function GuionPorTemas({
           {conFicha ? (
             <p className="text-xs text-gray-700">
               El plan del equipo está en la pestaña{" "}
-              <Link href={`/asesor/propuestas/${propuestaId}?pestana=plan`} className="font-bold text-identidad hover:underline">
+              <Link href={rutaPlan ?? `/asesor/propuestas/${propuestaId}?pestana=plan`} className="font-bold text-identidad hover:underline">
                 Plan de trabajo
               </Link>
               . Revísalo con el supervisor; lo que comente va en el comentario general.

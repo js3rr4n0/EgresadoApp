@@ -34,6 +34,11 @@ interface Props {
   asesorNombre?: string | null;
   /** PC2: fechas sugeridas para la visita y la carta, según los períodos de la ejecución. */
   sugerencias?: SugerenciasFechas | null;
+  /**
+   * VA3 (specs/VER_PROCESO_COORDINADOR_AJUSTES.md): la coordinación lo lee en «Ver proceso», ya enviado. Sin el enlace al
+   * dictamen (que está en el Expediente) y con su propia ruta al plan.
+   */
+  paraCoordinacion?: { rutaPlan: string } | null;
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -82,7 +87,8 @@ const Opcion = ({ activa, disabled, onClick, children }: { activa: boolean; disa
   </button>
 );
 
-export default function InformePrimerContactoClient({ informeData, propuesta, egresado, supervisor, empresa, carrera, actividades, evidenciasIniciales = [], integrantes = [], asesorNombre = null, sugerencias = null }: Props) {
+export default function InformePrimerContactoClient({ informeData, propuesta, egresado, supervisor, empresa, carrera, actividades, evidenciasIniciales = [], integrantes = [], asesorNombre = null, sugerencias = null, paraCoordinacion = null }: Props) {
+  const rutaPlan = paraCoordinacion?.rutaPlan ?? `/asesor/propuestas/${propuesta.id}?pestana=plan`;
   const router = useRouter();
   const conFicha = propuesta.tipo !== "pasantia";
   const isEnviado = informeData.estado === "enviado";
@@ -287,12 +293,14 @@ export default function InformePrimerContactoClient({ informeData, propuesta, eg
             ) : null}
           </div>
         </div>
+        {!paraCoordinacion && (
         <div className="flex flex-wrap gap-2 border-t border-border bg-gray-50 px-5 py-3">
           <a href={`/asesor/propuestas/${propuesta.id}/dictamen`} target="_blank" rel="noopener noreferrer" className={clasesBoton("secundario")}>
             Dictamen del plan de trabajo (PDF)
             <span className="sr-only"> (se abre en otra pestaña)</span>
           </a>
         </div>
+        )}
       </section>
 
       {mensaje && (
@@ -461,7 +469,7 @@ export default function InformePrimerContactoClient({ informeData, propuesta, eg
               {conFicha ? (
                 <p className="text-xs text-gray-700">
                   El plan del equipo está en la pestaña{" "}
-                  <Link href={`/asesor/propuestas/${propuesta.id}?pestana=plan`} className="font-bold text-identidad hover:underline">
+                  <Link href={rutaPlan} className="font-bold text-identidad hover:underline">
                     Plan de trabajo
                   </Link>
                   . Revísalo con el supervisor antes de registrar su postura.
@@ -509,6 +517,7 @@ export default function InformePrimerContactoClient({ informeData, propuesta, eg
               bloqueado={bloqueado}
               conFicha={conFicha}
               propuestaId={propuesta.id}
+              rutaPlan={rutaPlan}
               actividades={actividades}
               sugerencias={sugerencias}
               informesDeAvance={informesDeAvance}

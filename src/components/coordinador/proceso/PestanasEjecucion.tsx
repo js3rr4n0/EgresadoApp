@@ -7,11 +7,12 @@ import {
   avanceDelProceso,
   comentariosDelProceso,
   cronogramaDelProceso,
+  respuestasInformesDelProceso,
   type Medida,
   type Modificacion,
   type VersionPlan,
 } from "@/lib/procesoPestanasServidor";
-import { NOMBRE_ETAPA_COMENTARIO, type EtapaComentario, type ResultadoComentario } from "@/lib/procesoCoordinador";
+import { NOMBRE_ETAPA_COMENTARIO, type EtapaComentario, type RespuestasInforme, type ResultadoComentario } from "@/lib/procesoCoordinador";
 import type { ProcesoSeguimiento } from "@/lib/seguimientoCoordinacionServidor";
 import { DIAS_PLAZO_REVISION } from "@/lib/seguimientoCoordinacionServidor";
 import { fechaCortaSV } from "@/lib/fechasTexto";
@@ -27,13 +28,72 @@ const RESULTADO: Record<ResultadoComentario, { texto: string; tono: Tono }> = {
   observado: { texto: "Con observaciones", tono: "atencion" },
   aprobado: { texto: "Aprobado", tono: "hecho" },
   nota: { texto: "Nota de seguimiento", tono: "espera" },
-  decanato: { texto: "Para el decanato", tono: "espera" },
 };
 
 const ETAPAS: EtapaComentario[] = ["propuesta", "plan", "ejecucion", "informe_final"];
 
+/**
+ * VA5 (specs/VER_PROCESO_COORDINADOR_AJUSTES.md): dos secciones en la misma pestaña. «Informes»: las respuestas del
+ * asesor al final de cada informe de período, solo para la coordinación y la administración. «General»: los comentarios
+ * de cada revisión, con el filtro por etapa.
+ */
 export async function Comentarios({ propuestaId, base, ver }: { propuestaId: number; base: string; ver?: string }) {
-  const todos = await comentariosDelProceso(propuestaId);
+  const [informes, todos] = await Promise.all([respuestasInformesDelProceso(propuestaId), comentariosDelProceso(propuestaId)]);
+  return (
+    <div className="space-y-8">
+      <RespuestasInformes informes={informes} />
+      <section aria-labelledby="com-general" className="space-y-4">
+        <h3 id="com-general" className="text-base font-bold text-gray-900">General</h3>
+        <ComentariosGenerales todos={todos} base={base} ver={ver} />
+      </section>
+    </div>
+  );
+}
+
+function RespuestasInformes({ informes }: { informes: RespuestasInforme[] }) {
+  return (
+    <section aria-labelledby="com-informes" className="space-y-3">
+      <h3 id="com-informes" className="text-base font-bold text-gray-900">Informes</h3>
+      <p className="text-sm text-gray-700">
+        Las respuestas del asesor al final de cada informe de período. Solo las ven la coordinación y la administración: no van
+        en el informe del egresado. Salen cuando el informe está aprobado.
+      </p>
+      {informes.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-border bg-gray-50 px-4 py-3 text-sm text-gray-600">Todavía no hay informes aprobados con respuestas del asesor.</p>
+      ) : (
+        <div className="space-y-2">
+          {informes.map((inf, i) => (
+            <details key={inf.id} open={i === 0} className="group rounded-lg border border-border">
+              <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+                <span className="text-sm font-bold text-gray-900">{inf.sobre}</span>
+                <span className="text-xs text-gray-600">Aprobado el {fechaCortaSV(inf.fecha)}</span>
+              </summary>
+              <dl className="divide-y divide-border border-t border-border">
+                {inf.respuestas.map((r) => (
+                  <div key={r.titulo} className="space-y-1 px-4 py-3">
+                    <dt>
+                      <span className="block text-sm font-semibold text-gray-900">{r.titulo}</span>
+                      <span className="block text-xs text-gray-600">{r.pregunta}</span>
+                    </dt>
+                    <dd className="whitespace-pre-line text-sm leading-relaxed text-gray-800">{r.texto}</dd>
+                  </div>
+                ))}
+                {inf.general && (
+                  <div className="space-y-1 px-4 py-3">
+                    <dt className="text-sm font-semibold text-gray-900">Comentario general</dt>
+                    <dd className="whitespace-pre-line text-sm leading-relaxed text-gray-800">{inf.general}</dd>
+                  </div>
+                )}
+              </dl>
+            </details>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ComentariosGenerales({ todos, base, ver }: { todos: Awaited<ReturnType<typeof comentariosDelProceso>>; base: string; ver?: string }) {
   const filtro = ETAPAS.includes(ver as EtapaComentario) ? (ver as EtapaComentario) : null;
   const href = (e: EtapaComentario | null) => `${base}?pestana=comentarios${e ? `&ver=${e}` : ""}`;
   const etapas = ETAPAS.filter((e) => (filtro ? e === filtro : true));
@@ -68,9 +128,9 @@ export async function Comentarios({ propuestaId, base, ver }: { propuestaId: num
           if (!lista.length) return filtro ? <p key={e} className="rounded-lg border border-dashed border-border bg-gray-50 px-4 py-3 text-sm text-gray-600">Sin comentarios en esta etapa.</p> : null;
           return (
             <section key={e} aria-labelledby={`com-${e}`} className="space-y-2">
-              <h3 id={`com-${e}`} className="text-sm font-bold uppercase tracking-wide text-gray-600">
+              <h4 id={`com-${e}`} className="text-sm font-bold uppercase tracking-wide text-gray-600">
                 {NOMBRE_ETAPA_COMENTARIO[e]} <span className="font-semibold text-gray-500">· {lista.length}</span>
-              </h3>
+              </h4>
               <ol className="divide-y divide-border rounded-lg border border-border">
                 {lista.map((c) => (
                   <li key={c.id} className="space-y-1 px-4 py-3">

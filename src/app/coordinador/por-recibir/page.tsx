@@ -93,7 +93,7 @@ export default async function PorRecibirPage({ searchParams }: { searchParams: P
             <header className="border-b border-border px-5 py-3">
               <h2 className="font-bold text-card-dark">Por carrera · cohorte {datos.cohorte.nombre}</h2>
               <p className="text-xs text-muted">
-                Los lugares son los que les quedan a los asesores de la carrera (página «Cupos de asesores»). Una propuesta de grupo
+                Los lugares son los que les quedan a los asesores de la carrera («Asesores y Cupos», subpestaña «Cupos»). Una propuesta de grupo
                 ocupa un solo lugar, así que la demanda real puede ser menor que los egresados por recibir.
               </p>
             </header>

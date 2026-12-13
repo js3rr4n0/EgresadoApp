@@ -242,7 +242,7 @@ function formatoArchivo(url: string, nombre: string | null): string {
 }
 
 /**
- * AU3: los documentos del expediente (respuesta 6), agrupados como en «Documentos» del coordinador: propuesta original,
+ * AU3: los documentos del expediente (respuesta 6), agrupados como en el «Expediente» del coordinador: propuesta original,
  * propuesta ajustada o aceptada, dictámenes, informe de primer contacto, plan firmado, informes de período, informe
  * final y otros dictámenes. Quien llama ya pasó por `puedeVerExpediente`.
  */

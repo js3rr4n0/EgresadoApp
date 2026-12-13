@@ -2,6 +2,7 @@
 // búsqueda, filtros (tipo y estado) y paginado en la dirección.
 
 import Link from "next/link";
+import Etiqueta from "@/components/ui/Etiqueta";
 import ResolverBaja from "@/components/coordinador/ResolverBaja";
 import ResolverCambioAsesor from "@/components/cambioAsesor/ResolverCambioAsesor";
 import Paginacion, { paginar } from "@/components/Paginacion";
@@ -45,7 +46,7 @@ export default function TablaSolicitudesCoordinacion({
     const qs = u.toString();
     return qs ? `${base}?${qs}` : base;
   };
-  const select = "h-9 rounded-lg border border-border bg-white px-2.5 text-xs text-gray-800 focus:border-brand-red focus:outline-none";
+  const select = "h-9 rounded-lg border border-border bg-white px-2.5 text-xs text-gray-800 focus:border-identidad focus:outline-none";
   const porAtender = filas.filter((f) => f.porAtender).length;
 
   return (
@@ -58,15 +59,17 @@ export default function TablaSolicitudesCoordinacion({
             otro y queda quién lo hizo.
           </p>
         </div>
-        <span className={`rounded-lg px-3 py-1 text-xs font-bold ${porAtender ? "bg-brand-red text-white" : "bg-gray-100 text-gray-600"}`}>
-          {porAtender === 1 ? "1 por atender" : `${porAtender} por atender`}
-        </span>
+        {porAtender ? (
+          <Etiqueta tono="accion">{porAtender === 1 ? "1 por atender" : `${porAtender} por atender`}</Etiqueta>
+        ) : (
+          <span className="rounded-lg bg-gray-100 px-3 py-1 text-xs font-bold text-gray-600">0 por atender</span>
+        )}
       </div>
 
       <form action={base} method="get" className="flex flex-wrap items-end gap-2" role="search">
         <label className="min-w-[14rem] flex-1">
           <span className="sr-only">Buscar</span>
-          <input type="search" name="q" defaultValue={q} placeholder="Buscar por título, egresado o asesor" className="h-9 w-full rounded-lg border border-border px-3 text-sm focus:border-brand-red focus:outline-none" />
+          <input type="search" name="q" defaultValue={q} placeholder="Buscar por título, egresado o asesor" className="h-9 w-full rounded-lg border border-border px-3 text-sm focus:border-identidad focus:outline-none" />
         </label>
         <label>
           <span className="sr-only">Tipo</span>
@@ -113,7 +116,7 @@ export default function TablaSolicitudesCoordinacion({
                     <span className="block text-[11px] text-gray-500">Pide: {f.pide}</span>
                   </td>
                   <td className="max-w-[18rem] px-3 py-3">
-                    <Link href={rutaPropuesta(f.propuestaId)} className="block font-semibold text-gray-900 hover:text-brand-red hover:underline">
+                    <Link href={rutaPropuesta(f.propuestaId)} className="block font-semibold text-gray-900 hover:text-identidad hover:underline">
                       {f.titulo}
                     </Link>
                     <span className="block text-[11px] text-gray-500">

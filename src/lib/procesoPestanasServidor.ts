@@ -31,7 +31,7 @@ import { entradasBitacora, etiquetaModificacion } from "@/lib/fichas/bitacora";
 import { categoriasComentario, leerComentarios } from "@/lib/comentariosAsesor";
 import { codigoActividad } from "@/lib/revision/revisionCronograma";
 import type { EtapaTrabajo } from "@/lib/seguimientoCoordinacion";
-import { EVENTOS_COMENTARIO, resultadoComentario, textoAjustesPropuesta, type ComentarioAsesor } from "@/lib/procesoCoordinador";
+import { EVENTOS_COMENTARIO, respuestasDeInforme, resultadoComentario, textoAjustesPropuesta, type ComentarioAsesor, type RespuestasInforme } from "@/lib/procesoCoordinador";
 
 const iso = (d: Date | string | null | undefined) => (d ? (typeof d === "string" ? d : d.toISOString()) : null);
 
@@ -40,14 +40,14 @@ const iso = (d: Date | string | null | undefined) => (d ? (typeof d === "string"
 /**
  * SC5: comentarios del asesor, de lo más reciente a lo más antiguo.
  *   - Propuesta: cada solicitud de ajustes, del aviso que recibió el líder (guarda el texto de cada ronda).
- *   - Plan, ejecución e informe final: los eventos de la bitácora del asesor con su comentario (cada ronda de revisión,
- *     las notas de seguimiento de pasantía).
- *   - Los comentarios para el decanato de cada informe de período.
+ *   - Plan, ejecución e informe final: los eventos de la bitácora del asesor con su comentario (cada ronda de revisión).
+ * VA5: las respuestas de los informes de período tienen su propia sección (`respuestasInformesDelProceso`) y las notas
+ * de seguimiento semanales ya no se muestran.
  */
 export async function comentariosDelProceso(propuestaId: number): Promise<ComentarioAsesor[]> {
   const [prop] = await db.select({ numero: propuestas.numero, egresadoId: propuestas.egresadoId, tipo: propuestas.tipo }).from(propuestas).where(eq(propuestas.id, propuestaId));
   if (!prop) return [];
-  const [avisos, eventos, [plan], mensuales, delPlan] = await Promise.all([
+  const [avisos, eventos, [plan]] = await Promise.all([
     db
       .select({ id: notificaciones.id, mensaje: notificaciones.mensaje, fecha: notificaciones.creadoEn })
       .from(notificaciones)
@@ -57,11 +57,6 @@ export async function comentariosDelProceso(propuestaId: number): Promise<Coment
       .from(bitacoraEventos)
       .where(and(eq(bitacoraEventos.propuestaId, propuestaId), eq(bitacoraEventos.actorRol, "asesor"), inArray(bitacoraEventos.tipo, Object.keys(EVENTOS_COMENTARIO)))),
     db.select({ comentario: planesTrabajo.comentarioAsesor, estado: planesTrabajo.estado, fecha: planesTrabajo.revisadoEn }).from(planesTrabajo).where(eq(planesTrabajo.propuestaId, propuestaId)),
-    db.select({ id: informesMensuales.id, numero: informesMensuales.numero, decanato: informesMensuales.comentariosDecanato, fecha: informesMensuales.comentariosDecanatoEn, revisado: informesMensuales.revisadoEn }).from(informesMensuales).where(eq(informesMensuales.propuestaId, propuestaId)),
-    db.select({ id: informesPlan.id, periodo: informesPlan.periodo, decanato: informesPlan.comentariosDecanato, revisado: informesPlan.revisadoEn, egresado: usuarios.nombreCompleto, egresadoId: informesPlan.egresadoId })
-      .from(informesPlan)
-      .leftJoin(usuarios, eq(usuarios.id, informesPlan.egresadoId))
-      .where(eq(informesPlan.propuestaId, propuestaId)),
   ]);
 
   const lista: ComentarioAsesor[] = [];
@@ -77,21 +72,35 @@ export async function comentariosDelProceso(propuestaId: number): Promise<Coment
   if (plan?.comentario?.trim() && !lista.some((c) => c.etapa === "plan")) {
     lista.push({ id: "plan", etapa: "plan", fecha: iso(plan.fecha) ?? new Date(0).toISOString(), sobre: "Revisión del plan de trabajo", resultado: plan.estado === "aprobado" ? "aprobado" : "observado", texto: plan.comentario.trim() });
   }
-  // Comentarios para el decanato (preguntas del informe de período)
+  return lista.sort((a, b) => b.fecha.localeCompare(a.fecha));
+}
+
+/**
+ * VA5: las respuestas del asesor al final de cada informe de período (`comentarios_decanato`), de lo más reciente a lo
+ * más antiguo. Solo de los informes aprobados: antes de aprobar son un borrador del asesor (respuesta 5 del 13-dic-2026).
+ * Pasantía: informes mensuales; proyecto e investigación: informes de período, uno por integrante si así se entregan.
+ */
+export async function respuestasInformesDelProceso(propuestaId: number): Promise<RespuestasInforme[]> {
+  const [prop] = await db.select({ tipo: propuestas.tipo }).from(propuestas).where(eq(propuestas.id, propuestaId));
+  if (!prop) return [];
   const categorias = categoriasComentario(prop.tipo);
-  const textoDecanato = (v: unknown) => {
-    const c = leerComentarios(v);
-    return [...categorias.map((cat) => (c.respuestas[cat.id]?.trim() ? `${cat.titulo}: ${c.respuestas[cat.id]!.trim()}` : null)), c.general?.trim() ? `Comentario general: ${c.general.trim()}` : null]
-      .filter(Boolean)
-      .join("\n");
-  };
+  const [mensuales, delPlan] = await Promise.all([
+    db.select({ id: informesMensuales.id, numero: informesMensuales.numero, valor: informesMensuales.comentariosDecanato, revisado: informesMensuales.revisadoEn })
+      .from(informesMensuales)
+      .where(and(eq(informesMensuales.propuestaId, propuestaId), eq(informesMensuales.estado, "aprobado"))),
+    db.select({ id: informesPlan.id, periodo: informesPlan.periodo, valor: informesPlan.comentariosDecanato, revisado: informesPlan.revisadoEn, egresado: usuarios.nombreCompleto, egresadoId: informesPlan.egresadoId })
+      .from(informesPlan)
+      .leftJoin(usuarios, eq(usuarios.id, informesPlan.egresadoId))
+      .where(and(eq(informesPlan.propuestaId, propuestaId), eq(informesPlan.estado, "aprobado"))),
+  ]);
+  const lista: RespuestasInforme[] = [];
   for (const m of mensuales) {
-    const t = textoDecanato(m.decanato);
-    if (t) lista.push({ id: `decanato-m:${m.id}`, etapa: "ejecucion", fecha: iso(m.fecha) ?? iso(m.revisado) ?? new Date(0).toISOString(), sobre: `Comentarios para el decanato del informe mensual #${m.numero}`, resultado: "decanato", texto: t });
+    const r = respuestasDeInforme(m.valor, categorias);
+    if (r) lista.push({ id: `m:${m.id}`, sobre: `Informe #${m.numero}`, fecha: iso(m.revisado) ?? new Date(0).toISOString(), ...r });
   }
   for (const i of delPlan) {
-    const t = textoDecanato(i.decanato);
-    if (t) lista.push({ id: `decanato-p:${i.id}`, etapa: "ejecucion", fecha: iso(i.revisado) ?? new Date(0).toISOString(), sobre: `Comentarios para el decanato del informe del período ${i.periodo}${i.egresadoId ? ` de ${i.egresado}` : ""}`, resultado: "decanato", texto: t });
+    const r = respuestasDeInforme(i.valor, categorias);
+    if (r) lista.push({ id: `p:${i.id}`, sobre: `Informe del período ${i.periodo}${i.egresadoId ? ` de ${i.egresado}` : ""}`, fecha: iso(i.revisado) ?? new Date(0).toISOString(), ...r });
   }
   return lista.sort((a, b) => b.fecha.localeCompare(a.fecha));
 }

@@ -13,16 +13,16 @@ export default async function CoordinadorLayout({
     redirect("/login");
   }
 
-  // D3: cada sección es una página del menú, con sus pendientes
+  // D3: cada sección es una página del menú, con sus pendientes. VA6 (specs/VER_PROCESO_COORDINADOR_AJUSTES.md): el
+  // orden de las notas del 13-dic-2026, con «Cupos» y «Asesores» unidos en «Asesores y Cupos».
   const n = await contadoresCoordinador(session);
   const navItems: NavItem[] = [
     { label: "Por revisar y asignar", href: "/coordinador", contador: n.porAsignar },
-    { label: "Asignadas", href: "/coordinador/asignadas" },
-    { label: "Cupos", href: "/coordinador/cupos" },
     { label: "Por recibir", href: "/coordinador/por-recibir" },
+    { label: "Asesores y Cupos", href: "/coordinador/asesores" },
+    { label: "Asignadas", href: "/coordinador/asignadas" },
     { label: "Empresas", href: "/coordinador/empresas" },
     { label: "Solicitudes", href: "/coordinador/solicitudes", contador: n.solicitudes },
-    { label: "Asesores", href: "/coordinador/asesores" },
     { label: "Seguimiento", href: "/coordinador/seguimiento" },
   ];
 
