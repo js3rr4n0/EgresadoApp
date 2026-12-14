@@ -14,9 +14,16 @@ import {
 } from "@/lib/fichas/elementosPropios";
 import { campoCompacto, etiquetaCompacta, Interruptor, Tarjeta } from "./EditorPropuesta";
 import { nuevoId } from "./ids";
+import Aviso from "@/components/ui/Aviso";
+import Etiqueta from "@/components/ui/Etiqueta";
+import DialogoConfirmar from "@/components/ui/DialogoConfirmar";
+import { clasesBoton } from "@/components/ui/Boton";
+import { CLASES_TONO } from "@/lib/tonos";
 
+// PP6 (specs/PLANTILLAS_PROPUESTAS_DISENO.md): estados con Etiqueta y Aviso, botones del sistema y DialogoConfirmar
+// en lugar del confirm() del navegador para eliminar.
 const numero = (v: string): number | undefined => (v.trim() === "" ? undefined : Number(v));
-const boton = "px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-50";
+const tam = "px-3 py-1.5 text-xs";
 
 export default function EditorElementoPropio({ elemento, onCambio, onEliminado }: {
   elemento: ElementoPropio;
@@ -27,6 +34,7 @@ export default function EditorElementoPropio({ elemento, onCambio, onEliminado }
   const [guardada, setGuardada] = useState(JSON.stringify(elemento.definicion));
   const [mensaje, setMensaje] = useState<{ tipo: "ok" | "error"; texto: string; problemas?: string[] } | null>(null);
   const [pendiente, iniciar] = useTransition();
+  const [confirmarEliminar, setConfirmarEliminar] = useState(false);
 
   const sinGuardar = JSON.stringify(def) !== guardada;
   const problemas = useMemo(() => problemasElementoPropio(def), [def]);
@@ -56,40 +64,54 @@ export default function EditorElementoPropio({ elemento, onCambio, onEliminado }
           <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">Elemento propio · {def.grupo}</div>
           <h2 className="text-lg font-bold text-gray-800 break-words">{def.nombre.trim() || "Elemento sin nombre"}</h2>
           <div className="flex flex-wrap items-center gap-1.5 mt-1 text-xs">
-            <span className={`rounded-md px-2 py-0.5 font-bold ${publicado ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>
+            <Etiqueta tono={publicado ? "hecho" : "espera"}>
               {publicado ? "Publicado: se puede agregar a las fichas" : "Borrador: todavía no se ofrece en las fichas"}
-            </span>
-            {sinGuardar && <span className="rounded-md px-2 py-0.5 font-bold bg-blue-50 text-blue-700">Cambios sin guardar</span>}
+            </Etiqueta>
+            {sinGuardar && <Etiqueta tono="accion">Cambios sin guardar</Etiqueta>}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          {/* Un solo botón principal: guardar mientras hay cambios; si no, publicar. */}
           <button type="button" disabled={pendiente || !sinGuardar} onClick={() => ejecutar(() => guardarElementoPropio(elemento.id, def), "Cambios guardados.")}
-            className={`${boton} bg-brand-red text-white hover:bg-red-800`}>Guardar cambios</button>
+            className={`${clasesBoton(sinGuardar ? "principal" : "secundario")} ${tam}`}>Guardar cambios</button>
           {!publicado && (
             <button type="button" disabled={pendiente || sinGuardar || problemas.length > 0} title={sinGuardar ? "Guarda primero los cambios" : problemas.length ? "Resuelve los pendientes" : undefined}
               onClick={() => ejecutar(() => publicarElementoPropio(elemento.id), "Elemento publicado: ya se puede agregar a las fichas.")}
-              className={`${boton} bg-emerald-600 text-white hover:bg-emerald-700`}>Publicar</button>
+              className={`${clasesBoton(sinGuardar ? "secundario" : "principal")} ${tam}`}>Publicar</button>
           )}
           {publicado && (
             <button type="button" disabled={pendiente} onClick={() => ejecutar(() => despublicarElementoPropio(elemento.id), "El elemento volvió a borrador.")}
-              className={`${boton} border border-gray-300 text-gray-700 hover:bg-gray-50`}>Volver a borrador</button>
+              className={`${clasesBoton("secundario")} ${tam}`}>Volver a borrador</button>
           )}
           {!publicado && (
-            <button type="button" disabled={pendiente}
-              onClick={() => { if (window.confirm(`¿Eliminar el elemento «${def.nombre}»? Las fichas que ya lo usen conservan su copia.`)) iniciar(async () => {
-                const r = await eliminarElementoPropio(elemento.id);
-                if (r.success) onEliminado(elemento.id); else setMensaje({ tipo: "error", texto: r.error });
-              }); }}
-              className={`${boton} border border-red-200 text-red-700 hover:bg-red-50`}>Eliminar</button>
+            <button type="button" disabled={pendiente} onClick={() => setConfirmarEliminar(true)}
+              className={`${clasesBoton("secundario")} ${tam}`}>Eliminar</button>
           )}
         </div>
       </div>
 
       {mensaje && (
-        <div role="status" className={`text-sm rounded-lg px-3 py-2 border ${mensaje.tipo === "ok" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-red-50 border-red-200 text-red-700"}`}>
-          {mensaje.texto}
-          {mensaje.problemas && <ul className="list-disc pl-5 mt-1">{mensaje.problemas.map((p) => <li key={p}>{p}</li>)}</ul>}
+        <div role={mensaje.tipo === "ok" ? "status" : "alert"}>
+          <Aviso tono={mensaje.tipo === "ok" ? "hecho" : "urgente"} titulo={mensaje.texto}>
+            {mensaje.problemas && <ul className="list-disc pl-5">{mensaje.problemas.map((p) => <li key={p}>{p}</li>)}</ul>}
+          </Aviso>
         </div>
+      )}
+
+      {confirmarEliminar && (
+        <DialogoConfirmar
+          titulo={`Eliminar «${def.nombre.trim() || "Elemento sin nombre"}»`}
+          textoConfirmar="Eliminar el elemento"
+          onCerrar={() => setConfirmarEliminar(false)}
+          onConfirmar={async () => {
+            const r = await eliminarElementoPropio(elemento.id);
+            if (!r.success) return r.error;
+            onEliminado(elemento.id);
+            return null;
+          }}>
+          <p className="text-sm text-gray-700">Las fichas que ya lo usen conservan su copia.</p>
+          <p className={`mt-2 text-sm font-bold ${CLASES_TONO.urgente.texto}`}>No se puede deshacer.</p>
+        </DialogoConfirmar>
       )}
 
       <Tarjeta titulo="Datos del elemento">
@@ -140,12 +162,11 @@ export default function EditorElementoPropio({ elemento, onCambio, onEliminado }
       </Tarjeta>
 
       {problemas.length > 0 ? (
-        <div className="text-sm rounded-lg px-3 py-2 border bg-amber-50 border-amber-200 text-amber-900">
-          <strong>Antes de publicar:</strong>
-          <ul className="list-disc pl-5 mt-1">{problemas.map((p) => <li key={p}>{p}</li>)}</ul>
-        </div>
+        <Aviso tono="accion" titulo="Antes de publicar">
+          <ul className="list-disc pl-5">{problemas.map((p) => <li key={p}>{p}</li>)}</ul>
+        </Aviso>
       ) : !publicado && (
-        <p className="text-sm rounded-lg px-3 py-2 border bg-emerald-50 border-emerald-200 text-emerald-800">Sin pendientes: {sinGuardar ? "guarda los cambios y publícalo" : "ya se puede publicar"}.</p>
+        <Etiqueta tono="hecho">✓ Sin pendientes: {sinGuardar ? "guarda los cambios y publícalo" : "ya se puede publicar"}</Etiqueta>
       )}
 
       <Tarjeta titulo="Vista previa: así lo llenará el egresado">
@@ -192,7 +213,7 @@ export function EditorCampos({ campos, onChange, prefijo = "ep" }: { campos: Cam
                 <div className="flex gap-1 pb-1 ml-auto">
                   <button type="button" aria-label={`Subir el campo ${i + 1}`} disabled={i === 0} onClick={() => mover(i, -1)} className="w-8 h-8 rounded border border-gray-200 text-gray-600 disabled:opacity-30">↑</button>
                   <button type="button" aria-label={`Bajar el campo ${i + 1}`} disabled={i === campos.length - 1} onClick={() => mover(i, 1)} className="w-8 h-8 rounded border border-gray-200 text-gray-600 disabled:opacity-30">↓</button>
-                  <button type="button" aria-label={`Quitar el campo ${i + 1}`} onClick={() => onChange(campos.filter((x) => x.id !== c.id))} className="w-8 h-8 rounded border border-red-200 text-red-600">✕</button>
+                  <button type="button" aria-label={`Quitar el campo ${i + 1}`} onClick={() => onChange(campos.filter((x) => x.id !== c.id))} className="w-8 h-8 rounded border border-border text-gray-500 hover:bg-gray-50 hover:text-gray-900">✕</button>
                 </div>
               </div>
               <div>
@@ -260,7 +281,7 @@ function Limites({ campo: c, onChange }: { campo: CampoPropio; onChange: (cambio
             </div>
           ))}
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={() => onChange({ opciones: [...(c.opciones ?? []), ""] })} className="text-xs font-bold text-brand-red hover:underline">+ Opción</button>
+            <button type="button" onClick={() => onChange({ opciones: [...(c.opciones ?? []), ""] })} className={clasesBoton("enlace")}>+ Opción</button>
             <label className="inline-flex items-center gap-1.5 text-xs text-gray-600">
               <input type="checkbox" checked={!!c.multiple} onChange={(e) => onChange({ multiple: e.target.checked })} />
               Se puede marcar más de una

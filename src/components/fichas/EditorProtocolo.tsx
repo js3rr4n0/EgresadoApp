@@ -1,5 +1,8 @@
 "use client";
 
+import { useConfirmarAccion } from "./ConfirmarAccion";
+import { clasesBoton } from "@/components/ui/Boton";
+import { CLASES_TONO } from "@/lib/tonos";
 import { esEtapaPlan, esEtapaProtocolo, type DefinicionFicha, type EtapaProtocolo } from "@/lib/fichas/tipos";
 import type { ProblemaFicha } from "@/lib/fichas/validar";
 import { planNuevo, protocoloNuevo } from "@/lib/fichas/plantillas";
@@ -22,6 +25,7 @@ export default function EditorProtocolo({
   onChange: (d: DefinicionFicha) => void;
 }) {
   const protocolo = definicion.etapas.find(esEtapaProtocolo);
+  const { pedir, dialogo } = useConfirmarAccion();
   const tienePlan = definicion.etapas.some(esEtapaPlan);
 
   if (!protocolo) {
@@ -39,7 +43,7 @@ export default function EditorProtocolo({
             // El plan de trabajo es el cronograma del protocolo: si no existe, se agrega con él.
             const plan = tienePlan ? [] : [planNuevo(nuevoId("plan"), definicion.modalidad)];
             onChange({ ...definicion, etapas: [propuesta, protocoloNuevo(nuevoId("protocolo")), ...plan, ...resto] });
-          }} className="px-3.5 py-2 rounded-lg text-sm font-bold bg-brand-red hover:bg-red-800 text-white">
+          }} className={`${clasesBoton("principal")} px-3.5 py-2 text-sm`}>
             + Agregar protocolo{tienePlan ? "" : " y plan de trabajo"}
           </button>
         )}
@@ -54,16 +58,17 @@ export default function EditorProtocolo({
 
   return (
     <div className="space-y-4">
+      {dialogo}
       <section className="bg-white border border-gray-200 rounded-xl overflow-hidden">
         <header className="px-4 py-2.5 border-b border-gray-100 bg-gray-50 flex flex-wrap items-center gap-3 justify-between">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="text-xs font-bold text-white bg-violet-600 rounded-md px-2 py-1 shrink-0">Después de la propuesta</span>
+            <span className="text-xs font-bold text-gray-700 bg-gray-100 border border-border rounded-md px-2 py-1 shrink-0">Después de la propuesta</span>
             <label htmlFor="prot-nombre" className="sr-only">Nombre de la etapa</label>
             <input id="prot-nombre" className={`${campoCompacto} font-bold w-64 max-w-full`} disabled={!editable} value={protocolo.nombre} onChange={(e) => set({ nombre: e.target.value })} />
           </div>
           {editable && (
-            <button type="button" className="text-xs font-bold text-gray-400 hover:text-red-700"
-              onClick={() => { if (window.confirm("¿Quitar el protocolo? El plan de trabajo se conserva.")) onChange({ ...definicion, etapas: definicion.etapas.filter((e) => !esEtapaProtocolo(e)) }); }}>
+            <button type="button" className="text-xs font-bold text-gray-500 hover:text-gray-900 hover:underline"
+              onClick={() => pedir({ titulo: "Quitar el protocolo", texto: "Se quitan sus espacios de la ficha. El plan de trabajo se conserva.", textoConfirmar: "Quitar el protocolo", accion: () => onChange({ ...definicion, etapas: definicion.etapas.filter((e) => !esEtapaProtocolo(e)) }) })}>
               Quitar protocolo
             </button>
           )}
@@ -71,7 +76,7 @@ export default function EditorProtocolo({
 
         <div className="p-4 space-y-4">
           {propios.length > 0 && (
-            <ul className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2 space-y-1">
+            <ul className={`list-disc space-y-1 rounded-lg border py-2 pl-7 pr-3 text-sm text-gray-800 ${CLASES_TONO.accion.fondo} ${CLASES_TONO.accion.borde}`}>
               {propios.map((p, i) => <li key={i}>{p.mensaje}</li>)}
             </ul>
           )}

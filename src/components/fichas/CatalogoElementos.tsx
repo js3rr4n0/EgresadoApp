@@ -4,6 +4,8 @@
 // investigación, ordenado por secciones. Cualquier elemento se puede usar en cualquier ficha; se indica en qué etapas
 // funciona y en qué asistentes ya tiene formulario. Al final, las etapas y los momentos de control como referencia
 // (no son espacios: se agregan desde su pestaña del constructor).
+import { clasesBoton } from "@/components/ui/Boton";
+import { CLASES_TONO } from "@/lib/tonos";
 import { useState, useTransition } from "react";
 import { crearElementoPropio, type ElementoPropio } from "@/app/actions/elementosCatalogo";
 import EditorElementoPropio from "./EditorElementoPropio";
@@ -66,7 +68,7 @@ export default function CatalogoElementos({ propios: iniciales = [] }: { propios
   const activo = (s: Seleccion) => JSON.stringify(s) === JSON.stringify(sel);
   const boton = (s: Seleccion, texto: string, nota?: string) => (
     <button type="button" onClick={() => setSel(s)} aria-current={activo(s)}
-      className={`w-full text-left px-2.5 py-1.5 rounded-lg text-sm ${activo(s) ? "bg-red-50 text-brand-red font-bold" : "text-gray-700 hover:bg-gray-50"}`}>
+      className={`w-full text-left px-2.5 py-1.5 rounded-lg text-sm ${activo(s) ? "bg-identidad-suave text-identidad font-bold" : "text-gray-700 hover:bg-gray-50"}`}>
       {texto}
       {nota && <span className="block text-[10px] font-normal text-gray-400">{nota}</span>}
     </button>
@@ -81,11 +83,11 @@ export default function CatalogoElementos({ propios: iniciales = [] }: { propios
           con los campos que hagan falta. Al final están las etapas y los momentos de control, que se agregan desde su pestaña.
         </p>
         <button type="button" onClick={nuevo} disabled={creando}
-          className="px-3.5 py-2 rounded-lg text-sm font-bold bg-brand-red text-white hover:bg-red-800 disabled:opacity-50 shrink-0">
+          className={`${clasesBoton("principal")} shrink-0 px-3.5 py-2 text-sm`}>
           {creando ? "Creando…" : "+ Nuevo elemento"}
         </button>
       </div>
-      {error && <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
+      {error && <p role="alert" className={`rounded-lg border px-3 py-2 text-sm ${CLASES_TONO.urgente.texto} ${CLASES_TONO.urgente.fondo} ${CLASES_TONO.urgente.borde}`}>{error}</p>}
 
       <div className="grid md:grid-cols-[14rem_minmax(0,1fr)] gap-4">
         <nav className="bg-white border border-gray-200 rounded-xl p-2 space-y-3 self-start" aria-label="Catálogo">
@@ -130,9 +132,9 @@ function DetalleElemento({ clave }: { clave: ClaveElemento }) {
         <h2 className="text-lg font-bold text-gray-800">{el.nombre}</h2>
         <p className="text-sm text-gray-600 mt-1">{el.descripcion}</p>
         <div className="flex flex-wrap gap-1.5 mt-3 text-xs">
-          <span className={`${chip} bg-blue-50 text-blue-700`}>{el.alcance === "integrante" ? "Una respuesta por integrante" : "Una respuesta por trabajo"}</span>
-          {el.repetible && <span className={`${chip} bg-purple-50 text-purple-700`}>Se puede repetir</span>}
-          {el.requiere.map((r) => <span key={r} className={`${chip} bg-amber-50 text-amber-800`}>Va después de {CATALOGO[r].nombre}</span>)}
+          <span className={`${chip} bg-gray-100 text-gray-700`}>{el.alcance === "integrante" ? "Una respuesta por integrante" : "Una respuesta por trabajo"}</span>
+          {el.repetible && <span className={`${chip} bg-gray-100 text-gray-700`}>Se puede repetir</span>}
+          {el.requiere.map((r) => <span key={r} className={`${chip} border border-border bg-white text-gray-700`}>Va después de {CATALOGO[r].nombre}</span>)}
         </div>
       </div>
 
@@ -151,7 +153,7 @@ function DetalleElemento({ clave }: { clave: ClaveElemento }) {
           <h3 className="text-xs font-bold text-gray-600 uppercase tracking-wide mb-2">Formulario en el asistente</h3>
           <ul className="space-y-1 text-sm">
             {MODALIDADES.map((m) => (
-              <li key={m} className={el.formularioEn.includes(m) ? "text-gray-800" : "text-amber-700"}>
+              <li key={m} className={el.formularioEn.includes(m) ? "text-gray-800" : "text-gray-500 italic"}>
                 {el.formularioEn.includes(m) ? "✓" : "◷"} {ETIQUETA_MODALIDAD[m]}{el.formularioEn.includes(m) ? "" : ": se puede agregar; formulario pendiente"}
               </li>
             ))}
@@ -226,7 +228,7 @@ function TiposApartado() {
             <details>
               <summary className="cursor-pointer flex flex-wrap items-center gap-2">
                 <span className="font-bold text-gray-800">{t.nombre}</span>
-                <span className={`${chip} text-[11px] ${t.etapa === "informe" ? "bg-emerald-50 text-emerald-700" : t.etapa === "protocolo" ? "bg-indigo-50 text-indigo-700" : "bg-gray-100 text-gray-700"}`}>{ETAPA_TIPO[t.etapa]}</span>
+                <span className={`${chip} text-[11px] bg-gray-100 text-gray-700`}>{ETAPA_TIPO[t.etapa]}</span>
                 <span className="text-xs text-gray-500">{t.partes.length} subapartado(s){t.citasMinimas ? ` · ${t.citasMinimas} citas mínimas` : ""}</span>
               </summary>
               <p className="text-xs text-gray-600 mt-1.5">{t.proposito}</p>
@@ -283,7 +285,7 @@ function DetalleHitos() {
           <li key={h.tipo} className="px-3 py-2 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-bold text-gray-800">{h.nombre}</span>
-              <span className={`${chip} text-[11px] ${h.momento === "antes" ? "bg-indigo-50 text-indigo-700" : "bg-emerald-50 text-emerald-700"}`}>{h.momento === "antes" ? "Antes de iniciar" : "Durante la ejecución"}</span>
+              <span className={`${chip} text-[11px] bg-gray-100 text-gray-700`}>{h.momento === "antes" ? "Antes de iniciar" : "Durante la ejecución"}</span>
             </div>
             <p className="text-xs text-gray-500 mt-0.5">{h.descripcion}</p>
           </li>

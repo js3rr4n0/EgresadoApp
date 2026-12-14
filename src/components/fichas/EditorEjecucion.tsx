@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirmarAccion } from "./ConfirmarAccion";
+import { CLASES_TONO } from "@/lib/tonos";
 import { esEtapaEjecucion, esEtapaPlan, esEtapaPropuesta, esEtapaProtocolo, opcionesRegistro, TIPOS_HITO, type DefinicionFicha, type EtapaEjecucion, type Hito, type TipoHito } from "@/lib/fichas/tipos";
 import { ejecucionNueva } from "@/lib/fichas/plantillas";
 import { APARTADOS_INFORME_PERIODO_PROYECTO } from "@/lib/fichas/disenoFuturo";
@@ -27,6 +29,11 @@ function Numero({ id, etiqueta, valor, onChange, editable, min = 0, max = 999, s
 }
 
 /** Recorrido completo del trabajo, de la propuesta al cierre. */
+// PP5 (respuesta 2): las etapas del recorrido en gris; solo la ejecución en granate suave.
+const NEUTRO = "border-border bg-gray-100 text-gray-700";
+const EJECUCION = "border-identidad/30 bg-identidad-suave text-identidad";
+const DESPUES = "border-dashed border-gray-300 bg-white text-gray-500";
+
 function Recorrido({ definicion }: { definicion: DefinicionFicha }) {
   const propuesta = definicion.etapas.find(esEtapaPropuesta);
   const ejecuciones = definicion.etapas.filter(esEtapaEjecucion);
@@ -34,20 +41,20 @@ function Recorrido({ definicion }: { definicion: DefinicionFicha }) {
   const protocolo = definicion.etapas.find(esEtapaProtocolo);
   const requisitos = ejecuciones[0]?.hitos.filter((h) => h.momento === "antes").length ?? 0;
   const pasos = [
-    { titulo: "Propuesta", detalle: `${propuesta?.espacios.length ?? 0} espacios`, color: "bg-gray-700" },
-    ...(protocolo ? [{ titulo: protocolo.nombre, detalle: `${protocolo.espacios.length} espacios`, color: "bg-violet-600" }] : []),
-    ...(plan ? [{ titulo: plan.nombre, detalle: plan.presupuesto.activo ? "cronograma y presupuesto" : "cronograma", color: "bg-sky-600" }] : []),
-    ...(requisitos > 0 ? [{ titulo: "Requisitos", detalle: `${requisitos} antes de iniciar`, color: "bg-indigo-500" }] : []),
-    ...ejecuciones.map((e) => ({ titulo: e.nombre, detalle: `${e.periodos} × ${e.duracionPeriodo} ${e.unidad === "dias" ? "días" : "meses"}`, color: "bg-brand-red" })),
-    { titulo: "Cierre", detalle: "Informe final", color: "bg-gray-400" },
-    { titulo: "Presentaciones", detalle: "Revisión y pública", color: "bg-gray-400" },
+    { titulo: "Propuesta", detalle: `${propuesta?.espacios.length ?? 0} espacios`, color: NEUTRO },
+    ...(protocolo ? [{ titulo: protocolo.nombre, detalle: `${protocolo.espacios.length} espacios`, color: NEUTRO }] : []),
+    ...(plan ? [{ titulo: plan.nombre, detalle: plan.presupuesto.activo ? "cronograma y presupuesto" : "cronograma", color: NEUTRO }] : []),
+    ...(requisitos > 0 ? [{ titulo: "Requisitos", detalle: `${requisitos} antes de iniciar`, color: NEUTRO }] : []),
+    ...ejecuciones.map((e) => ({ titulo: e.nombre, detalle: `${e.periodos} × ${e.duracionPeriodo} ${e.unidad === "dias" ? "días" : "meses"}`, color: EJECUCION })),
+    { titulo: "Cierre", detalle: "Informe final", color: DESPUES },
+    { titulo: "Presentaciones", detalle: "Revisión y pública", color: DESPUES },
   ];
   return (
     <ol className="flex flex-wrap items-center gap-1.5 bg-white border border-gray-200 rounded-lg px-3 py-2.5" aria-label="Recorrido del trabajo">
       {pasos.map((p, i) => (
         <li key={i} className="flex items-center gap-1.5">
           {i > 0 && <span className="text-gray-300" aria-hidden="true">→</span>}
-          <span className={`text-[11px] font-bold text-white rounded-md px-2 py-1 ${p.color}`}>{p.titulo}</span>
+          <span className={`rounded-md border px-2 py-1 text-[11px] font-bold ${p.color}`}>{p.titulo}</span>
           <span className="text-[11px] text-gray-500">{p.detalle}</span>
         </li>
       ))}
@@ -67,6 +74,7 @@ export default function EditorEjecucion({
   onChange: (d: DefinicionFicha) => void;
 }) {
   const ejecuciones = definicion.etapas.filter(esEtapaEjecucion);
+  const { pedir, dialogo } = useConfirmarAccion();
 
   function reemplazar(id: string, cambios: Partial<EtapaEjecucion>) {
     onChange({ ...definicion, etapas: definicion.etapas.map((e) => (e.id === id && esEtapaEjecucion(e) ? { ...e, ...cambios } : e)) });
@@ -77,11 +85,12 @@ export default function EditorEjecucion({
   }
 
   function quitarEtapa(etapa: EtapaEjecucion) {
-    if (!window.confirm(`¿Quitar la etapa "${etapa.nombre}"?`)) return;
-    const etapas = definicion.etapas.filter((e) => e.id !== etapa.id);
-    // La primera ejecución que quede debe iniciar con la carta.
-    const primera = etapas.find(esEtapaEjecucion);
+      pedir({ titulo: `Quitar la etapa «${etapa.nombre}»`, texto: "Se quitan también sus períodos, sus hitos y su rúbrica.", textoConfirmar: "Quitar la etapa", accion: () => {
+      const etapas = definicion.etapas.filter((e) => e.id !== etapa.id);
+      // La primera ejecución que quede debe iniciar con la carta.
+      const primera = etapas.find(esEtapaEjecucion);
     onChange({ ...definicion, etapas: etapas.map((e) => (e === primera ? { ...primera, inicio: "carta" as const } : e)) });
+    } });
   }
 
   function agregarHito(et: EtapaEjecucion, tipo: TipoHito) {
@@ -95,6 +104,7 @@ export default function EditorEjecucion({
 
   return (
     <div className="space-y-4">
+      {dialogo}
       <Recorrido definicion={definicion} />
 
       {ejecuciones.length === 0 && (
@@ -122,19 +132,19 @@ export default function EditorEjecucion({
           <section key={et.id} className="bg-white border border-gray-200 rounded-xl overflow-hidden">
             <header className="px-4 py-2.5 border-b border-gray-100 bg-gray-50 flex flex-wrap items-center gap-3 justify-between">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="text-xs font-bold text-white bg-brand-red rounded-full w-6 h-6 flex items-center justify-center shrink-0">{n + 1}</span>
+                <span className="text-xs font-bold text-identidad bg-identidad-suave border border-identidad/30 rounded-full w-6 h-6 flex items-center justify-center shrink-0">{n + 1}</span>
                 <label htmlFor={`${pre}-nombre`} className="sr-only">Nombre de la etapa</label>
                 <input id={`${pre}-nombre`} className={`${campoCompacto} font-bold w-64 max-w-full`} disabled={!editable} value={et.nombre} onChange={(e) => reemplazar(et.id, { nombre: e.target.value })} />
               </div>
               <div className="flex items-center gap-3 text-xs text-gray-500">
                 <span>Inicia {et.inicio === "carta" ? "con la fecha de la carta" : "al terminar la etapa anterior"}</span>
-                {editable && <button type="button" onClick={() => quitarEtapa(et)} className="font-bold text-gray-400 hover:text-red-700">Quitar etapa</button>}
+                {editable && <button type="button" onClick={() => quitarEtapa(et)} className="font-bold text-gray-500 hover:text-gray-900 hover:underline">Quitar etapa</button>}
               </div>
             </header>
 
             <div className="p-4 space-y-4">
               {propios.length > 0 && (
-                <ul className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2 space-y-1">
+                <ul className={`list-disc space-y-1 rounded-lg border py-2 pl-7 pr-3 text-sm text-gray-800 ${CLASES_TONO.accion.fondo} ${CLASES_TONO.accion.borde}`}>
                   {propios.map((p, i) => <li key={i}>{p.mensaje}</li>)}
                 </ul>
               )}
@@ -340,7 +350,7 @@ export default function EditorEjecucion({
                 <div className="flex flex-wrap gap-1 justify-end">
                   {tiposDisponibles.map((t) => (
                     <button key={t.tipo} type="button" title={t.descripcion} onClick={() => agregarHito(et, t.tipo)}
-                      className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-white border border-gray-200 text-gray-600 hover:border-brand-red hover:text-brand-red">
+                      className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-white border border-gray-200 text-gray-600 hover:border-identidad hover:text-identidad">
                       + {t.nombre.replace("Dictamen de aprobación ", "Dictamen ")}
                     </button>
                   ))}
@@ -349,16 +359,16 @@ export default function EditorEjecucion({
                 <div className="grid lg:grid-cols-2 gap-4">
                   {n === 0 && (
                     <div>
-                      <h4 className="text-[11px] font-bold text-indigo-700 uppercase tracking-wide mb-1.5">Antes de iniciar la ejecución</h4>
+                      <h4 className="text-[11px] font-bold text-gray-800 uppercase tracking-wide mb-1.5">Antes de iniciar la ejecución</h4>
                       <p className="text-[11px] text-gray-500 mb-2">Requisitos obligatorios: sin ellos la ejecución no inicia.</p>
                       {antes.length === 0 && <p className="text-sm text-gray-400">Sin requisitos previos.</p>}
                       <ul className="space-y-1.5">
                         {antes.map((h) => (
-                          <li key={h.id} className="flex items-center gap-2 border border-indigo-100 bg-indigo-50/50 rounded-md px-2.5 py-1.5">
-                            <span className="text-indigo-600" aria-hidden="true">◆</span>
+                          <li key={h.id} className="flex items-center gap-2 border border-border bg-gray-50 rounded-md px-2.5 py-1.5">
+                            <span className="text-gray-500" aria-hidden="true">◆</span>
                             <label className="sr-only" htmlFor={`${pre}-${h.id}-n`}>Nombre del requisito</label>
                             <input id={`${pre}-${h.id}-n`} className={`${campoCompacto} h-8 flex-1`} disabled={!editable} value={h.nombre} onChange={(e) => setHito(h.id, { nombre: e.target.value })} />
-                            {editable && <button type="button" onClick={() => quitarHito(h.id)} className="text-xs font-bold text-gray-400 hover:text-red-700">Quitar</button>}
+                            {editable && <button type="button" onClick={() => quitarHito(h.id)} className="text-xs font-bold text-gray-500 hover:text-gray-900 hover:underline">Quitar</button>}
                           </li>
                         ))}
                       </ul>
@@ -366,11 +376,11 @@ export default function EditorEjecucion({
                   )}
 
                   <div className={n === 0 ? "" : "lg:col-span-2"}>
-                    <h4 className="text-[11px] font-bold text-amber-700 uppercase tracking-wide mb-1.5">Durante la ejecución</h4>
+                    <h4 className="text-[11px] font-bold text-gray-800 uppercase tracking-wide mb-1.5">Durante la ejecución</h4>
                     <p className="text-[11px] text-gray-500 mb-2">Ventanas de {et.unidad === "dias" ? "días" : "meses"} contadas desde el inicio de la etapa (total {total}).</p>
                     <ul className="space-y-1.5">
-                      <li className="flex flex-wrap items-center gap-2 border border-teal-100 bg-teal-50/50 rounded-md px-2.5 py-1.5 text-sm">
-                        <span className="text-teal-600" aria-hidden="true">●</span>
+                      <li className="flex flex-wrap items-center gap-2 border border-border bg-gray-50 rounded-md px-2.5 py-1.5 text-sm">
+                        <span className="text-gray-400" aria-hidden="true">●</span>
                         <span className="flex-1 min-w-[10rem] text-gray-700">Primer contacto con el asesor</span>
                         <label className="sr-only" htmlFor={`${pre}-pc`}>Plazo del primer contacto</label>
                         <select id={`${pre}-pc`} className={`${campoCompacto} h-8 w-36`} disabled={!editable} value={et.diasPrimerContacto === null ? "" : String(et.diasPrimerContacto)}
@@ -380,8 +390,8 @@ export default function EditorEjecucion({
                         </select>
                       </li>
                       {durante.map((h) => (
-                        <li key={h.id} className="flex flex-wrap items-center gap-2 border border-amber-100 bg-amber-50/40 rounded-md px-2.5 py-1.5">
-                          <span className="text-amber-600" aria-hidden="true">●</span>
+                        <li key={h.id} className="flex flex-wrap items-center gap-2 border border-border bg-gray-50 rounded-md px-2.5 py-1.5">
+                          <span className="text-gray-400" aria-hidden="true">●</span>
                           <label className="sr-only" htmlFor={`${pre}-${h.id}-n`}>Nombre del hito</label>
                           <input id={`${pre}-${h.id}-n`} className={`${campoCompacto} h-8 flex-1 min-w-[10rem]`} disabled={!editable} value={h.nombre} onChange={(e) => setHito(h.id, { nombre: e.target.value })} />
                           <span className="flex items-center gap-1 text-xs text-gray-500">
@@ -397,7 +407,7 @@ export default function EditorEjecucion({
                             <option value="">No es requisito</option>
                             {Array.from({ length: et.periodos }, (_, k) => <option key={k} value={k + 1}>Requisito del informe {k + 1}</option>)}
                           </select>
-                          {editable && <button type="button" onClick={() => quitarHito(h.id)} className="text-xs font-bold text-gray-400 hover:text-red-700">Quitar</button>}
+                          {editable && <button type="button" onClick={() => quitarHito(h.id)} className="text-xs font-bold text-gray-500 hover:text-gray-900 hover:underline">Quitar</button>}
                         </li>
                       ))}
                     </ul>
@@ -411,7 +421,7 @@ export default function EditorEjecucion({
 
       {editable && (
         <button type="button" onClick={agregarEtapa}
-          className="w-full border-2 border-dashed border-gray-300 rounded-xl py-2.5 text-sm font-bold text-gray-600 hover:border-brand-red hover:text-brand-red">
+          className="w-full border-2 border-dashed border-gray-300 rounded-xl py-2.5 text-sm font-bold text-gray-600 hover:border-identidad hover:text-identidad">
           + Agregar etapa de ejecución{ejecuciones.length > 0 ? " (inicia al terminar la anterior)" : ""}
         </button>
       )}

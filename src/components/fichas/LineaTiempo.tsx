@@ -2,7 +2,10 @@
 // Se recalcula con cada cambio del editor. Sin estado.
 import { diasSubperiodos, rangoPalabras, type EtapaEjecucion } from "@/lib/fichas/tipos";
 
-const COLORES_HITO = ["bg-amber-400", "bg-sky-500", "bg-violet-500", "bg-emerald-500", "bg-pink-500"];
+// PP5 (specs/PLANTILLAS_PROPUESTAS_DISENO.md, respuesta 2): sin paleta de categorías. Los hitos van en grises que se
+// distinguen entre sí (la leyenda dice cuál es cuál) y solo los períodos de ejecución llevan el granate suave.
+const COLORES_HITO = ["bg-gray-500", "bg-gray-300", "bg-gray-600", "bg-gray-400", "bg-gray-700"];
+const COLOR_PRIMER_CONTACTO = "bg-gray-800";
 
 export default function LineaTiempo({ etapa }: { etapa: EtapaEjecucion }) {
   const total = Math.max(1, etapa.periodos * etapa.duracionPeriodo);
@@ -36,7 +39,7 @@ export default function LineaTiempo({ etapa }: { etapa: EtapaEjecucion }) {
           <div className="shrink-0 flex flex-col justify-center gap-1 pr-2 border-r-2 border-dashed border-gray-300" aria-label="Requisitos antes de iniciar">
             <span className="text-[10px] font-bold text-gray-400 uppercase">Antes</span>
             {antes.map((h) => (
-              <span key={h.id} title={h.nombre} className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded px-1.5 py-0.5 max-w-[9rem] truncate">
+              <span key={h.id} title={h.nombre} className="text-[10px] font-bold text-gray-700 bg-gray-50 border border-border rounded px-1.5 py-0.5 max-w-[9rem] truncate">
                 ✓ {h.nombre.replace("Dictamen de aprobación ", "Dictamen ")}
               </span>
             ))}
@@ -47,7 +50,7 @@ export default function LineaTiempo({ etapa }: { etapa: EtapaEjecucion }) {
           {/* Bandas de los hitos que ocurren durante la ejecución */}
           <div className="relative h-5 mb-1">
             {etapa.diasPrimerContacto !== null && etapa.unidad === "dias" && (
-              <span className="absolute top-0 h-3 rounded-sm bg-teal-400" style={{ left: 0, width: pct(Math.max(etapa.diasPrimerContacto, 1)) }} title={`Primer contacto: ${etapa.diasPrimerContacto} días`} />
+              <span className={`absolute top-0 h-3 rounded-sm ${COLOR_PRIMER_CONTACTO}`} style={{ left: 0, width: pct(Math.max(etapa.diasPrimerContacto, 1)) }} title={`Primer contacto: ${etapa.diasPrimerContacto} días`} />
             )}
             {durante.map((h, i) => (
               <span key={h.id} title={`${h.nombre}: ${h.desde}–${h.hasta}`}
@@ -59,10 +62,10 @@ export default function LineaTiempo({ etapa }: { etapa: EtapaEjecucion }) {
           {/* Pista de períodos con sus subperíodos */}
           <div className="flex h-10 rounded-md overflow-hidden border border-gray-300">
             {Array.from({ length: periodos }, (_, i) => (
-              <div key={i} className={`relative flex-1 min-w-0 ${i % 2 ? "bg-red-50" : "bg-red-100/70"} ${i > 0 ? "border-l-2 border-brand-red/60" : ""}`}>
+              <div key={i} className={`relative flex-1 min-w-0 ${i % 2 ? "bg-identidad-suave" : "bg-identidad/10"} ${i > 0 ? "border-l-2 border-identidad/40" : ""}`}>
                 {subs && subs.slice(0, -1).map((_, k) => {
                   const acumulado = subs.slice(0, k + 1).reduce((a, b) => a + b, 0);
-                  return <span key={k} className="absolute top-2 bottom-2 border-l border-dashed border-red-300" style={{ left: `${(acumulado / etapa.duracionPeriodo) * 100}%` }} />;
+                  return <span key={k} className="absolute top-2 bottom-2 border-l border-dashed border-identidad/30" style={{ left: `${(acumulado / etapa.duracionPeriodo) * 100}%` }} />;
                 })}
                 <span className="absolute inset-0 flex items-center justify-center text-[11px] font-bold text-gray-700">P{i + 1}</span>
               </div>
@@ -83,7 +86,7 @@ export default function LineaTiempo({ etapa }: { etapa: EtapaEjecucion }) {
       {(durante.length > 0 || etapa.diasPrimerContacto !== null) && (
         <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-gray-600">
           {etapa.diasPrimerContacto !== null && (
-            <li className="flex items-center gap-1.5"><span className="w-3 h-2 rounded-sm bg-teal-400" />Primer contacto (plazo {etapa.diasPrimerContacto} días)</li>
+            <li className="flex items-center gap-1.5"><span className={`w-3 h-2 rounded-sm ${COLOR_PRIMER_CONTACTO}`} />Primer contacto (plazo {etapa.diasPrimerContacto} días)</li>
           )}
           {durante.map((h, i) => (
             <li key={h.id} className="flex items-center gap-1.5">

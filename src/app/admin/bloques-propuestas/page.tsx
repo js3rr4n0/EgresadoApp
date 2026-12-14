@@ -1,20 +1,24 @@
 import { redirect } from "next/navigation";
-import { asc } from "drizzle-orm";
+import { asc, desc, isNotNull } from "drizzle-orm";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { carreras, facultades, fichas, fichasVersiones, fichasVersionesCohortes, periodos, propuestas } from "@/lib/schema";
-import { isNotNull } from "drizzle-orm";
 import PanelFichas, { type FilaFicha } from "@/components/fichas/PanelFichas";
 import type { EstadoVersion, Modalidad } from "@/lib/fichas/tipos";
 import { listarElementosPropios } from "@/app/actions/elementosCatalogo";
+import { contarEstados, cumpleEstado, filtrarSinEstado, leerValores, versionParaCohorte, type ValoresPlantillas } from "@/lib/plantillasPropuestas";
 
 export const metadata = {
   title: "Plantillas de Propuestas | Gestión TG UNICAES",
 };
 
-export default async function FichasPage() {
+export const dynamic = "force-dynamic";
+
+export default async function FichasPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await getSession();
   if (!session || session.rol !== "admin") redirect("/login");
+
+  const leidos = leerValores(await searchParams);
 
   const [listaFichas, versiones, listaFacultades, listaCarreras, propios, ligas, ciclos, usos] = await Promise.all([
     db.select().from(fichas).orderBy(asc(fichas.esBase), asc(fichas.codigo)),
@@ -24,6 +28,7 @@ export default async function FichasPage() {
         fichaId: fichasVersiones.fichaId,
         numero: fichasVersiones.numero,
         estado: fichasVersiones.estado,
+        notas: fichasVersiones.notas,
         actualizadaEn: fichasVersiones.actualizadaEn,
         habilitadaEn: fichasVersiones.habilitadaEn,
       })
@@ -37,7 +42,7 @@ export default async function FichasPage() {
     listarElementosPropios(),
     // H1: cohortes de cada versión y propuestas que usan cada versión.
     db.select().from(fichasVersionesCohortes),
-    db.select({ id: periodos.id, nombre: periodos.nombre }).from(periodos),
+    db.select({ id: periodos.id, nombre: periodos.nombre, activo: periodos.activo }).from(periodos).orderBy(desc(periodos.activo), desc(periodos.inicioRecepcion)),
     db.select({ versionId: propuestas.fichaVersionId }).from(propuestas).where(isNotNull(propuestas.fichaVersionId)),
   ]);
   const nombreCiclo = new Map(ciclos.map((c) => [c.id, c.nombre]));
@@ -76,10 +81,45 @@ export default async function FichasPage() {
         : null,
       procesos: usos.filter((u) => propias.some((v) => v.id === u.versionId)).length,
       borrador: propias.find((v) => v.estado === "borrador")?.numero ?? null,
-      versiones: propias.map((v) => ({ id: v.id, numero: v.numero, estado: v.estado as EstadoVersion })),
+      versiones: propias.map((v) => ({
+        id: v.id,
+        numero: v.numero,
+        estado: v.estado as EstadoVersion,
+        habilitadaEn: v.habilitadaEn?.toISOString() ?? null,
+        cohortes: ligas.filter((l) => l.versionId === v.id).map((l) => l.periodoId),
+        notas: v.notas,
+      })),
       actualizada: (ultima?.actualizadaEn ?? f.actualizadaEn).toISOString(),
     };
   });
 
-  return <PanelFichas filas={filas} facultades={listaFacultades} carreras={listaCarreras} propios={propios} />;
+  // PP1: solo se ofrecen las facultades y carreras que tienen fichas; un valor de la dirección que no exista se ignora.
+  const facultadesFiltro = listaFacultades.filter((fa) => filas.some((f) => f.facultadId === fa.id));
+  const facultad = leidos.facultad === "general" || facultadesFiltro.some((fa) => fa.id === leidos.facultad) ? leidos.facultad : null;
+  const carrerasFiltro = typeof facultad === "number" ? listaCarreras.filter((c) => c.facultadId === facultad && filas.some((f) => f.carreraId === c.id)) : [];
+  const valores: ValoresPlantillas = {
+    ...leidos,
+    facultad,
+    carrera: carrerasFiltro.some((c) => c.id === leidos.carrera) ? leidos.carrera : null,
+    cohorte: ciclos.some((c) => c.id === leidos.cohorte) ? leidos.cohorte : null,
+  };
+
+  const sinEstado = filtrarSinEstado(filas, valores);
+  const visibles = sinEstado
+    .filter((f) => cumpleEstado(f, valores.estado))
+    // Con una cohorte elegida, la columna «Cohortes» dice qué versión recibe.
+    .map((f) => (valores.cohorte ? { ...f, paraCohorte: versionParaCohorte(f, valores.cohorte) } : f));
+
+  return (
+    <PanelFichas
+      todas={filas}
+      filas={visibles}
+      cuenta={contarEstados(sinEstado)}
+      valores={valores}
+      opciones={{ facultades: facultadesFiltro, carreras: carrerasFiltro, cohortes: ciclos }}
+      facultades={listaFacultades}
+      carreras={listaCarreras}
+      propios={propios}
+    />
+  );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { CLASES_TONO } from "@/lib/tonos";
+import { clasesBoton } from "@/components/ui/Boton";
 import { useState } from "react";
 import { ACTORES, CATALOGO, DOCUMENTOS_ESTUDIANTE } from "@/lib/fichas/catalogo";
 import { CAMPOS_ELEMENTO, type CampoElemento } from "@/lib/fichas/disenoFuturo";
@@ -172,12 +174,12 @@ export function PasosEgresado({ definicion, etapa }: { definicion: DefinicionFic
           {propuesta?.espacios.map((e, i) => (
             <li key={e.id}>
               <button type="button" onClick={() => setPaso(i)}
-                className={`w-full text-left flex gap-3 items-start rounded-lg px-2 py-2 ${paso === i ? "bg-red-50" : "hover:bg-gray-50"}`}>
-                <span className={`w-6 h-6 shrink-0 rounded-full text-xs font-bold flex items-center justify-center ${paso === i ? "bg-brand-red text-white" : i < paso ? "bg-emerald-500 text-white" : "bg-gray-200 text-gray-600"}`}>
+                className={`w-full text-left flex gap-3 items-start rounded-lg px-2 py-2 ${paso === i ? "bg-identidad-suave" : "hover:bg-gray-50"}`}>
+                <span className={`w-6 h-6 shrink-0 rounded-full text-xs font-bold flex items-center justify-center ${paso === i ? "bg-identidad text-white" : i < paso ? `${CLASES_TONO.hecho.solido} text-white` : "bg-gray-200 text-gray-600"}`}>
                   {i < paso ? "✓" : i + 1}
                 </span>
                 <span className="min-w-0">
-                  <span className={`block text-sm font-bold ${paso === i ? "text-brand-red" : "text-gray-700"}`}>{e.titulo || "(sin título)"}</span>
+                  <span className={`block text-sm font-bold ${paso === i ? "text-identidad" : "text-gray-700"}`}>{e.titulo || "(sin título)"}</span>
                   {e.descripcion && <span className="block text-xs text-gray-500">{e.descripcion}</span>}
                 </span>
               </button>
@@ -188,7 +190,7 @@ export function PasosEgresado({ definicion, etapa }: { definicion: DefinicionFic
           {espacio ? (
             <div className="space-y-3">
               <h3 className="text-lg font-bold text-gray-800">{paso + 1}. {espacio.titulo}</h3>
-              {espacio.ayuda ? <p className="text-sm text-gray-600 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2">{espacio.ayuda}</p>
+              {espacio.ayuda ? <p className="text-sm text-gray-600 bg-gray-50 border border-border rounded-lg px-3 py-2">{espacio.ayuda}</p>
                 : <p className="text-xs text-gray-400">Sin texto de ayuda.</p>}
               <ul className="text-sm text-gray-700 list-disc pl-5 space-y-1">
                 {[...reglas(espacio, equipo), ...(espacio.camposExtra ?? []).map((c) => `Campo adicional «${c.etiqueta}»: ${reglasCampo(c)}.`)].map((r, i) => <li key={i}>{r}</li>)}
@@ -198,7 +200,7 @@ export function PasosEgresado({ definicion, etapa }: { definicion: DefinicionFic
               <div className="grid sm:grid-cols-2 gap-2">
                 {camposDelPaso(espacio).map((c) => (
                   <div key={c.nombre} className={c.tipo === "texto largo" || c.tipo === "mapa" || c.tipo === "lista" ? "sm:col-span-2" : ""}>
-                    <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-1">{c.nombre}{c.obligatorio && <span className="text-brand-red"> *</span>}</div>
+                    <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-1">{c.nombre}{c.obligatorio && <span className="text-identidad"> *</span>}</div>
                     <div className={`border border-gray-200 bg-gray-50 rounded-md text-xs text-gray-400 px-2.5 flex items-center ${c.tipo === "texto largo" ? "h-16" : c.tipo === "mapa" ? "h-20 justify-center" : "h-9"}`}>
                       {c.tipo === "archivo" || c.tipo === "imagen" ? "Seleccionar archivo…" : c.tipo === "mapa" ? "Mapa de ubicación" : c.tipo === "fecha" ? "dd/mm/aaaa" : ""}
                     </div>
@@ -208,7 +210,7 @@ export function PasosEgresado({ definicion, etapa }: { definicion: DefinicionFic
               <div className="flex justify-between pt-1">
                 <button type="button" disabled={paso === 0} onClick={() => setPaso(paso - 1)} className="text-sm font-bold text-gray-600 disabled:opacity-40">← Anterior</button>
                 <button type="button" disabled={paso >= (propuesta?.espacios.length ?? 1) - 1} onClick={() => setPaso(paso + 1)}
-                  className="bg-brand-red text-white text-sm font-bold rounded-lg px-4 py-2 disabled:opacity-40">Guardar y continuar</button>
+                  className={`${clasesBoton("principal")} px-4 py-2 text-sm`}>Guardar y continuar</button>
               </div>
             </div>
           ) : <p className="text-sm text-gray-500">{esInformeFinal ? "El informe final" : esProtocolo ? "El protocolo" : "La propuesta"} no tiene espacios.</p>}
@@ -264,7 +266,7 @@ export function CalendarioEjecucion({ ejecuciones }: { ejecuciones: EtapaEjecuci
                         <td className="py-2 pr-3 text-xs text-gray-500">{rangos ? rangos.join(" · ") : `${et.subperiodos} subperíodos`}</td>
                         <td className="py-2 text-gray-700 whitespace-nowrap">
                           Entrega el {corta(p.fin)}
-                          {requisitos.map((h) => <span key={h.id} className="block text-xs text-amber-700">Requiere: {h.nombre}</span>)}
+                          {requisitos.map((h) => <span key={h.id} className="block text-xs text-gray-500">Requiere: {h.nombre}</span>)}
                         </td>
                       </tr>
                     );

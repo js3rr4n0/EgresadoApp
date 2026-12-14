@@ -1,5 +1,8 @@
 "use client";
 
+import { useConfirmarAccion } from "./ConfirmarAccion";
+import { clasesBoton } from "@/components/ui/Boton";
+import { CLASES_TONO } from "@/lib/tonos";
 import { useState } from "react";
 import {
   cierreDe, CIERRE_POR_DEFECTO, COMPONENTES_INVESTIGACION, componentesDe, documentoSolicitado, esCronogramaInvestigacion, productosObjetivo, esEtapaEjecucion, esEtapaPlan,
@@ -33,7 +36,7 @@ function Opciones<T extends string>({ id, valor, opciones, onChange, editable }:
     <div role="radiogroup" aria-labelledby={id} className="inline-flex flex-wrap gap-1">
       {opciones.map((o) => (
         <button key={o.valor} type="button" role="radio" aria-checked={valor === o.valor} disabled={!editable} onClick={() => onChange(o.valor)}
-          className={`text-xs font-bold px-2.5 py-1.5 rounded-md border transition-colors disabled:cursor-not-allowed ${valor === o.valor ? "bg-red-50 border-brand-red text-brand-red" : "bg-white border-gray-200 text-gray-600 hover:border-gray-400"}`}>
+          className={`text-xs font-bold px-2.5 py-1.5 rounded-md border transition-colors disabled:cursor-not-allowed ${valor === o.valor ? "bg-identidad-suave border-identidad text-identidad" : "bg-white border-gray-200 text-gray-600 hover:border-gray-400"}`}>
           {o.texto}
         </button>
       ))}
@@ -67,6 +70,7 @@ export default function EditorPlan({
   onChange: (d: DefinicionFicha) => void;
 }) {
   const plan = definicion.etapas.find(esEtapaPlan);
+  const { pedir, dialogo } = useConfirmarAccion();
   const equipo = definicion.participantes.max > 1;
 
   if (definicion.modalidad === "pasantia") {
@@ -95,7 +99,7 @@ export default function EditorPlan({
             const corte = pos === -1 ? definicion.etapas.length : pos;
             const plan = planNuevo(nuevoId("plan"), definicion.modalidad);
             onChange({ ...definicion, etapas: [...definicion.etapas.slice(0, corte), plan, ...definicion.etapas.slice(corte)] });
-          }} className="px-3.5 py-2 rounded-lg text-sm font-bold bg-brand-red hover:bg-red-800 text-white">
+          }} className={`${clasesBoton("principal")} px-3.5 py-2 text-sm`}>
             + Agregar plan de trabajo
           </button>
         )}
@@ -113,16 +117,17 @@ export default function EditorPlan({
 
   return (
     <div className="space-y-4">
+      {dialogo}
       <section className="bg-white border border-gray-200 rounded-xl overflow-hidden">
         <header className="px-4 py-2.5 border-b border-gray-100 bg-gray-50 flex flex-wrap items-center gap-3 justify-between">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="text-xs font-bold text-white bg-sky-600 rounded-md px-2 py-1 shrink-0">{definicion.etapas.some(esEtapaProtocolo) ? "Cronograma del protocolo" : "Después de la propuesta"}</span>
+            <span className="text-xs font-bold text-gray-700 bg-gray-100 border border-border rounded-md px-2 py-1 shrink-0">{definicion.etapas.some(esEtapaProtocolo) ? "Cronograma del protocolo" : "Después de la propuesta"}</span>
             <label htmlFor="plan-nombre" className="sr-only">Nombre de la etapa</label>
             <input id="plan-nombre" className={`${campoCompacto} font-bold w-64 max-w-full`} disabled={!editable} value={plan.nombre} onChange={(e) => set({ nombre: e.target.value })} />
           </div>
           {editable && (
-            <button type="button" className="text-xs font-bold text-gray-400 hover:text-red-700"
-              onClick={() => { if (window.confirm("¿Quitar el plan de trabajo?")) onChange({ ...definicion, etapas: definicion.etapas.filter((e) => !esEtapaPlan(e)) }); }}>
+            <button type="button" className="text-xs font-bold text-gray-500 hover:text-gray-900 hover:underline"
+              onClick={() => pedir({ titulo: "Quitar el plan de trabajo", texto: "Se quita el cronograma de la ficha, con su presupuesto si lo tiene.", textoConfirmar: "Quitar el plan", accion: () => onChange({ ...definicion, etapas: definicion.etapas.filter((e) => !esEtapaPlan(e)) }) })}>
               Quitar plan
             </button>
           )}
@@ -130,7 +135,7 @@ export default function EditorPlan({
 
         <div className="p-4 space-y-4">
           {propios.length > 0 && (
-            <ul className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2 space-y-1">
+            <ul className={`list-disc space-y-1 rounded-lg border py-2 pl-7 pr-3 text-sm text-gray-800 ${CLASES_TONO.accion.fondo} ${CLASES_TONO.accion.borde}`}>
               {propios.map((p, i) => <li key={i}>{p.mensaje}</li>)}
             </ul>
           )}
@@ -412,13 +417,13 @@ export function EjemploPlan({ definicion, plan }: { definicion: DefinicionFicha;
               const total = totales.reduce((a, b) => a + b, 0);
               const hoja = n.hijos.length === 0;
               return (
-                <tr key={n.codigo} className={n.nivel === 1 ? "bg-gray-100 font-bold" : n.cierre ? "bg-amber-50/70 font-bold" : n.nivel === 2 ? "bg-sky-50/60 font-bold" : n.nivel === 3 ? "font-bold text-gray-700" : "text-gray-600"}>
+                <tr key={n.codigo} className={n.nivel === 1 ? "bg-gray-100 font-bold" : n.cierre ? "bg-gray-50 font-bold italic" : n.nivel === 2 ? "bg-gray-50 font-bold" : n.nivel === 3 ? "font-bold text-gray-700" : "text-gray-600"}>
                   <td className="px-2 py-1 font-mono text-gray-500">{n.codigo}</td>
                   <td className={`px-2 py-1 ${sangria[n.nivel - 1]}`}>{n.titulo}</td>
                   {integrantes > 1 && <td className="px-2 py-1 text-gray-500">{n.responsable ? `Integrante ${n.responsable}` : ""}</td>}
                   {visibles.map((c) => (
                     <td key={c} className="px-2 py-1 text-right tabular-nums">
-                      {plan.presupuesto.activo ? moneda(totales[c], plan.presupuesto.moneda) : (esCronogramaInvestigacion(plan) ? totales[c] > 0 : hoja && c % 2 === 0) ? <span className="inline-block w-full h-2.5 bg-brand-red/70 rounded-sm" aria-label="Se ejecuta" /> : ""}
+                      {plan.presupuesto.activo ? moneda(totales[c], plan.presupuesto.moneda) : (esCronogramaInvestigacion(plan) ? totales[c] > 0 : hoja && c % 2 === 0) ? <span className="inline-block w-full h-2.5 bg-identidad/60 rounded-sm" aria-label="Se ejecuta" /> : ""}
                     </td>
                   ))}
                   {plan.presupuesto.activo && <td className="px-2 py-1 text-right tabular-nums font-bold">{moneda(total, plan.presupuesto.moneda)}</td>}

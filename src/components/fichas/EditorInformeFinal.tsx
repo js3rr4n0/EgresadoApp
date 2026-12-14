@@ -1,5 +1,8 @@
 "use client";
 
+import { useConfirmarAccion } from "./ConfirmarAccion";
+import { clasesBoton } from "@/components/ui/Boton";
+import { CLASES_TONO } from "@/lib/tonos";
 import { esEtapaEjecucion, esEtapaInformeFinal, type DefinicionFicha, type EtapaInformeFinal } from "@/lib/fichas/tipos";
 import type { ProblemaFicha } from "@/lib/fichas/validar";
 import { informeFinalNuevo, informeFinalProyectoNuevo } from "@/lib/fichas/plantillas";
@@ -22,6 +25,7 @@ export default function EditorInformeFinal({
   onChange: (d: DefinicionFicha) => void;
 }) {
   const informe = definicion.etapas.find(esEtapaInformeFinal);
+  const { pedir, dialogo } = useConfirmarAccion();
   const tieneEjecucion = definicion.etapas.some(esEtapaEjecucion);
 
   if (!informe) {
@@ -33,11 +37,11 @@ export default function EditorInformeFinal({
           capítulo por capítulo: cada guardado queda como versión, el asesor revisa y al final todos ratifican la versión que se
           entrega, que queda congelada. Se exporta a PDF y Word con el formato del documento final.
         </p>
-        {!tieneEjecucion && <p className="text-xs text-amber-800">Primero agrega la etapa de ejecución: el informe final va después de ella.</p>}
+        {!tieneEjecucion && <p className="text-xs text-gray-600">Primero agrega la etapa de ejecución: el informe final va después de ella.</p>}
         {editable && (
           <button type="button" disabled={!tieneEjecucion}
             onClick={() => onChange({ ...definicion, etapas: [...definicion.etapas.filter((e) => !esEtapaInformeFinal(e)), (definicion.modalidad === "proyecto" ? informeFinalProyectoNuevo : informeFinalNuevo)(nuevoId("informe_final"))] })}
-            className="px-3.5 py-2 rounded-lg text-sm font-bold bg-brand-red hover:bg-red-800 text-white disabled:opacity-50">
+            className={`${clasesBoton("principal")} px-3.5 py-2 text-sm`}>
             + Agregar informe final
           </button>
         )}
@@ -52,16 +56,17 @@ export default function EditorInformeFinal({
 
   return (
     <div className="space-y-4">
+      {dialogo}
       <section className="bg-white border border-gray-200 rounded-xl overflow-hidden">
         <header className="px-4 py-2.5 border-b border-gray-100 bg-gray-50 flex flex-wrap items-center gap-3 justify-between">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="text-xs font-bold text-white bg-emerald-700 rounded-md px-2 py-1 shrink-0">Al final de la ejecución</span>
+            <span className="text-xs font-bold text-gray-700 bg-gray-100 border border-border rounded-md px-2 py-1 shrink-0">Al final de la ejecución</span>
             <label htmlFor="if-nombre" className="sr-only">Nombre de la etapa</label>
             <input id="if-nombre" className={`${campoCompacto} font-bold w-64 max-w-full`} disabled={!editable} value={informe.nombre} onChange={(e) => set({ nombre: e.target.value })} />
           </div>
           {editable && (
-            <button type="button" className="text-xs font-bold text-gray-400 hover:text-red-700"
-              onClick={() => { if (window.confirm("¿Quitar el informe final de la ficha?")) onChange({ ...definicion, etapas: definicion.etapas.filter((e) => !esEtapaInformeFinal(e)) }); }}>
+            <button type="button" className="text-xs font-bold text-gray-500 hover:text-gray-900 hover:underline"
+              onClick={() => pedir({ titulo: "Quitar el informe final", texto: "Se quitan sus capítulos y su configuración de la ficha.", textoConfirmar: "Quitar el informe final", accion: () => onChange({ ...definicion, etapas: definicion.etapas.filter((e) => !esEtapaInformeFinal(e)) }) })}>
               Quitar informe final
             </button>
           )}
@@ -69,7 +74,7 @@ export default function EditorInformeFinal({
 
         <div className="p-4 space-y-4">
           {propios.length > 0 && (
-            <ul className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2 space-y-1">
+            <ul className={`list-disc space-y-1 rounded-lg border py-2 pl-7 pr-3 text-sm text-gray-800 ${CLASES_TONO.accion.fondo} ${CLASES_TONO.accion.borde}`}>
               {propios.map((p, i) => <li key={i}>{p.mensaje}</li>)}
             </ul>
           )}

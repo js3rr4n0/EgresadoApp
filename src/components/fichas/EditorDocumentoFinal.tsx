@@ -2,6 +2,7 @@
 // Contenido del documento final y del informe de período de pasantía (entrega W3): títulos, partes opcionales, orden y
 // capítulos de texto que redacta el egresado. Sin cambios, es la estructura de la fase 1.
 
+import { clasesBoton } from "@/components/ui/Boton";
 import {
   CAPITULOS_OBLIGATORIOS, esCapituloExtra, leerConfigFinal, leerConfigPeriodo, NOMBRE_ANEXO, NOMBRE_CAPITULO, PREFIJO_EXTRA,
   type CapituloDocFinal, type ConfigDocumentoFinal, type ConfigInformePeriodo,
@@ -89,7 +90,7 @@ export default function EditorDocumentoFinal({ pre, documentoFinal, periodo, edi
                         <input id={`${pre}-cap-${i}-max`} type="number" min={0} className={`${campoCompacto} w-20`} disabled={!editable} value={x.maxPalabras ?? 0} onChange={(e) => setCap(i, { maxPalabras: Number(e.target.value) })} />
                       </div>
                       {editable && (
-                        <button type="button" onClick={() => guardar({ ...c, capitulos: c.capitulos.filter((_, k) => k !== i) })} className="text-xs font-bold text-gray-400 hover:text-red-700 pb-1.5">Quitar</button>
+                        <button type="button" onClick={() => guardar({ ...c, capitulos: c.capitulos.filter((_, k) => k !== i) })} className="text-xs font-bold text-gray-500 hover:text-gray-900 hover:underline pb-1.5">Quitar</button>
                       )}
                       </div>
                     </div>
@@ -99,7 +100,7 @@ export default function EditorDocumentoFinal({ pre, documentoFinal, periodo, edi
             })}
           </ol>
           {editable && (
-            <button type="button" onClick={agregarCapitulo} className="text-xs font-bold text-brand-red hover:underline">+ Capítulo de texto</button>
+            <button type="button" onClick={agregarCapitulo} className={clasesBoton("enlace")}>+ Capítulo de texto</button>
           )}
         </div>
       </Tarjeta>

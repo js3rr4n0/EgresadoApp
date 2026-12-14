@@ -5,6 +5,8 @@ import { crearFicha } from "@/app/actions/fichas";
 import { armarCodigo, MODALIDADES_DISENO, nombreAutomatico, raizCodigo, siguienteCorrelativo } from "@/lib/fichas/codigo";
 import type { Modalidad } from "@/lib/fichas/tipos";
 import { ETIQUETA_MODALIDAD, Proximamente } from "./comunes";
+import { clasesBoton } from "@/components/ui/Boton";
+import { CLASES_TONO } from "@/lib/tonos";
 
 interface Origen {
   versionId: number;
@@ -81,14 +83,14 @@ export default function NuevaFichaModal({
     });
   }
 
-  const campo = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-red/30 focus:border-brand-red disabled:bg-gray-50";
+  const campo = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-identidad focus:border-identidad disabled:bg-gray-50";
   const etiqueta = "block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5";
 
   return (
     <>
       <button
         onClick={() => setAbierto(true)}
-        className="bg-brand-red hover:bg-red-800 text-white px-4 py-2 rounded-xl font-bold text-sm transition-colors flex items-center gap-2 self-start sm:self-auto whitespace-nowrap shrink-0"
+        className={`${clasesBoton("principal")} self-start px-4 py-2 text-sm sm:self-auto`}
       >
         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -113,7 +115,7 @@ export default function NuevaFichaModal({
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {MODALIDADES_DISENO.map((m) => (
                     <label key={m.clave} title={"nota" in m ? m.nota : undefined}
-                      className={`border rounded-lg px-3 py-2 text-sm text-center font-medium ${!m.disponible ? "border-dashed border-gray-200 text-gray-400 cursor-not-allowed" : modalidad === m.clave ? "border-brand-red bg-red-50 text-brand-red cursor-pointer" : "border-gray-200 text-gray-600 hover:bg-gray-50 cursor-pointer"}`}>
+                      className={`border rounded-lg px-3 py-2 text-sm text-center font-medium ${!m.disponible ? "border-dashed border-gray-200 text-gray-400 cursor-not-allowed" : modalidad === m.clave ? "border-identidad bg-identidad-suave text-identidad font-bold cursor-pointer" : "border-gray-200 text-gray-600 hover:bg-gray-50 cursor-pointer"}`}>
                       <input type="radio" name="modalidad" value={m.clave} disabled={!m.disponible} checked={modalidad === m.clave}
                         onChange={() => { setModalidad(m.clave as Modalidad); setOrigen(m.clave === "pasantia" ? "" : "recomendada"); }} className="sr-only" />
                       <span className="block">{m.nombre}</span>
@@ -169,19 +171,19 @@ export default function NuevaFichaModal({
               </div>
 
               {repetidas.length > 0 && (
-                <div className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                <div className={`rounded-lg border px-3 py-2 text-sm text-gray-800 ${CLASES_TONO.accion.fondo} ${CLASES_TONO.accion.borde}`}>
                   Ya existe {repetidas.map((r) => r.codigo).join(", ")} con estas mismas generalidades. Si quieres cambiar sus reglas, abre esa ficha y crea una versión nueva en lugar de otra ficha.
                 </div>
               )}
 
-              {error && <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
+              {error && <p role="alert" className={`rounded-lg border px-3 py-2 text-sm ${CLASES_TONO.urgente.texto} ${CLASES_TONO.urgente.fondo} ${CLASES_TONO.urgente.borde}`}>{error}</p>}
             </div>
 
             <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between gap-2">
               <Proximamente texto="Especialización y Mixta: más adelante" />
               <div className="flex gap-2">
-                <button type="button" onClick={cerrar} className="px-4 py-2 rounded-lg text-sm font-bold text-gray-600 hover:bg-gray-100">Cancelar</button>
-                <button type="submit" disabled={pendiente} className="bg-brand-red hover:bg-red-800 disabled:opacity-60 text-white px-4 py-2 rounded-lg font-bold text-sm">
+                <button type="button" onClick={cerrar} className={clasesBoton("secundario")}>Cancelar</button>
+                <button type="submit" disabled={pendiente} className={clasesBoton("principal")}>
                   {pendiente ? "Creando…" : "Crear borrador"}
                 </button>
               </div>

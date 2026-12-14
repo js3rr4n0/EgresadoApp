@@ -2,6 +2,7 @@
 // Revisión del asesor en la ficha (R1, specs/fichas/REVISION_ASESOR.md): las casillas de la rúbrica que marca al revisar
 // cada elemento (alimentan la rúbrica de los informes) y cuánto revisa de una vez.
 
+import { clasesBoton } from "@/components/ui/Boton";
 import { leerConfigRevision, NOMBRE_LIMITE, type ConfigRevision, type LimiteRevision, type ObservacionRubrica } from "@/lib/revision/configRevision";
 import { campoCompacto, etiquetaCompacta, Tarjeta } from "./EditorPropuesta";
 import { nuevoId } from "./ids";
@@ -89,7 +90,7 @@ function ListaCasillas({ pre, lista, editable, ayuda, onChange }: {
                   </div>
                   {editable && (
                     <button type="button" onClick={() => onChange(lista.filter((_, k) => k !== i))}
-                      className="text-xs font-bold text-gray-400 hover:text-red-700 pt-1.5">Quitar</button>
+                      className="text-xs font-bold text-gray-500 hover:text-gray-900 hover:underline pt-1.5">Quitar</button>
                   )}
                 </div>
               </li>
@@ -97,7 +98,7 @@ function ListaCasillas({ pre, lista, editable, ayuda, onChange }: {
           </ol>
           {editable && (
             <button type="button" onClick={() => onChange([...lista, { id: nuevoId("obs"), label: "Nueva casilla", detalle: "", criterio: "" }])}
-              className="text-xs font-bold text-brand-red hover:underline">+ Casilla de la rúbrica</button>
+              className={clasesBoton("enlace")}>+ Casilla de la rúbrica</button>
           )}
         </div>
   );

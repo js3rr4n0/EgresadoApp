@@ -3,6 +3,7 @@
 // quitó el 20-nov-2026: el informe final ya es su propia pestaña y el informe del último período es como los demás.)
 // Se pueden explorar y modificar en pantalla, pero todavía no se guardan en la ficha (entregas posteriores).
 
+import { clasesBoton } from "@/components/ui/Boton";
 import { useState } from "react";
 import {
   ACCIONES_PROCESO,
@@ -26,14 +27,14 @@ export function EditorPresentacion({ tipo, modalidad }: { tipo: "revision" | "pu
             <li key={i} className="flex items-center gap-2 text-sm text-gray-700 border border-gray-100 rounded-md px-2 py-1">
               <span className="text-gray-400" aria-hidden="true">•</span>
               <span className="flex-1">{r}</span>
-              <button type="button" className="text-xs font-bold text-gray-400 hover:text-red-700" onClick={() => setP({ ...p, [clave]: p[clave].filter((_, k) => k !== i) })}>Quitar</button>
+              <button type="button" className="text-xs font-bold text-gray-500 hover:text-gray-900 hover:underline" onClick={() => setP({ ...p, [clave]: p[clave].filter((_, k) => k !== i) })}>Quitar</button>
             </li>
           ))}
         </ul>
         <form className="flex gap-2 mt-2" onSubmit={(e) => { e.preventDefault(); if (!nuevo[clave].trim()) return; setP({ ...p, [clave]: [...p[clave], nuevo[clave].trim()] }); setNuevo({ ...nuevo, [clave]: "" }); }}>
           <label className="sr-only" htmlFor={`pres-${tipo}-${clave}`}>Agregar</label>
           <input id={`pres-${tipo}-${clave}`} className={campoCompacto} value={nuevo[clave]} onChange={(e) => setNuevo({ ...nuevo, [clave]: e.target.value })} placeholder="Agregar…" />
-          <button type="submit" className="text-xs font-bold text-brand-red border border-gray-200 rounded-md px-2.5 hover:border-brand-red">Agregar</button>
+          <button type="submit" className={clasesBoton("secundario")}>Agregar</button>
         </form>
       </Tarjeta>
   );
@@ -102,13 +103,13 @@ export function EditorRoles() {
           </thead>
           {etapas.map((etapa) => (
             <tbody key={etapa} className="divide-y divide-gray-100">
-              <tr><td colSpan={5} className="px-4 pt-3 pb-1 text-[11px] font-bold text-brand-red uppercase tracking-wide">{etapa}</td></tr>
+              <tr><td colSpan={5} className="px-4 pt-3 pb-1 text-[11px] font-bold text-gray-800 uppercase tracking-wide">{etapa}</td></tr>
               {ACCIONES_PROCESO.filter((a) => a.etapa === etapa).map((a) => (
                 <tr key={a.clave}>
                   <td className="px-4 py-2 text-gray-700">{a.nombre}</td>
                   {ROLES_FICHA.filter((r) => conCoordinadores || r.clave !== "coord").map((r) => (
                     <td key={r.clave} className="px-3 py-2 text-center">
-                      <input type="radio" name={`rol-${a.clave}`} aria-label={`${a.nombre}: ${r.nombre}`} className="accent-brand-red"
+                      <input type="radio" name={`rol-${a.clave}`} aria-label={`${a.nombre}: ${r.nombre}`} className="accent-identidad"
                         checked={asignacion[a.clave] === r.clave || (!conCoordinadores && asignacion[a.clave] === "coord" && r.clave === "admin_dec")}
                         onChange={() => setAsignacion({ ...asignacion, [a.clave]: r.clave })} />
                     </td>

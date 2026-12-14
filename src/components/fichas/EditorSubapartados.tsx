@@ -3,6 +3,8 @@
 // Subapartados de un apartado académico en el constructor (ajustes al protocolo, 19-nov-2026): activar o desactivar
 // cada uno, renombrarlo, cambiar su ayuda y sus reglas (obligatorio, palabras, elementos o filas), ordenarlos y agregar
 // subapartados propios. Lo que no se cambia toma el valor del tipo. La metodología ofrece plantillas por enfoque.
+import { useConfirmarAccion } from "./ConfirmarAccion";
+import { clasesBoton } from "@/components/ui/Boton";
 import { useState } from "react";
 import { configInicial, configMetodologia, ENFOQUES_METODOLOGIA, partesConfiguradas } from "@/lib/fichas/apartadosAcademicos";
 import type { ConfigParte, Espacio } from "@/lib/fichas/tipos";
@@ -13,6 +15,7 @@ const FORMATO: Record<string, string> = { texto: "Texto", pregunta: "Pregunta", 
 export default function EditorSubapartados({ espacio, editable, onChange }: { espacio: Espacio; editable: boolean; onChange: (partes: ConfigParte[] | undefined) => void }) {
   const filas = partesConfiguradas(espacio);
   const [abierta, setAbierta] = useState<string | null>(null);
+  const { pedir, dialogo } = useConfirmarAccion();
   const [nueva, setNueva] = useState<{ titulo: string; formato: "texto" | "lista" | "tabla"; columnas: string }>({ titulo: "", formato: "texto", columnas: "" });
 
   // La configuración completa, en el orden de la tabla: parte de la guardada o de la inicial del tipo.
@@ -52,6 +55,7 @@ export default function EditorSubapartados({ espacio, editable, onChange }: { es
 
   return (
     <div className="space-y-3">
+      {dialogo}
       <p className="text-xs text-gray-600">
         Lo que se pide en este apartado. Desactive lo que la ficha no pide (por ejemplo, «Estado del arte»), cambie títulos y reglas o agregue preguntas propias.
         {espacio.partes ? "" : " Hoy usa los subapartados del tipo, sin cambios."}
@@ -60,7 +64,7 @@ export default function EditorSubapartados({ espacio, editable, onChange }: { es
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="font-bold text-gray-600">Partir de una metodología:</span>
           {ENFOQUES_METODOLOGIA.map((m) => (
-            <button key={m.valor} type="button" onClick={() => { if (window.confirm(`¿Reemplazar los subapartados por los de una metodología ${m.etiqueta.toLowerCase()}?`)) onChange(configMetodologia(m.valor)); }}
+            <button key={m.valor} type="button" onClick={() => pedir({ titulo: `Usar la metodología ${m.etiqueta.toLowerCase()}`, texto: "Los subapartados de este apartado se reemplazan por los de esa metodología; se pierden los cambios hechos aquí.", textoConfirmar: "Reemplazar los subapartados", accion: () => onChange(configMetodologia(m.valor)) })}
               className="px-2.5 py-1 rounded-md border border-gray-300 font-bold text-gray-700 hover:bg-gray-50">{m.etiqueta}</button>
           ))}
         </div>
@@ -128,7 +132,7 @@ export default function EditorSubapartados({ espacio, editable, onChange }: { es
                   )}
                   {f.formato === "tabla" && f.columnas && <p className="sm:col-span-2 text-gray-500">Columnas: {f.columnas.join(" · ")}</p>}
                   {f.propia && editable && (
-                    <button type="button" onClick={() => quitar(f.id)} className="sm:col-span-2 justify-self-start text-red-600 font-bold hover:underline">Quitar este subapartado</button>
+                    <button type="button" onClick={() => quitar(f.id)} className="sm:col-span-2 justify-self-start font-bold text-gray-600 hover:text-gray-900 hover:underline">Quitar este subapartado</button>
                   )}
                   <p className="sm:col-span-2 text-[11px] text-gray-400">0 o vacío = sin límite. Lo que no cambie toma el valor del tipo.</p>
                 </div>
@@ -152,12 +156,12 @@ export default function EditorSubapartados({ espacio, editable, onChange }: { es
               <input aria-label="Columnas de la tabla nueva" className={`${campoCompacto} flex-1 min-w-[12rem]`} placeholder="Columnas separadas por comas" value={nueva.columnas}
                 onChange={(e) => setNueva({ ...nueva, columnas: e.target.value })} />
             )}
-            <button type="button" disabled={!nueva.titulo.trim()} onClick={agregar} className="px-3 py-1.5 rounded-md bg-brand-red hover:bg-brand-red-hover text-white font-bold disabled:opacity-50">Agregar</button>
+            <button type="button" disabled={!nueva.titulo.trim()} onClick={agregar} className={clasesBoton("principal")}>Agregar</button>
           </div>
         </div>
       )}
       {editable && espacio.partes && (
-        <button type="button" onClick={() => { if (window.confirm("¿Volver a los subapartados del tipo, sin cambios?")) onChange(undefined); }} className="text-xs font-bold text-gray-500 hover:underline">
+        <button type="button" onClick={() => pedir({ titulo: "Volver a los subapartados del tipo", texto: "Se pierden los cambios hechos a los subapartados de este apartado.", textoConfirmar: "Volver a los del tipo", accion: () => onChange(undefined) })} className="text-xs font-bold text-gray-500 hover:underline">
           Volver a los subapartados del tipo
         </button>
       )}

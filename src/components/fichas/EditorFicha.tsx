@@ -7,9 +7,14 @@ import { asignarCohortesVersion, crearFicha, descartarBorrador, guardarBorrador,
 import { compararDefiniciones } from "@/lib/fichas/diferencias";
 import { avisosFichaEnCohorte } from "@/lib/fechasCohorte";
 import Aviso from "@/components/ui/Aviso";
+import Etiqueta from "@/components/ui/Etiqueta";
+import DialogoConfirmar from "@/components/ui/DialogoConfirmar";
+import { clasesBoton } from "@/components/ui/Boton";
+import { CLASES_TONO } from "@/lib/tonos";
 import { validarDefinicion, type ProblemaFicha } from "@/lib/fichas/validar";
 import { esEtapaEjecucion, esEtapaPlan, esEtapaInformeFinal, esEtapaPropuesta, esEtapaProtocolo, type DefinicionFicha, type EstadoVersion, type Modalidad } from "@/lib/fichas/tipos";
 import { ETIQUETA_MODALIDAD, EstadoVersionBadge } from "./comunes";
+import { BASE_PLANTILLAS, CLAVE_LISTA_FICHAS } from "@/lib/plantillasPropuestas";
 import EditorPropuesta from "./EditorPropuesta";
 import { ProveedorElementosPropios } from "./ContextoElementosPropios";
 import type { ElementoPropio } from "@/app/actions/elementosCatalogo";
@@ -34,7 +39,9 @@ interface Props {
   propios?: ElementoPropio[];
 }
 
-const boton = "px-3.5 py-2 rounded-lg text-sm font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+// PP3 (specs/PLANTILLAS_PROPUESTAS_DISENO.md): botones del sistema de diseño, un solo principal a la vista.
+const principal = `${clasesBoton("principal")} px-3.5 py-2 text-sm`;
+const secundario = `${clasesBoton("secundario")} px-3.5 py-2 text-sm`;
 
 type Ciclo = { id: number; nombre: string; activo: boolean; maxInicioProceso?: string; maxAprobacionFinal?: string };
 
@@ -50,6 +57,8 @@ export default function EditorFicha({ ficha, versiones, version, referencia, pro
   const [habilitando, setHabilitando] = useState(false);
   const [notas, setNotas] = useState("");
   const [pendiente, iniciar] = useTransition();
+  // PP3 (respuesta 7): descartar el borrador y deshabilitar una versión se confirman con DialogoConfirmar.
+  const [confirmar, setConfirmar] = useState<{ tipo: "descartar" } | { tipo: "deshabilitar"; id: number; numero: number } | null>(null);
 
   const problemas = useMemo(() => validarDefinicion(definicion), [definicion]);
   const cambios = useMemo(() => (referencia ? compararDefiniciones(referencia.definicion, definicion) : []), [referencia, definicion]);
@@ -130,14 +139,21 @@ export default function EditorFicha({ ficha, versiones, version, referencia, pro
     <ProveedorElementosPropios propios={propios}>
     <div className="w-full space-y-4">
       <div className="space-y-3">
-        <Link href="/admin/bloques-propuestas" className="text-sm text-gray-500 hover:text-brand-red">← Fichas</Link>
+        {/* PP1: «← Fichas» vuelve a la lista con los filtros que tenía (los guarda PanelFichas). */}
+        <Link href={BASE_PLANTILLAS} className="text-sm text-gray-500 hover:text-identidad"
+          onClick={(e) => {
+            const guardada = sessionStorage.getItem(CLAVE_LISTA_FICHAS);
+            if (!guardada?.startsWith(BASE_PLANTILLAS) || e.metaKey || e.ctrlKey) return;
+            e.preventDefault();
+            router.push(guardada);
+          }}>← Fichas</Link>
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-sm font-bold text-gray-900 bg-gray-100 border border-gray-200 rounded px-2 py-0.5">{ficha.codigo ?? "—"}</span>
               <h1 className="text-2xl font-bold text-gray-800">{ETIQUETA_MODALIDAD[ficha.modalidad]}</h1>
               <EstadoVersionBadge estado={version.estado} texto={`Versión ${version.numero} · ${version.estado === "retirada" ? "deshabilitada" : version.estado}`} />
-              {sucio && <span className="text-xs font-bold text-amber-700">Cambios sin guardar</span>}
+              {sucio && <Etiqueta tono="accion">Cambios sin guardar</Etiqueta>}
             </div>
             <p className="text-sm text-gray-500 mt-1">
               {ficha.alcance} · {definicion.participantes.max > 1 ? `de ${definicion.participantes.min} a ${definicion.participantes.max} participantes` : "individual"}
@@ -148,23 +164,19 @@ export default function EditorFicha({ ficha, versiones, version, referencia, pro
           <div className="flex flex-wrap gap-2 shrink-0">
             {editable && (
               <>
-                <button type="button" className={`${boton} text-gray-600 hover:bg-gray-100`} disabled={pendiente}
-                  onClick={() => {
-                    if (!window.confirm(versiones.length === 1 ? "La ficha solo tiene este borrador: se eliminará la ficha completa. ¿Continuar?" : "¿Descartar este borrador?")) return;
-                    ejecutar(() => descartarBorrador(version.id), "Borrador descartado.", () => { setSucio(false); router.push(versiones.length === 1 ? "/admin/bloques-propuestas" : `/admin/bloques-propuestas/${ficha.id}`); });
-                  }}>
+                <button type="button" className={secundario} disabled={pendiente} onClick={() => setConfirmar({ tipo: "descartar" })}>
                   Descartar borrador
                 </button>
-                <button type="button" className={`${boton} border border-gray-300 text-gray-700 hover:bg-gray-50`} disabled={pendiente || !sucio} onClick={guardar}>
+                <button type="button" className={secundario} disabled={pendiente || !sucio} onClick={guardar}>
                   {pendiente && sucio ? "Guardando…" : "Guardar borrador"}
                 </button>
-                <button type="button" className={`${boton} bg-brand-red hover:bg-red-800 text-white`} disabled={pendiente} onClick={() => { setNotas(""); setHabilitando(true); }}>
+                <button type="button" className={principal} disabled={pendiente} onClick={() => { setNotas(""); setHabilitando(true); }}>
                   Habilitar…
                 </button>
               </>
             )}
             {!editable && !ficha.esBase && !hayBorrador && (
-              <button type="button" className={`${boton} bg-brand-red hover:bg-red-800 text-white`} disabled={pendiente}
+              <button type="button" className={principal} disabled={pendiente}
                 onClick={() => ejecutar(async () => {
                   const res = await nuevaVersion(ficha.id);
                   if (res.success) router.push(`/admin/bloques-propuestas/${ficha.id}?v=${res.versionId}`);
@@ -174,10 +186,10 @@ export default function EditorFicha({ ficha, versiones, version, referencia, pro
               </button>
             )}
             {!editable && !ficha.esBase && hayBorrador && version.estado !== "borrador" && (
-              <Link href={`/admin/bloques-propuestas/${ficha.id}`} className={`${boton} border border-gray-300 text-gray-700 hover:bg-gray-50`}>Ir al borrador</Link>
+              <Link href={`/admin/bloques-propuestas/${ficha.id}`} className={secundario}>Ir al borrador</Link>
             )}
             {ficha.esBase && (
-              <button type="button" className={`${boton} bg-brand-red hover:bg-red-800 text-white`} disabled={pendiente}
+              <button type="button" className={principal} disabled={pendiente}
                 onClick={() => ejecutar(async () => {
                   const res = await crearFicha({ modalidad: ficha.modalidad, facultadId: null, carreraId: null, partirDeVersionId: version.id });
                   if (res.success) router.push(`/admin/bloques-propuestas/${res.fichaId}`);
@@ -190,12 +202,14 @@ export default function EditorFicha({ ficha, versiones, version, referencia, pro
         </div>
       </div>
 
+      {/* PP3: lo que salió bien en tono «hecho»; los errores, en «urgente». */}
       {mensaje && (
-        <div role="status" className={`rounded-xl px-4 py-2.5 text-sm border ${mensaje.tipo === "ok" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-red-50 border-red-200 text-red-800"}`}>
-          {mensaje.texto}
-          {mensaje.problemas && mensaje.problemas.length > 0 && (
-            <ul className="list-disc pl-5 mt-1">{mensaje.problemas.map((p, i) => <li key={i}>{p.mensaje}</li>)}</ul>
-          )}
+        <div role={mensaje.tipo === "ok" ? "status" : "alert"}>
+          <Aviso tono={mensaje.tipo === "ok" ? "hecho" : "urgente"} titulo={mensaje.texto}>
+            {mensaje.problemas && mensaje.problemas.length > 0 && (
+              <ul className="list-disc space-y-0.5 pl-4">{mensaje.problemas.map((p, i) => <li key={i}>{p.mensaje}</li>)}</ul>
+            )}
+          </Aviso>
         </div>
       )}
 
@@ -203,28 +217,27 @@ export default function EditorFicha({ ficha, versiones, version, referencia, pro
         <div className="inline-flex bg-gray-100 rounded-lg p-1 self-start" role="group" aria-label="Modo de vista">
           {(["constructor", "egresado"] as const).map((m) => (
             <button key={m} type="button" aria-pressed={modo === m} onClick={() => setModo(m)}
-              className={`px-3.5 py-1.5 rounded-md text-sm font-bold transition-colors ${modo === m ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800"}`}>
+              className={`px-3.5 py-1.5 rounded-md text-sm font-bold transition-colors ${modo === m ? "bg-white text-identidad shadow-sm" : "text-gray-500 hover:text-gray-800"}`}>
               {m === "constructor" ? "Constructor" : "Vista del egresado"}
             </button>
           ))}
         </div>
+        {/* PP3: los problemas son trabajo del administrador (te toca), no algo vencido. */}
         {editable && modo === "constructor" && (
           problemas.length > 0 ? (
-            <details className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5 text-sm text-amber-900 md:max-w-xl">
-              <summary className="cursor-pointer font-bold">{problemas.length} problema{problemas.length === 1 ? "" : "s"} por corregir antes de habilitar</summary>
+            <details className={`rounded-lg border px-3 py-1.5 text-sm text-gray-800 md:max-w-xl ${CLASES_TONO.accion.fondo} ${CLASES_TONO.accion.borde}`}>
+              <summary className={`cursor-pointer font-bold ${CLASES_TONO.accion.texto}`}>{problemas.length} problema{problemas.length === 1 ? "" : "s"} por corregir antes de habilitar</summary>
               <ul className="list-disc pl-5 mt-1 space-y-0.5">{problemas.map((p, i) => <li key={i}>{p.mensaje}</li>)}</ul>
             </details>
           ) : (
-            <span className="text-sm font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5">✓ Sin problemas: se puede habilitar</span>
+            <Etiqueta tono="hecho">✓ Sin problemas: se puede habilitar</Etiqueta>
           )
         )}
       </div>
 
       {modo === "egresado" ? (
         <div className="space-y-4">
-          <div className="bg-blue-50 border border-blue-100 text-blue-900 rounded-xl px-4 py-2.5 text-sm">
-            Así verá el egresado esta ficha: los pasos de su propuesta y las fechas de su ejecución.
-          </div>
+          <p className="text-sm text-gray-500">Así verá el egresado esta ficha: los pasos de su propuesta y las fechas de su ejecución.</p>
           <PasosEgresado definicion={definicion} />
           {protocoloActual && <PasosEgresado definicion={definicion} etapa={protocoloActual} />}
           {informeFinalActual && <PasosEgresado definicion={definicion} etapa={informeFinalActual} />}
@@ -234,13 +247,19 @@ export default function EditorFicha({ ficha, versiones, version, referencia, pro
         </div>
       ) : (
         <>
-          <div role="tablist" className="flex gap-1 border-b border-gray-200 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+          <div role="tablist" className="flex gap-1 border-b border-border overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
             {pestanas.map((p) => (
               <button key={p.id} role="tab" type="button" aria-selected={pestana === p.id} onClick={() => setPestana(p.id)}
-                className={`px-3.5 py-2.5 text-sm font-bold whitespace-nowrap border-b-2 -mb-px flex items-center gap-1.5 ${pestana === p.id ? "border-brand-red text-brand-red" : "border-transparent text-gray-500 hover:text-gray-800"}`}>
+                className={`px-3.5 py-2.5 text-sm font-bold whitespace-nowrap border-b-2 -mb-px flex items-center gap-1.5 ${pestana === p.id ? "border-identidad text-identidad" : "border-transparent text-gray-500 hover:text-gray-800"}`}>
                 {p.texto}
-                {p.diseno && <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" title="Diseño de referencia" />}
-                {p.marca ? <span className={`text-xs rounded-full px-1.5 py-0.5 ${p.id === "cambios" ? "bg-gray-100 text-gray-600" : "bg-red-100 text-red-700"}`}>{p.marca}</span> : null}
+                {p.diseno && <span className={`w-1.5 h-1.5 rounded-full ${CLASES_TONO.espera.solido}`} title="Diseño de referencia: todavía no se guarda" />}
+                {p.marca ? (
+                  <span
+                    title={p.id === "cambios" ? "Cambios respecto a la versión de origen" : "Problemas por corregir"}
+                    className={`rounded-full border px-1.5 py-px text-[11px] font-semibold ${p.id === "cambios" ? "border-border bg-gray-50 text-gray-600" : `${CLASES_TONO.accion.texto} ${CLASES_TONO.accion.fondo} ${CLASES_TONO.accion.borde}`}`}>
+                    {p.marca}
+                  </span>
+                ) : null}
               </button>
             ))}
           </div>
@@ -257,7 +276,7 @@ export default function EditorFicha({ ficha, versiones, version, referencia, pro
           {pestana === "versiones" && (
             <Versiones ficha={ficha} versiones={versiones} versionActual={version.id} pendiente={pendiente} ciclos={ciclos}
               onCohortes={(id, numero, cohortes) => ejecutar(() => asignarCohortesVersion(id, cohortes), `Cohortes de la versión ${numero} guardadas.`)}
-              onDeshabilitar={(id, n) => { if (window.confirm(`¿Deshabilitar la versión ${n}? No se borra nada: los procesos que la usaron conservan su historial, pero no podrá asignarse a cohortes nuevas.`)) ejecutar(() => retirarVersion(id), `Versión ${n} deshabilitada.`); }} />
+              onDeshabilitar={(id, numero) => setConfirmar({ tipo: "deshabilitar", id, numero })} />
           )}
         </>
       )}
@@ -271,10 +290,9 @@ export default function EditorFicha({ ficha, versiones, version, referencia, pro
             </div>
             <div className="px-6 py-5 space-y-4 max-h-[60vh] overflow-y-auto">
               {problemas.length > 0 ? (
-                <div className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                  <strong>No se puede habilitar todavía.</strong>
-                  <ul className="list-disc pl-5 mt-1">{problemas.map((p, i) => <li key={i}>{p.mensaje}</li>)}</ul>
-                </div>
+                <Aviso tono="accion" titulo="No se puede habilitar todavía" etiqueta={`${problemas.length} problema${problemas.length === 1 ? "" : "s"}`}>
+                  <ul className="list-disc space-y-0.5 pl-4">{problemas.map((p, i) => <li key={i}>{p.mensaje}</li>)}</ul>
+                </Aviso>
               ) : (
                 <div>
                   <h3 className="text-xs font-bold text-gray-600 uppercase tracking-wide mb-2">
@@ -293,17 +311,59 @@ export default function EditorFicha({ ficha, versiones, version, referencia, pro
               <div>
                 <label htmlFor="hab-notas" className="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">Notas de la versión (opcional)</label>
                 <textarea id="hab-notas" rows={2} maxLength={1000} value={notas} onChange={(e) => setNotas(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" placeholder="Ej. Se reduce a 4 períodos por acuerdo del decanato." />
+                  className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-identidad focus:outline-none focus:ring-1 focus:ring-identidad" placeholder="Ej. Se reduce a 4 períodos por acuerdo del decanato." />
               </div>
             </div>
             <div className="px-6 py-4 border-t border-gray-100 flex justify-end gap-2">
-              <button type="button" className={`${boton} text-gray-600 hover:bg-gray-100`} onClick={() => setHabilitando(false)}>Cancelar</button>
-              <button type="button" className={`${boton} bg-brand-red hover:bg-red-800 text-white`} disabled={pendiente || problemas.length > 0} onClick={confirmarHabilitar}>
+              <button type="button" className={secundario} onClick={() => setHabilitando(false)}>Cancelar</button>
+              <button type="button" className={principal} disabled={pendiente || problemas.length > 0} onClick={confirmarHabilitar}>
                 {pendiente ? "Habilitando…" : "Habilitar versión"}
               </button>
             </div>
           </div>
         </div>
+      )}
+
+      {confirmar?.tipo === "descartar" && (
+        <DialogoConfirmar
+          titulo={versiones.length === 1 ? `Descartar ${ficha.codigo ?? "la ficha"}` : `Descartar el borrador de la versión ${version.numero}`}
+          subtitulo={versiones.length === 1 ? undefined : ficha.codigo ?? undefined}
+          textoConfirmar={versiones.length === 1 ? "Eliminar la ficha" : "Descartar borrador"}
+          onCerrar={() => setConfirmar(null)}
+          onConfirmar={async () => {
+            const res = await descartarBorrador(version.id);
+            if (!res.success) return res.error ?? "No se pudo descartar el borrador.";
+            setSucio(false);
+            router.push(versiones.length === 1 ? BASE_PLANTILLAS : `${BASE_PLANTILLAS}/${ficha.id}`);
+            router.refresh();
+            return null;
+          }}
+        >
+          <p>
+            {versiones.length === 1
+              ? "La ficha solo tiene este borrador: se eliminará la ficha completa."
+              : "Se pierden los cambios de este borrador. Las versiones habilitadas no cambian."}
+          </p>
+          <p className={`font-semibold ${CLASES_TONO.urgente.texto}`}>No se puede deshacer.</p>
+        </DialogoConfirmar>
+      )}
+
+      {confirmar?.tipo === "deshabilitar" && (
+        <DialogoConfirmar
+          titulo={`Deshabilitar la versión ${confirmar.numero}`}
+          subtitulo={ficha.codigo ?? undefined}
+          textoConfirmar="Deshabilitar versión"
+          onCerrar={() => setConfirmar(null)}
+          onConfirmar={async () => {
+            const res = await retirarVersion(confirmar.id);
+            if (!res.success) return res.error ?? "No se pudo deshabilitar la versión.";
+            setMensaje({ tipo: "ok", texto: `Versión ${confirmar.numero} deshabilitada.` });
+            router.refresh();
+            return null;
+          }}
+        >
+          <p>No se borra nada: los procesos que la usaron conservan su historial, pero ya no se asignará a propuestas nuevas.</p>
+        </DialogoConfirmar>
       )}
     </div>
     </ProveedorElementosPropios>
@@ -356,10 +416,10 @@ function SelectorCohortes({ ciclos, elegidas, onChange, usoActual, definicion }:
           const uso = usoActual(c.id);
           return (
             <label key={c.id} className="flex items-center gap-2 text-sm text-gray-700">
-              <input type="checkbox" checked={elegidas.includes(c.id)} onChange={(e) => onChange(e.target.checked ? [...elegidas, c.id] : elegidas.filter((x) => x !== c.id))} />
+              <input type="checkbox" className="accent-identidad" checked={elegidas.includes(c.id)} onChange={(e) => onChange(e.target.checked ? [...elegidas, c.id] : elegidas.filter((x) => x !== c.id))} />
               <span className="font-mono">{c.nombre}</span>
               {!c.activo && <span className="text-[10px] text-gray-400">(inactivo)</span>}
-              {uso !== null && <span className="text-[10px] text-amber-700">hoy usa v{uso}</span>}
+              {uso !== null && <span className="text-[10px] text-gray-500">hoy usa v{uso}</span>}
             </label>
           );
         })}
@@ -370,7 +430,7 @@ function SelectorCohortes({ ciclos, elegidas, onChange, usoActual, definicion }:
           : "Las propuestas nuevas de estas cohortes usarán esta versión. Las que ya existen conservan la suya."}
       </p>
       {mueve.length > 0 && (
-        <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-1.5">
+        <p className="rounded-md border border-border bg-gray-50 px-2 py-1.5 text-[11px] text-gray-700">
           {mueve.map((id) => `${ciclos.find((c) => c.id === id)?.nombre} deja la versión ${usoActual(id)}`).join("; ")}.
         </p>
       )}
@@ -411,15 +471,15 @@ function Versiones({
         <h2 className="font-bold text-gray-800 mb-3">Versiones</h2>
         <ol className="space-y-2">
           {[...versiones].reverse().map((v) => (
-            <li key={v.id} className={`border rounded-lg px-3 py-2.5 ${v.id === versionActual ? "border-brand-red bg-red-50/40" : "border-gray-200"}`}>
+            <li key={v.id} className={`border rounded-lg px-3 py-2.5 ${v.id === versionActual ? "border-identidad bg-identidad-suave" : "border-border"}`}>
               <div className="flex flex-wrap items-center gap-2 justify-between">
                 <div className="flex items-center gap-2">
-                  <Link href={`/admin/bloques-propuestas/${ficha.id}?v=${v.id}`} className="font-bold text-sm text-gray-800 hover:text-brand-red">Versión {v.numero}</Link>
+                  <Link href={`/admin/bloques-propuestas/${ficha.id}?v=${v.id}`} className="font-bold text-sm text-gray-800 hover:text-identidad">Versión {v.numero}</Link>
                   <EstadoVersionBadge estado={v.estado} />
-                  {v.id === versionActual && <span className="text-xs text-gray-500">(viendo)</span>}
+                  {v.id === versionActual && <span className="text-xs font-semibold text-identidad">(viendo)</span>}
                 </div>
                 {v.estado === "habilitada" && !ficha.esBase && (
-                  <button type="button" disabled={pendiente} onClick={() => onDeshabilitar(v.id, v.numero)} className="text-xs font-bold text-gray-500 hover:text-red-700">Deshabilitar</button>
+                  <button type="button" disabled={pendiente} onClick={() => onDeshabilitar(v.id, v.numero)} className={clasesBoton("secundario")}>Deshabilitar</button>
                 )}
               </div>
               {v.habilitadaEn && <p className="text-xs text-gray-500 mt-1">Habilitada el {new Date(v.habilitadaEn).toLocaleDateString("es-SV", { day: "numeric", month: "long", year: "numeric" })}</p>}
@@ -458,7 +518,7 @@ function CohortesVersion({ version: v, versiones, ciclos, pendiente, onGuardar }
         {" · "}
         <span className="font-bold">Procesos:</span> {v.procesos}
         {v.estado === "habilitada" && !editando && (
-          <button type="button" onClick={() => { setElegidas(v.cohortes); setEditando(true); }} className="ml-2 font-bold text-brand-red hover:underline">Cambiar cohortes</button>
+          <button type="button" onClick={() => { setElegidas(v.cohortes); setEditando(true); }} className={`ml-2 ${clasesBoton("enlace")}`}>Cambiar cohortes</button>
         )}
       </p>
       {editando && (
@@ -466,8 +526,8 @@ function CohortesVersion({ version: v, versiones, ciclos, pendiente, onGuardar }
           <SelectorCohortes ciclos={ciclos} elegidas={elegidas} onChange={setElegidas} definicion={v.ejecucion}
             usoActual={(id) => versiones.find((x) => x.id !== v.id && x.estado === "habilitada" && x.cohortes.includes(id))?.numero ?? null} />
           <div className="flex gap-2 justify-end">
-            <button type="button" onClick={() => setEditando(false)} className="px-2.5 py-1 rounded-md font-bold text-gray-600 hover:bg-gray-100">Cancelar</button>
-            <button type="button" disabled={pendiente} onClick={() => { onGuardar(elegidas); setEditando(false); }} className="px-2.5 py-1 rounded-md font-bold bg-brand-red text-white disabled:opacity-50">Guardar cohortes</button>
+            <button type="button" onClick={() => setEditando(false)} className={clasesBoton("secundario")}>Cancelar</button>
+            <button type="button" disabled={pendiente} onClick={() => { onGuardar(elegidas); setEditando(false); }} className={clasesBoton("principal")}>Guardar cohortes</button>
           </div>
         </div>
       )}

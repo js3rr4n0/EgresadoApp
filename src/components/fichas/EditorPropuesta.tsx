@@ -1,5 +1,7 @@
 "use client";
 
+// PP4 (specs/PLANTILLAS_PROPUESTAS_DISENO.md): piezas compartidas del constructor con el sistema de diseño.
+import { useConfirmarAccion } from "./ConfirmarAccion";
 import { useState } from "react";
 import { tipoApartado } from "@/lib/fichas/apartadosAcademicos";
 import { CATALOGO, ELEMENTOS_SISTEMA, elementoEnEtapa, GRUPOS_CATALOGO, parametrosPorDefecto, type DefinicionParametro, type EtapaDeEspacios } from "@/lib/fichas/catalogo";
@@ -12,9 +14,11 @@ import type { ProblemaFicha } from "@/lib/fichas/validar";
 import { esEtapaPropuesta, esEtapaProtocolo, PRECARGA_CONCLUSIONES_OBJETIVOS, PRECARGA_MARCO_REGISTROS, PRECARGAS_EJECUCION, type ClaveElemento, type DefinicionFicha, type Espacio, type EtapaConEspacios, type ValorParametro } from "@/lib/fichas/tipos";
 import { nuevoId } from "./ids";
 import EditorSubapartados from "./EditorSubapartados";
+import { clasesBoton } from "@/components/ui/Boton";
+import { CLASES_TONO } from "@/lib/tonos";
 
 export const campoCompacto =
-  "w-full h-9 border border-gray-300 rounded-md px-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-red/25 focus:border-brand-red disabled:bg-gray-50 disabled:text-gray-500";
+  "w-full h-9 border border-gray-300 rounded-md px-2.5 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-identidad focus:border-identidad disabled:bg-gray-50 disabled:text-gray-500";
 export const etiquetaCompacta = "block text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-1";
 
 export function Tarjeta({ titulo, extra, children }: { titulo: string; extra?: React.ReactNode; children: React.ReactNode }) {
@@ -36,7 +40,7 @@ export function Tarjeta({ titulo, extra, children }: { titulo: string; extra?: R
 export function EncabezadoSeccion({ titulo, descripcion }: { titulo: string; descripcion: string }) {
   return (
     <div className="flex items-baseline gap-2 border-b border-gray-200 pb-1">
-      <h3 className="text-[11px] font-extrabold text-brand-red uppercase tracking-wider shrink-0">{titulo}</h3>
+      <h3 className="text-[11px] font-extrabold text-gray-800 uppercase tracking-wider shrink-0">{titulo}</h3>
       <p className="text-[11px] text-gray-500">{descripcion}</p>
     </div>
   );
@@ -45,7 +49,7 @@ export function EncabezadoSeccion({ titulo, descripcion }: { titulo: string; des
 export function Interruptor({ activo, onChange, deshabilitado, etiqueta }: { activo: boolean; onChange?: (v: boolean) => void; deshabilitado?: boolean; etiqueta: string }) {
   return (
     <button type="button" role="switch" aria-checked={activo} aria-label={etiqueta} disabled={deshabilitado} onClick={() => onChange?.(!activo)}
-      className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${activo ? "bg-brand-red" : "bg-gray-300"}`}>
+      className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${activo ? "bg-identidad" : "bg-gray-300"}`}>
       <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${activo ? "left-[1.125rem]" : "left-0.5"}`} />
     </button>
   );
@@ -93,6 +97,7 @@ export default function EditorPropuesta({
     });
   const [seleccion, setSeleccion] = useState<string | null>(etapa.espacios[0]?.id ?? null);
   const [arrastrando, setArrastrando] = useState<number | null>(null);
+  const { pedir, dialogo } = useConfirmarAccion();
   const espacio = etapa.espacios.find((e) => e.id === seleccion) ?? null;
 
   function cambiarEspacios(espacios: Espacio[]) {
@@ -156,13 +161,17 @@ export default function EditorPropuesta({
 
   function quitar() {
     if (!espacio) return;
-    const aviso = espacio.origenFase1
-      ? `"${espacio.titulo}" corresponde a un paso del asistente actual. ¿Quitarlo de esta ficha?`
-      : `¿Quitar "${espacio.titulo}" de esta ficha?`;
-    if (!window.confirm(aviso)) return;
-    const resto = etapa.espacios.filter((e) => e.id !== espacio.id);
-    cambiarEspacios(resto);
-    setSeleccion(resto[0]?.id ?? null);
+    const id = espacio.id;
+    pedir({
+      titulo: `Quitar «${espacio.titulo}»`,
+      texto: espacio.origenFase1 ? "Corresponde a un paso del asistente actual: el egresado ya no lo verá en esta ficha." : "Se quita de esta ficha con su configuración.",
+      textoConfirmar: "Quitar el espacio",
+      accion: () => {
+        const resto = etapa.espacios.filter((e) => e.id !== id);
+        cambiarEspacios(resto);
+        setSeleccion(resto[0]?.id ?? null);
+      },
+    });
   }
 
   const presentes = new Set(etapa.espacios.map((e) => e.elemento));
@@ -171,6 +180,7 @@ export default function EditorPropuesta({
 
   return (
     <div className="space-y-4">
+      {dialogo}
       {esPropuesta && <div className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-white border border-gray-200 rounded-lg px-4 py-2.5">
         <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wide">Participantes por trabajo</span>
         <div className="flex items-center gap-2 text-sm text-gray-600">
@@ -211,7 +221,7 @@ export default function EditorPropuesta({
                   onDragOver={(ev) => { if (arrastrando !== null) ev.preventDefault(); }}
                   onDrop={() => { if (arrastrando !== null) mover(arrastrando, i); setArrastrando(null); }}
                   onDragEnd={() => setArrastrando(null)}
-                  className={`group flex items-center gap-2.5 bg-white border rounded-lg pl-2 pr-1.5 py-2 cursor-pointer transition-colors ${seleccion === e.id ? "border-brand-red ring-1 ring-brand-red/30 bg-red-50/30" : "border-gray-200 hover:border-gray-300"} ${arrastrando === i ? "opacity-50" : ""}`}
+                  className={`group flex items-center gap-2.5 bg-white border rounded-lg pl-2 pr-1.5 py-2 cursor-pointer transition-colors ${seleccion === e.id ? "border-identidad ring-1 ring-identidad/30 bg-identidad-suave" : "border-gray-200 hover:border-gray-300"} ${arrastrando === i ? "opacity-50" : ""}`}
                   onClick={() => setSeleccion(e.id)}
                 >
                   {editable && <span className="text-gray-300 cursor-grab select-none" aria-hidden="true">⋮⋮</span>}
@@ -225,7 +235,7 @@ export default function EditorPropuesta({
                       {e.precargarDe && " · se precarga"}
                     </div>
                   </div>
-                  {malos > 0 && <span className="text-xs font-bold text-red-700 bg-red-50 rounded px-1.5 py-0.5" title="Problemas en este espacio">{malos}</span>}
+                  {malos > 0 && <span className={`rounded border px-1.5 py-px text-[11px] font-semibold ${CLASES_TONO.accion.texto} ${CLASES_TONO.accion.fondo} ${CLASES_TONO.accion.borde}`} title="Problemas por corregir en este espacio">{malos}</span>}
                   {editable && (
                     <span className="flex flex-col">
                       <button type="button" aria-label={`Subir ${e.titulo}`} className="text-gray-400 hover:text-gray-800 text-[10px] leading-none px-1 py-0.5 disabled:opacity-30" disabled={i === 0}
@@ -255,7 +265,7 @@ export default function EditorPropuesta({
                         const motivo = yaEsta ? `Ya está en ${nombreEtapa}` : sinFormulario ? `${el.descripcion} (El asistente de esta modalidad todavía no tiene su formulario.)` : el.descripcion;
                         return (
                           <button key={el.clave} type="button" title={motivo} disabled={yaEsta} onClick={() => agregar(el.clave)}
-                            className={`text-xs font-bold px-2 py-1 rounded-md bg-white border text-gray-700 hover:border-brand-red hover:text-brand-red disabled:opacity-40 disabled:hover:border-gray-200 disabled:hover:text-gray-700 disabled:cursor-not-allowed ${sinFormulario ? "border-dashed border-amber-300" : "border-gray-200"}`}>
+                            className={`text-xs font-bold px-2 py-1 rounded-md bg-white border text-gray-700 hover:border-identidad hover:text-identidad disabled:opacity-40 disabled:hover:border-gray-200 disabled:hover:text-gray-700 disabled:cursor-not-allowed ${sinFormulario ? "border-dashed border-gray-400" : "border-gray-200"}`}>
                             + {el.nombre}
                           </button>
                         );
@@ -272,7 +282,7 @@ export default function EditorPropuesta({
                         <button key={el.id} type="button" disabled={yaEsta}
                           title={yaEsta ? `Ya está en ${nombreEtapa}` : `${el.definicion.descripcion || el.definicion.nombre} (Elemento propio del catálogo.)`}
                           onClick={() => agregarPropio(el)}
-                          className="text-xs font-bold px-2 py-1 rounded-md bg-white border border-dashed border-amber-300 text-gray-700 hover:border-brand-red hover:text-brand-red disabled:opacity-40 disabled:cursor-not-allowed">
+                          className="text-xs font-bold px-2 py-1 rounded-md bg-white border border-dashed border-gray-400 text-gray-700 hover:border-identidad hover:text-identidad disabled:opacity-40 disabled:cursor-not-allowed">
                           + {el.definicion.nombre}
                         </button>
                       );
@@ -292,7 +302,7 @@ export default function EditorPropuesta({
             <>
               <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 py-3 border-b border-gray-100">
                 <div className="min-w-0">
-                  <span className="inline-block text-[11px] font-bold text-brand-red bg-red-50 rounded px-1.5 py-0.5 uppercase tracking-wide">{espacio.propio ? `Elemento propio · ${espacio.propio.definicion.nombre}` : elemento.nombre}</span>
+                  <span className="inline-block text-[11px] font-bold text-gray-700 bg-gray-100 rounded px-1.5 py-0.5 uppercase tracking-wide">{espacio.propio ? `Elemento propio · ${espacio.propio.definicion.nombre}` : elemento.nombre}</span>
                   <p className="text-xs text-gray-500 mt-1">{espacio.propio ? espacio.propio.definicion.descripcion || elemento.descripcion : elemento.descripcion}</p>
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
@@ -300,13 +310,13 @@ export default function EditorPropuesta({
                     Obligatorio
                     <Interruptor etiqueta="Obligatorio" activo={espacio.obligatorio} deshabilitado={!editable} onChange={(v) => actualizar({ obligatorio: v })} />
                   </label>
-                  {editable && <button type="button" onClick={quitar} className="text-xs font-bold text-gray-400 hover:text-red-700">Quitar</button>}
+                  {editable && <button type="button" onClick={quitar} className="text-xs font-bold text-gray-500 hover:text-gray-900 hover:underline">Quitar</button>}
                 </div>
               </header>
 
               <div className="p-4 space-y-3">
                 {problemasDe(espacio.id).length > 0 && (
-                  <ul className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2 space-y-1">
+                  <ul className={`list-disc space-y-1 rounded-lg border py-2 pl-7 pr-3 text-sm text-gray-800 ${CLASES_TONO.accion.fondo} ${CLASES_TONO.accion.borde}`}>
                     {problemasDe(espacio.id).map((p, i) => <li key={i}>{p.mensaje}</li>)}
                   </ul>
                 )}
@@ -325,7 +335,7 @@ export default function EditorPropuesta({
                       <label htmlFor="esp-ayuda" className={etiquetaCompacta}>Ayuda para el egresado</label>
                       <textarea id="esp-ayuda" rows={2} disabled={!editable} value={espacio.ayuda} onChange={(e) => actualizar({ ayuda: e.target.value })} maxLength={600}
                         placeholder="Instrucciones que verá al completar este paso"
-                        className="w-full border border-gray-300 rounded-md px-2.5 py-1.5 text-sm resize-y focus:outline-none focus:ring-2 focus:ring-brand-red/25 focus:border-brand-red disabled:bg-gray-50 disabled:text-gray-500" />
+                        className="w-full border border-gray-300 rounded-md px-2.5 py-1.5 text-sm resize-y focus:outline-none focus:ring-1 focus:ring-identidad focus:border-identidad disabled:bg-gray-50 disabled:text-gray-500" />
                     </div>
                   </div>
                 </Tarjeta>
@@ -423,7 +433,7 @@ export default function EditorPropuesta({
 function CopiaPropio({ espacio, editable, onActualizar }: { espacio: Espacio; editable: boolean; onActualizar: (el: ElementoPropio) => void }) {
   const catalogo = useElementosPropios();
   const copia = espacio.propio;
-  if (!copia) return <p className="text-sm text-red-700">Falta la copia del elemento propio: quítalo y vuelve a agregarlo.</p>;
+  if (!copia) return <p className={`text-sm font-semibold ${CLASES_TONO.urgente.texto}`}>Falta la copia del elemento propio: quítalo y vuelve a agregarlo.</p>;
   const publicado = catalogo.find((x) => x.id === copia.elementoId);
   const desactualizada = publicado && !mismaDefinicion(publicado.definicion, copia.definicion);
   const fecha = new Date(copia.copiadoEn).toLocaleDateString("es-SV", { day: "numeric", month: "short", year: "numeric" });
@@ -442,10 +452,10 @@ function CopiaPropio({ espacio, editable, onActualizar }: { espacio: Espacio; ed
         esta ficha conserva su copia hasta que la actualices.
       </p>
       {desactualizada && (
-        <div className="mt-2 text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-md px-2.5 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div className={`mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs text-gray-800 ${CLASES_TONO.accion.fondo} ${CLASES_TONO.accion.borde}`}>
           <span>El elemento cambió en el catálogo después de copiarlo.</span>
           {editable && (
-            <button type="button" onClick={() => onActualizar(publicado)} className="font-bold text-brand-red hover:underline">Actualizar la copia</button>
+            <button type="button" onClick={() => onActualizar(publicado)} className={clasesBoton("enlace")}>Actualizar la copia</button>
           )}
         </div>
       )}
@@ -511,13 +521,13 @@ function CampoParametro({
               {editable && (
                 <button type="button" aria-label={`Quitar ${t || "texto"}`} disabled={lista.length <= p.minimo}
                   onClick={() => onChange(lista.filter((_, j) => j !== i))}
-                  className="text-xs font-bold text-gray-400 hover:text-red-700 px-1 disabled:opacity-30">✕</button>
+                  className="text-xs font-bold text-gray-400 hover:text-gray-800 px-1 disabled:opacity-30">✕</button>
               )}
             </li>
           ))}
         </ol>
         {editable && lista.length < p.maximo && (
-          <button type="button" onClick={() => onChange([...lista, ""])} className="mt-1.5 text-xs font-bold text-gray-600 hover:text-brand-red">+ Agregar</button>
+          <button type="button" onClick={() => onChange([...lista, ""])} className={`mt-1.5 ${clasesBoton("enlace")}`}>+ Agregar</button>
         )}
       </fieldset>
     );
@@ -542,7 +552,7 @@ function CampoParametro({
           return (
             <button key={o.valor} type="button" disabled={!editable} aria-pressed={activo}
               onClick={() => onChange(activo ? seleccion.filter((x) => x !== o.valor) : [...seleccion, o.valor])}
-              className={`text-xs font-bold rounded-full px-2.5 py-1 border transition-colors disabled:cursor-not-allowed ${activo ? "bg-red-50 border-brand-red text-brand-red" : "bg-white border-gray-200 text-gray-500"}`}>
+              className={`text-xs font-bold rounded-full px-2.5 py-1 border transition-colors disabled:cursor-not-allowed ${activo ? "bg-identidad-suave border-identidad text-identidad" : "bg-white border-gray-200 text-gray-500"}`}>
               {activo ? "✓ " : ""}{o.etiqueta}
             </button>
           );
