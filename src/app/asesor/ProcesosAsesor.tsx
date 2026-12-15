@@ -269,10 +269,11 @@ export function DetalleAntesEjecucion({ p }: { p: ProcesoAsesor }) {
 // Antes había dos bandejas globales («Por revisar» de proyecto e investigación y «Bandeja de revisión» de pasantía) que
 // mezclaban egresados y tipos. Ahora cada egresado tiene su tarjeta con lo que espera revisión, agrupado por tipo.
 
-export type GrupoRevision = "plan" | "semana" | "registro" | "objetivo" | "informe" | "informe_final";
+export type GrupoRevision = "plan" | "cambio" | "semana" | "registro" | "objetivo" | "informe" | "informe_final";
 
 export const GRUPOS_REVISION: { clave: GrupoRevision; nombre: string; ayuda: string }[] = [
   { clave: "plan", nombre: "Plan de trabajo", ayuda: "Plan o protocolo enviado" },
+  { clave: "cambio", nombre: "Cambios al cronograma", ayuda: "Solicitud del equipo para cambiar el plan aprobado" },
   { clave: "semana", nombre: "Subperíodos", ayuda: "Actividades registradas del subperíodo" },
   { clave: "registro", nombre: "Registros de actividades", ayuda: "Avance de actividades del cronograma" },
   { clave: "objetivo", nombre: "Productos por objetivo", ayuda: "Productos entregados de un objetivo" },

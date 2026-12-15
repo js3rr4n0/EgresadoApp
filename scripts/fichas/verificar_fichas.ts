@@ -82,7 +82,7 @@ import { atrasosDelProceso, recordatoriosAutomaticos, avanceEsperadoPasantia, av
 import { contenidoPaso, leerRevisionPropuesta, leerVersionPropuesta, pasosCambiados, pasosComentados, versionPropuesta } from "../../src/lib/revision/revisionPropuesta";
 import type { Espacio as EspacioR7 } from "../../src/lib/fichas/tipos";
 import { actividadesCambiadas, codigoActividad, comentariosPorActividad, etiquetasCronograma, leerRevisionCronograma, leerVersionCronograma, seccionActividad, seccionesCronograma, versionCronograma } from "../../src/lib/revision/revisionCronograma";
-import { diasPorColumna, diasRango, problemaTopeAvance, referenciaAvance, referenciaRegistro } from "../../src/lib/fichas/avanceReferencia";
+import { diasPorColumna, diasRango, problemaTopeAvance, referenciaAvance, referenciaRegistro, usaReferenciaAvance } from "../../src/lib/fichas/avanceReferencia";
 import { capitulosCambiados, etiquetasPlan, leerRevisionPlan, leerVersionPlan, nodosCambiados, seccionCapitulo, seccionesPlan, textosCapitulos, versionPlan } from "../../src/lib/revision/revisionPlan";
 import { fechaTexto, reglaAprobacion, reglaRecepcion, reglaTrabajo, situacionCierre } from "../../src/lib/fechasCohorte";
 import { avisosFichaEnCohorte, formaDeEjecucion, limiteInforme, FORMA_COMUN, cambiosDeFechas, fechasInformesCohorte, fechasMaximasInformes, revisarFechasCohorte } from "../../src/lib/fechasCohorte";
@@ -2408,6 +2408,7 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
   comprobar("Referencia: los días ya registrados no se cuentan dos veces", traslape.diasRegistro === 3);
   const cuatro = referenciaAvance({ ...base, montos: [1, 1, 1, 1], fechaInicio: "2026-01-01", fechaFin: "2026-01-07" })!;
   comprobar("Tope: en un registro no se suma más de 2 subperíodos (4 subperíodos → hasta 50 %)", cuatro.maximo === 50 && problemaTopeAvance(50, cuatro) === null && !!problemaTopeAvance(51, cuatro));
+  comprobar("La referencia y el tope solo se usan en proyecto (14-dic-2026)", usaReferenciaAvance("proyecto") && !usaReferenciaAvance("investigacion") && !usaReferenciaAvance("pasantia"));
   const largo = referenciaAvance({ ...base, montos: [1, 1, 1, 1], fechaInicio: "2026-01-01", fechaFin: "2026-01-21" })!;
   comprobar("Tope: si las fechas cubren más de 2 subperíodos, el tope es lo que cubren", largo.maximo === 75);
   const conAnterior = referenciaAvance({ ...base, montos: [1, 1, 1, 1], anteriores: [{ fechaInicio: "2026-01-01", fechaFin: "2026-01-07" }], avanceAnterior: 60, fechaInicio: "2026-01-08", fechaFin: "2026-01-14" })!;

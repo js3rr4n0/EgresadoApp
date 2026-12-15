@@ -8,6 +8,28 @@ import ProtocoloYPlan from "@/components/proyecto/ProtocoloYPlan";
 import PlanPasantiaEgresado from "@/components/egresado/PlanPasantiaEgresado";
 import { planPasantiaDe } from "@/lib/planPasantiaServidor";
 import { procesoDelEgresado } from "@/lib/procesoEgresado";
+import { getOpcionesDestinoCambio, getSolicitudesCambioEgresado } from "@/app/actions/cambiosActividad";
+import { trabajaSinSupervisor } from "@/lib/constanciaSinSupervisorServidor";
+import SolicitudesCambioActividad from "@/app/egresado/reportes/SolicitudesCambioActividad";
+
+/** CC8 (specs/CAMBIOS_CRONOGRAMA.md): el recuadro de cambios al cronograma de la pasantía, que antes estaba en «Ejecución». */
+async function cambiosCronogramaPasantia(propuestaId: number) {
+  const [solicitudesRes, opcionesRes, sinSupervisor] = await Promise.all([
+    getSolicitudesCambioEgresado(propuestaId),
+    getOpcionesDestinoCambio(propuestaId),
+    trabajaSinSupervisor(propuestaId),
+  ]);
+  const o = opcionesRes.success ? opcionesRes : null;
+  const opciones = {
+    meses: o?.meses ?? [],
+    posicionActual: o?.posicionActual ?? { mes: 1, semana: 1 },
+    actividades: o?.actividades ?? [],
+    eliminacionesPorMes: o?.eliminacionesPorMes ?? {},
+    maxEliminacionesPorMes: o?.maxEliminacionesPorMes ?? 1,
+  };
+  const solicitudes = solicitudesRes.success && solicitudesRes.solicitudes ? solicitudesRes.solicitudes : [];
+  return <SolicitudesCambioActividad propuestaId={propuestaId} opciones={opciones} solicitudesIniciales={solicitudes} sinSupervisor={sinSupervisor} />;
+}
 
 /** Propuesta del egresado (propia o de su equipo) que ya está aprobada: la que tiene plan de trabajo. */
 async function propuestaConPlan(userId: number): Promise<number | null> {
@@ -22,7 +44,7 @@ async function propuestaConPlan(userId: number): Promise<number | null> {
   return deEquipo?.id ?? null;
 }
 
-export default async function PlanTrabajoEgresadoPage({ searchParams }: { searchParams: Promise<{ id?: string; tab?: string; paso?: string }> }) {
+export default async function PlanTrabajoEgresadoPage({ searchParams }: { searchParams: Promise<{ id?: string; tab?: string; paso?: string; ver?: string }> }) {
   const params = await searchParams;
   const session = await getSession();
   if (!session) return null;
@@ -30,7 +52,10 @@ export default async function PlanTrabajoEgresadoPage({ searchParams }: { search
   const proceso = params.id ? null : await procesoDelEgresado(session.userId);
   if (proceso?.tipo === "pasantia") {
     const plan = await planPasantiaDe(proceso.id);
-    if (plan) return <PlanPasantiaEgresado plan={plan} />;
+    if (plan) {
+      const caja = plan.enEjecucion ? await cambiosCronogramaPasantia(plan.propuestaId) : null;
+      return <PlanPasantiaEgresado plan={plan} ver={params.ver} cambiosCronograma={caja} />;
+    }
   }
   const id = params.id ? Number(params.id) : await propuestaConPlan(session.userId);
 

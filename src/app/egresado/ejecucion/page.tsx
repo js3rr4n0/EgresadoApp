@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { procesoDelEgresado } from "@/lib/procesoEgresado";
 import { getEjecucionProyecto } from "@/app/actions/ejecucionProyecto";
 import EjecucionProyecto from "@/components/proyecto/EjecucionProyecto";
+import { getCambiosDeBitacora } from "@/app/actions/cambiosPlan";
 
 /** Proyecto o investigación en ejecución del egresado (propio o de su equipo). Ambas modalidades usan el plan de trabajo. */
 async function proyectoEnEjecucion(userId: number): Promise<number | null> {
@@ -37,5 +38,5 @@ export default async function EjecucionEgresadoPage({ searchParams }: { searchPa
       </div>
     );
   }
-  return <EjecucionProyecto datos={res.datos} />;
+  return <EjecucionProyecto datos={res.datos} cambiosBitacora={await getCambiosDeBitacora(res.datos.plan.propuesta.id)} />;
 }

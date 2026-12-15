@@ -117,6 +117,12 @@ export function problemaTopeAvance(avance: number | null, ref: ReferenciaAvance 
 }
 
 /**
+ * El porcentaje de referencia y su tope solo se usan en la modalidad de proyecto (indicación del 14-dic-2026): en
+ * investigación el avance se lleva por los elementos del proceso de cada objetivo.
+ */
+export const usaReferenciaAvance = (tipo: string | null | undefined) => tipo === "proyecto";
+
+/**
  * Referencia del registro de una actividad en un período, con los registros de la ejecución: cuentan los enviados de
  * períodos anteriores (los borradores no). Las subactividades (nivel 5) se registran como terminadas o no: sin referencia.
  */

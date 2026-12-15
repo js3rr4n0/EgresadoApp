@@ -599,6 +599,9 @@ export const solicitudesCambioActividad = pgTable(
 
     periodoDestino: smallint("periodo_destino"), // para 'agregar' y 'posponer'
     semanaDestino: smallint("semana_destino"),
+    // CC8 (CAMBIOS_CRONOGRAMA.md): código que tenía la actividad justo antes de aplicar el cambio. Con él se reconstruye
+    // el cronograma original (posponer y reubicar sin intercambio no lo conservan en otro lado).
+    origen: varchar("origen", { length: 20 }),
     tituloPropuesto: text("titulo_propuesto"), // para 'agregar' y 'modificar'
     descripcionPropuesta: text("descripcion_propuesta"),
 
@@ -1450,6 +1453,11 @@ export const planesTrabajo = pgTable(
     comentarioAsesor: text("comentario_asesor"),
     // R6: comentarios del asesor por nodo y por capítulo del protocolo, con la huella de lo revisado.
     comentariosRevision: jsonb("comentarios_revision"),
+    // CC1 (specs/CAMBIOS_CRONOGRAMA.md): copia del árbol tal como lo aprobó el asesor. «arbol» pasa a ser el cronograma
+    // vigente (con los cambios aprobados en la ejecución); el protocolo y el «cronograma original» leen esta copia.
+    // Script: scripts/fichas/crear_arbol_original.ts
+    arbolOriginal: jsonb("arbol_original"),
+    originalEn: timestamp("original_en", { withTimezone: true }),
     enviadoEn: timestamp("enviado_en", { withTimezone: true }),
     revisadoPor: integer("revisado_por").references(() => usuarios.id),
     revisadoEn: timestamp("revisado_en", { withTimezone: true }),
@@ -1457,6 +1465,43 @@ export const planesTrabajo = pgTable(
     actualizadoEn: timestamp("actualizado_en", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [check("planes_trabajo_estado_check", sql`${table.estado} IN ('redactando', 'enviado', 'observado', 'aprobado')`)]
+);
+
+// Cambios al cronograma de proyecto e investigación (CC3, specs/CAMBIOS_CRONOGRAMA.md): el equipo los solicita durante la
+// ejecución y el asesor los aprueba (CC4). nodo_id: el nodo que cambia o, al agregar, el nodo bajo el que se agrega.
+// detalle: lo pedido y una foto del nodo al solicitar (ver DetalleCambioPlan en lib/fichas/cambiosPlan.ts).
+// Script: scripts/fichas/crear_solicitudes_cambio_plan.ts
+export const solicitudesCambioPlan = pgTable(
+  "solicitudes_cambio_plan",
+  {
+    id: serial("id").primaryKey(),
+    propuestaId: integer("propuesta_id")
+      .notNull()
+      .references(() => propuestas.id, { onDelete: "cascade" }),
+    nodoId: varchar("nodo_id", { length: 64 }).notNull(),
+    tipo: varchar("tipo", { length: 20 }).notNull(), // reprogramar | agregar | quitar | modificar
+    detalle: jsonb("detalle").notNull(),
+    justificacion: text("justificacion").notNull(),
+    // Documento de respaldo obligatorio (respuesta 11): PDF, PNG o JPG de 5 MB como máximo, en data: URL.
+    documentoUrl: text("documento_url").notNull(),
+    documentoNombre: varchar("documento_nombre", { length: 255 }).notNull(),
+    // CC5: registro o entrega por objetivo de la ejecución en cuya bitácora nació el cambio.
+    registroId: integer("registro_id").references(() => registrosPlan.id, { onDelete: "set null" }),
+    entregaId: integer("entrega_id"),
+    estado: varchar("estado", { length: 20 }).notNull().default("pendiente"), // pendiente | aprobada | rechazada
+    solicitadoPor: integer("solicitado_por")
+      .notNull()
+      .references(() => usuarios.id),
+    respuestaAsesor: text("respuesta_asesor"),
+    revisadoPor: integer("revisado_por").references(() => usuarios.id),
+    revisadoEn: timestamp("revisado_en", { withTimezone: true }),
+    creadaEn: timestamp("creada_en", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("solicitudes_cambio_plan_propuesta_idx").on(table.propuestaId),
+    check("solicitudes_cambio_plan_tipo_check", sql`${table.tipo} IN ('reprogramar', 'agregar', 'quitar', 'modificar')`),
+    check("solicitudes_cambio_plan_estado_check", sql`${table.estado} IN ('pendiente', 'aprobada', 'rechazada')`),
+  ]
 );
 
 // Registros de la ejecución del proyecto (entrega P4): uno por actividad del plan (nodo_id de planes_trabajo.arbol)

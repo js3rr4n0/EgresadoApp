@@ -3,12 +3,12 @@ import "server-only";
 // protocolo, en investigación), los registros de la ejecución, los informes del período, las entregas de productos por
 // objetivo y los capítulos del informe final. Lo usan el panel del asesor y el seguimiento del coordinador (G1).
 import { db } from "@/lib/db";
-import { entregasObjetivo, informesFinalesFicha, informesPlan, planesTrabajo, propuestas, registrosPlan, usuarios } from "@/lib/schema";
+import { entregasObjetivo, informesFinalesFicha, informesPlan, planesTrabajo, propuestas, registrosPlan, solicitudesCambioPlan, usuarios } from "@/lib/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { aplanar, type NodoPlan } from "@/lib/fichas/planTrabajo";
 import type { EstadoDeCapitulo } from "@/lib/fichas/informeFinalFicha";
 
-export type TipoBandejaFicha = "plan" | "registro" | "informe" | "objetivo" | "informe_final";
+export type TipoBandejaFicha = "plan" | "cambio" | "registro" | "informe" | "objetivo" | "informe_final";
 
 export interface EntradaBandejaFicha {
   clave: string;
@@ -52,6 +52,20 @@ export async function entradasBandejaFichas(propuestaIds: number[]): Promise<Ent
       ...base(pl.propuestaId), clave: `plan-${pl.id}`, tipo: "plan",
       titulo: inv ? "Protocolo y plan de trabajo" : "Plan de trabajo", detalle: inv ? "Dictamen escrito del protocolo y el plan" : "Aprobar u observar el plan",
       enviadoEn: pl.enviadoEn?.toISOString() ?? null, diasEsperando: dias(pl.enviadoEn), href: `/asesor/propuestas/${pl.propuestaId}?pestana=plan${inv ? "&tab=plan" : ""}`,
+    });
+  }
+
+  // CC4 (specs/CAMBIOS_CRONOGRAMA.md): solicitudes de cambio al cronograma por aprobar.
+  const solicitudes = await db.select().from(solicitudesCambioPlan).where(and(inArray(solicitudesCambioPlan.propuestaId, ids), eq(solicitudesCambioPlan.estado, "pendiente")));
+  for (const s of solicitudes) {
+    const inv = prop.get(s.propuestaId)!.tipo === "investigacion";
+    const antes = (s.detalle as { antes?: { codigo?: string; titulo?: string } }).antes;
+    const verbo = { reprogramar: "Reprogramar", agregar: "Agregar en", quitar: "Quitar", modificar: "Modificar" }[s.tipo] ?? "Cambiar";
+    entradas.push({
+      ...base(s.propuestaId), clave: `cambio-${s.id}`, tipo: "cambio",
+      titulo: `${verbo} ${antes?.codigo ?? ""} ${antes?.titulo ?? ""}`.trim(), detalle: "Cambio al cronograma por aprobar",
+      enviadoEn: s.creadaEn.toISOString(), diasEsperando: dias(s.creadaEn),
+      href: `/asesor/propuestas/${s.propuestaId}?pestana=plan${inv ? "&tab=plan" : ""}#cambios-cronograma`,
     });
   }
 

@@ -76,7 +76,7 @@ export function armarInformePeriodo(args: {
     const u = ultimo.get(r.nodoId);
     if (!u || r.periodo > u.p) ultimo.set(r.nodoId, { p: r.periodo, a: r.avance });
   }
-  const avances = avancePorNodo(arbol, new Map([...ultimo].map(([k, v]) => [k, v.a])));
+  const avances = avancePorNodo(arbol, new Map([...ultimo].map(([k, v]) => [k, v.a])), { periodo, columnas });
 
   if (!base) {
     return { periodo, integrante, columnas: indices.map((i) => columnas[i].texto), filas: [], totalPeriodo: 0, avanceProyecto: avances.get(arbol.id) ?? 0, sinRegistro: 0 };

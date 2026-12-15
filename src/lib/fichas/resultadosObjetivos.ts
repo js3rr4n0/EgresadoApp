@@ -69,10 +69,12 @@ export function resultadosPorObjetivo(args: {
   numero: number | null;
   /** Columnas del plan: si vienen, el capítulo termina con el cronograma original y el ejecutado (20-nov-2026). */
   columnas?: { periodo: number }[];
+  /** CC6: el cronograma ya armado (con los cambios aprobados, si los hubo); si no viene, el comparado sobre el árbol. */
+  cronograma?: BloqueDocumento[];
 }): { bloques: BloqueDocumento[]; anexos: AnexoDocumento[] } {
   // Cronograma de investigación (E4): el capítulo va por objetivo y por elementos del proceso.
   const r = esPlanPorElementos(args.arbol) ? desarrolloPorObjetivo(args) : resultadosPorActividad(args);
-  const cronograma = args.columnas?.length ? bloquesCronogramaComparado(args.arbol, args.columnas, args.registros) : [];
+  const cronograma = args.columnas?.length ? args.cronograma ?? bloquesCronogramaComparado(args.arbol, args.columnas, args.registros) : [];
   if (cronograma.length) {
     // Siguiente número del capítulo (N.k): después de los subtítulos de primer nivel que ya tiene.
     const primerNivel = args.numero !== null ? r.bloques.filter((b) => b.tipo === "subtitulo" && new RegExp(`^${args.numero}\\.\\d+ `).test(b.texto)).length : 0;

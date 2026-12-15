@@ -17,6 +17,8 @@ import { entradasBitacora, etiquetaModificacion, TIPOS_MODIFICACION } from "@/li
 import { textosModalidad } from "@/lib/fichas/textosModalidad";
 import { avancesEnviados, ESTADO_ELEMENTO, estadoElemento, procesoPorObjetivo, type EstadoElemento } from "@/lib/fichas/elementosEjecucion";
 import { esCronogramaInvestigacion } from "@/lib/fichas/tipos";
+import type { CambioDeBitacora } from "@/app/actions/cambiosPlan";
+import { EstadoCambioBitacora } from "./ModificacionCampo";
 
 export const ESTADO_ACTIVIDAD: Record<string, { label: string; badge: string; accion: string }> = {
   pendiente: { label: "Sin registrar", badge: "bg-slate-100 text-slate-600 border-slate-300", accion: "Registrar" },
@@ -206,7 +208,7 @@ function ProcesoPorObjetivo({ datos }: { datos: DatosEjecucion }) {
  * Bitácora o reporte de modificaciones (notas del 13-nov-2026): los cambios y acontecimientos que el equipo reportó en
  * sus actividades y objetivos, en orden y con su índice. Todos la ven: tiempo, recursos y alcance son lo que se gerencia.
  */
-function Bitacora({ datos }: { datos: DatosEjecucion }) {
+function Bitacora({ datos, cambios }: { datos: DatosEjecucion; cambios: CambioDeBitacora[] }) {
   const entradas = entradasBitacora({ arbol: datos.plan.plan.arbol, registros: datos.registros, entregas: datos.entregas });
   // Investigación (notas del 19-nov-2026): los cambios en el camino los acepta el asesor al aprobar el registro que los reporta.
   const investigacion = esCronogramaInvestigacion(datos.plan.etapa);
@@ -234,9 +236,11 @@ function Bitacora({ datos }: { datos: DatosEjecucion }) {
             <li key={i} className="px-3 py-2 flex flex-col sm:flex-row gap-1 sm:gap-3">
               <span className="text-[10px] font-bold text-slate-400 w-16 shrink-0">Período {e.periodo}</span>
               <span className="font-mono text-[11px] text-unicaes w-20 shrink-0">{e.codigo}</span>
-              <span className="flex-1 text-slate-700"><strong className="text-slate-800">{etiquetaModificacion(e.tipo)}.</strong> {e.texto}</span>
+              <span className="flex-1 text-slate-700"><strong className="text-slate-800">{etiquetaModificacion(e.tipo)}.</strong> {e.texto}
+                {cambios.filter((c) => (e.origen === "actividad" ? c.registroId : c.entregaId) === e.origenId).map((c) => <span key={c.id} className="block mt-1"><EstadoCambioBitacora cambio={c} /></span>)}
+              </span>
               {investigacion && (
-                <Pastilla clase={e.estado === "aprobado" ? "bg-emerald-50 text-emerald-800 border-emerald-200" : e.estado === "observado" ? "bg-amber-50 text-amber-900 border-amber-300" : "bg-blue-50 text-blue-800 border-blue-200"}>
+                <Pastilla clase={"self-start " + (e.estado === "aprobado" ? "bg-emerald-50 text-emerald-800 border-emerald-200" : e.estado === "observado" ? "bg-amber-50 text-amber-900 border-amber-300" : "bg-blue-50 text-blue-800 border-blue-200")}>
                   {e.estado === "aprobado" ? "Aceptada por el asesor" : e.estado === "observado" ? "Observada" : "Por aceptar"}
                 </Pastilla>
               )}
@@ -265,7 +269,7 @@ function Pastilla({ clase, children }: { clase: string; children: React.ReactNod
 
 type Pestana = "actual" | "proximas" | "completadas" | "equipo" | "revisar";
 
-export default function EjecucionProyecto({ datos }: { datos: DatosEjecucion }) {
+export default function EjecucionProyecto({ datos, cambiosBitacora = [] }: { datos: DatosEjecucion; /** CC5: cambios al plan propuestos desde la bitácora. */ cambiosBitacora?: CambioDeBitacora[] }) {
   const { plan, periodos, periodoActual, registros, reglas } = datos;
   const t = textosModalidad(plan.propuesta.tipo);
   const arbol = plan.plan.arbol;
@@ -288,8 +292,8 @@ export default function EjecucionProyecto({ datos }: { datos: DatosEjecucion }) 
       const u = ultimo.get(r.nodoId);
       if (!u || r.periodo > u.periodo) ultimo.set(r.nodoId, { periodo: r.periodo, avance: r.avance });
     }
-    return avancePorNodo(arbol, new Map([...ultimo].map(([k, v]) => [k, v.avance])));
-  }, [registros, arbol]);
+    return avancePorNodo(arbol, new Map([...ultimo].map(([k, v]) => [k, v.avance])), { periodo: periodoActual, columnas: plan.columnas });
+  }, [registros, arbol, periodoActual, plan.columnas]);
 
   // Actividades (actividad + período) de todo el plan, para las pestañas. En los períodos abiertos se suman las que
   // vienen incompletas de uno anterior (la ficha pide avance): el resto de la actividad sigue en el período.
@@ -535,7 +539,7 @@ export default function EjecucionProyecto({ datos }: { datos: DatosEjecucion }) 
 
       {datos.productos !== "no" && <ProductosPorObjetivo datos={datos} />}
       {esCronogramaInvestigacion(plan.etapa) && <ProcesoPorObjetivo datos={datos} />}
-      {datos.modificaciones && <Bitacora datos={datos} />}
+      {datos.modificaciones && <Bitacora datos={datos} cambios={cambiosBitacora} />}
 
       {/* Cronograma planificado y real (Gantt) */}
       <div className={`${tarjeta} p-5 space-y-3`}>

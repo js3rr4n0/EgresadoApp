@@ -12,13 +12,16 @@ import TextoRedaccion from "@/app/egresado/reportes/actividad/[actividadId]/Text
 import { rutaEnPlan, enlaceActividad, ESTADO_ACTIVIDAD } from "./EjecucionProyecto";
 import EvidenciasActividad from "./EvidenciasActividad";
 import ModificacionCampo from "./ModificacionCampo";
+import type { CambioDeBitacora } from "@/app/actions/cambiosPlan";
+import { enlaceProponerCambio } from "@/lib/fichas/cambiosPlan";
+import { esCronogramaInvestigacion } from "@/lib/fichas/tipos";
 import DeclaracionAutoria from "@/app/egresado/reportes/DeclaracionAutoria";
 import type { EvidenciaCompleta } from "@/app/actions/evidenciasPlan";
 import { textosModalidad } from "@/lib/fichas/textosModalidad";
 import { elementoDe, TEXTOS_ELEMENTO } from "@/lib/fichas/elementosEjecucion";
 import { leerMetodologia, textoMetodologia } from "@/lib/fichas/metodologiaPlan";
 import { revisarConclusionObjetivo } from "@/lib/fichas/entregasObjetivo";
-import { problemaTopeAvance, referenciaRegistro, type ReferenciaAvance } from "@/lib/fichas/avanceReferencia";
+import { problemaTopeAvance, referenciaRegistro, usaReferenciaAvance, type ReferenciaAvance } from "@/lib/fichas/avanceReferencia";
 
 const ESTADO_BANNER: Record<string, { className: string; title: string }> = {
   enviado: { className: "bg-blue-50 border-blue-200 text-blue-900", title: "Esta actividad fue enviada y está en revisión por su asesor designado." },
@@ -39,11 +42,14 @@ export default function RegistroActividadProyecto({
   nodoId,
   periodo,
   evidencias,
+  cambiosBitacora = [],
 }: {
   datos: DatosEjecucion;
   nodoId: string;
   periodo: number;
   evidencias: EvidenciaCompleta[];
+  /** CC5: cambios al plan propuestos desde la bitácora de este registro. */
+  cambiosBitacora?: CambioDeBitacora[];
 }) {
   const router = useRouter();
   const { plan, reglas, periodos, registros, periodoActual } = datos;
@@ -57,6 +63,8 @@ export default function RegistroActividadProyecto({
   const propia = resp.get(nodoId) === plan.miId;
   const editable = !datos.soloLectura && !esAsesor && propia && (estado === "pendiente" || estado === "borrador" || estado === "observado");
   const p = periodos[periodo - 1];
+  // CC5: el responsable del nodo (o el líder) puede proponer desde aquí el cambio al plan que reporta la bitácora.
+  const puedeProponer = !datos.soloLectura && !esAsesor && (propia || plan.rol === "lider");
 
   // Posición dentro de las actividades del período a cargo del mismo responsable (como "Actividad n de m").
   const conArrastre = reglas.avance && periodo <= periodoActual ? registros : null;
@@ -100,7 +108,8 @@ export default function RegistroActividadProyecto({
   const metodologiaPlan = elemento?.componente === "metodologia" ? leerMetodologia(elemento) : null;
   const revisionConclusion = textos?.conclusion && resultado.trim() ? revisarConclusionObjetivo(resultado) : [];
   // Porcentaje de referencia (notas del 3-dic-2026): según los subperíodos planificados y las fechas del registro.
-  const referencia = reglas.avance
+  // Solo en proyecto (14-dic-2026).
+  const referencia = reglas.avance && usaReferenciaAvance(plan.propuesta.tipo)
     ? referenciaRegistro({ nodo, periodo, registros, diasColumna: datos.diasColumna, granularidad: plan.etapa.granularidad, fechaInicio, fechaFin })
     : null;
   const tope = problemaTopeAvance(valores.avance, referencia);
@@ -322,7 +331,10 @@ export default function RegistroActividadProyecto({
       )}
 
       {datos.modificaciones && (
-        <ModificacionCampo idBase="actividad" tipo={modTipo} texto={modTexto} onTipo={setModTipo} onTexto={setModTexto} editable={editable} de="la actividad" />
+        <ModificacionCampo idBase="actividad" tipo={modTipo} texto={modTexto} onTipo={setModTipo} onTexto={setModTexto} editable={editable} de="la actividad"
+          sinGuardar={!registro}
+          cambios={cambiosBitacora}
+          proponer={puedeProponer ? (t) => enlaceProponerCambio({ propuestaId: plan.propuesta.id, investigacion: esCronogramaInvestigacion(plan.etapa), tipo: t, nodoId, registroId: registro?.id }) : null} />
       )}
 
       {reglas.avance && nodo.nivel === 5 && (

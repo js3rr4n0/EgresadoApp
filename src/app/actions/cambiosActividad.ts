@@ -536,6 +536,7 @@ export async function responderSolicitudCambioActividad(
 
     const tipo = solicitud.tipo as TipoCambio;
     let periodoOrigen: number | null = null;
+    let origen: string | null = null;
 
     if (decision === "aprobada") {
       // El cronograma pudo cambiar desde que se creó la solicitud: se revalida antes de aplicar.
@@ -556,7 +557,10 @@ export async function responderSolicitudCambioActividad(
       if (error) {
         return { success: false, error: `La solicitud ya no puede aplicarse: ${error} Puede rechazarla indicando el motivo.` };
       }
-      periodoOrigen = ctx.acts.find((a) => a.id === solicitud.actividadId)?.periodo ?? null;
+      const actOrigen = ctx.acts.find((a) => a.id === solicitud.actividadId);
+      periodoOrigen = actOrigen?.periodo ?? null;
+      // CC8: el código antes del cambio, para reconstruir el cronograma original.
+      origen = actOrigen ? codigoActividad(actOrigen) : null;
 
       if (tipo === "agregar") {
         const numero = await siguienteNumero(prop.id, solicitud.periodoDestino!, solicitud.semanaDestino!);
@@ -617,6 +621,7 @@ export async function responderSolicitudCambioActividad(
         estado: decision,
         respuestaAsesor: respuesta?.trim() || null,
         revisadoPor: session.userId,
+        origen,
         revisadoEn: new Date(),
       })
       .where(eq(solicitudesCambioActividad.id, solicitudId));

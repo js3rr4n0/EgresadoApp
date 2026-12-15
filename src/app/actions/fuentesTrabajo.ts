@@ -57,10 +57,15 @@ export async function recalcularCitas(propuestaId: number) {
   const conCitado = espacios.filter((e) => tipoApartado(e)?.partes.some((p) => p.formato === "citado"));
   const mapa = new Map<number, DatosCitaApa>((await fuentesDePropuesta(propuestaId)).map((f) => [f.id, f.datos]));
   // Metodología de cada objetivo en el plan (cronograma de investigación, E2).
-  const [plan] = await db.select({ id: planesTrabajo.id, arbol: planesTrabajo.arbol }).from(planesTrabajo).where(eq(planesTrabajo.propuestaId, propuestaId));
+  const [plan] = await db.select({ id: planesTrabajo.id, arbol: planesTrabajo.arbol, original: planesTrabajo.arbolOriginal }).from(planesTrabajo).where(eq(planesTrabajo.propuestaId, propuestaId));
   if (plan) {
     const nuevo = arbolConCitas(plan.arbol as NodoPlan, mapa);
     if (JSON.stringify(nuevo) !== JSON.stringify(plan.arbol)) await db.update(planesTrabajo).set({ arbol: nuevo, actualizadoEn: new Date() }).where(eq(planesTrabajo.id, plan.id));
+    // CC1: la copia del plan aprobado (la que lee el protocolo) cita con el mismo registro de fuentes.
+    if (plan.original) {
+      const original = arbolConCitas(plan.original as NodoPlan, mapa);
+      if (JSON.stringify(original) !== JSON.stringify(plan.original)) await db.update(planesTrabajo).set({ arbolOriginal: original }).where(eq(planesTrabajo.id, plan.id));
+    }
   }
   if (conCitado.length === 0) return;
   const filas = await db.select().from(respuestasEspacios).where(eq(respuestasEspacios.propuestaId, propuestaId));

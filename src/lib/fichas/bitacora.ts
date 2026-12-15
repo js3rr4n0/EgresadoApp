@@ -36,9 +36,12 @@ export interface EntradaBitacora {
   texto: string;
   /** Estado del registro o la entrega que la reporta: "aprobado" = el asesor la aceptó (investigación). */
   estado: string;
+  /** CC5: id del registro o de la entrega, para mostrar el cambio al plan que se propuso desde ella. */
+  origenId?: number;
 }
 
 interface ConModificacion {
+  id?: number;
   nodoId: string;
   periodo: number | null;
   estado: string;
@@ -62,7 +65,7 @@ export function entradasBitacora(args: { arbol: NodoPlan; registros: ConModifica
     .sort((a, b) => a.x.periodo! - b.x.periodo! || orden.get(a.x.nodoId)!.i - orden.get(b.x.nodoId)!.i || (a.origen === "actividad" ? -1 : 1));
   return entradas.map(({ x, origen }) => {
     const n = orden.get(x.nodoId)!.n;
-    return { codigo: n.codigo, titulo: n.titulo, origen, periodo: x.periodo!, tipo: limpiarModificacion(x.modificacionTipo, x.modificacion).modificacionTipo ?? "otro", texto: x.modificacion!.trim(), estado: x.estado };
+    return { codigo: n.codigo, titulo: n.titulo, origen, periodo: x.periodo!, tipo: limpiarModificacion(x.modificacionTipo, x.modificacion).modificacionTipo ?? "otro", texto: x.modificacion!.trim(), estado: x.estado, origenId: x.id };
   });
 }
 

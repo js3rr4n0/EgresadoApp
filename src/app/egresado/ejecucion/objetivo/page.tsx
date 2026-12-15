@@ -1,5 +1,6 @@
 import { getEjecucionProyecto } from "@/app/actions/ejecucionProyecto";
 import { getArchivosEntrega } from "@/app/actions/entregasObjetivo";
+import { getCambiosDeBitacora } from "@/app/actions/cambiosPlan";
 import EntregaObjetivoProyecto from "@/components/proyecto/EntregaObjetivoProyecto";
 
 // Entrega de los productos de un objetivo específico (notas del 13-nov-2026).
@@ -12,5 +13,7 @@ export default async function EntregaObjetivoPage({ searchParams }: { searchPara
   }
   const entrega = res.datos.entregas.find((e) => e.nodoId === nodo);
   const archivos = entrega ? await getArchivosEntrega(res.datos.plan.propuesta.id, [entrega.id]) : [];
-  return <EntregaObjetivoProyecto key={nodo} datos={res.datos} objetivoId={nodo} archivos={archivos} />;
+  // CC5: cambios al plan propuestos desde la bitácora de esta entrega.
+  const cambios = entrega ? (await getCambiosDeBitacora(res.datos.plan.propuesta.id)).filter((c) => c.entregaId === entrega.id) : [];
+  return <EntregaObjetivoProyecto key={nodo} datos={res.datos} objetivoId={nodo} archivos={archivos} cambiosBitacora={cambios} />;
 }

@@ -22,11 +22,13 @@ import {
   registrosActividad,
   registrosPlan,
   solicitudesCambioActividad,
+  solicitudesCambioPlan,
   usuarios,
 } from "@/lib/schema";
 import { getPlanTrabajo } from "@/app/actions/planTrabajo";
 import { getEjecucionProyecto } from "@/app/actions/ejecucionProyecto";
-import { actividadesDelPeriodo, aplanar, ganttPlan, responsables, type FilaGantt } from "@/lib/fichas/planTrabajo";
+import { actividadesDelPeriodo, aplanar, cambiosFrenteAlOriginal, ganttPlan, responsables, TEXTO_CAMBIO_NODO, type CambioNodo, type FilaGantt } from "@/lib/fichas/planTrabajo";
+import { describirCambio, type DetalleCambioPlan } from "@/lib/fichas/cambiosPlan";
 import { entradasBitacora, etiquetaModificacion } from "@/lib/fichas/bitacora";
 import { categoriasComentario, leerComentarios } from "@/lib/comentariosAsesor";
 import { codigoActividad } from "@/lib/revision/revisionCronograma";
@@ -146,6 +148,10 @@ export type CronogramaProceso =
   | {
       tipo: "plan";
       filas: FilaGantt[];
+      /** CC7: el Gantt del cronograma original; null si el plan no tuvo cambios aprobados. */
+      filasOriginal: FilaGantt[] | null;
+      /** CC7: qué cambió frente al original, en el orden del plan (incluye lo quitado). */
+      cambiosNodo: { codigo: string; titulo: string; cambio: string }[];
       periodos: number;
       periodoActual: number;
       conProductos: string[];
@@ -276,8 +282,14 @@ export async function cronogramaDelProceso(propuestaId: number): Promise<Cronogr
   const periodoActual = ejec?.success ? ejec.datos.periodoActual : 0;
   const registros = ejec?.success ? ejec.datos.registros.filter((r) => r.estado === "enviado" || r.estado === "aprobado") : [];
   const filas = ganttPlan(arbol, datosPlan.columnas, registros, periodos, Math.max(periodoActual, 0));
+  // CC7 (CAMBIOS_CRONOGRAMA.md): el original para el selector y lo que cambió frente a él.
+  const original = datosPlan.plan.original?.arbol ?? null;
+  const cambiosMapa = original ? cambiosFrenteAlOriginal(original, datosPlan.plan.completo, datosPlan.columnas.length) : new Map<string, CambioNodo>();
+  const cambiosNodo = aplanar(datosPlan.plan.completo).filter((n) => cambiosMapa.has(n.id))
+    .map((n) => ({ codigo: n.codigo, titulo: n.titulo, cambio: TEXTO_CAMBIO_NODO[cambiosMapa.get(n.id)!] }));
+  const filasOriginal = original && cambiosNodo.length ? ganttPlan(original, datosPlan.columnas, registros, periodos, Math.max(periodoActual, 0)) : null;
 
-  const [regs, entregas, versiones] = await Promise.all([
+  const [regs, entregas, versiones, solicitudes] = await Promise.all([
     db
       .select({ id: registrosPlan.id, nodoId: registrosPlan.nodoId, periodo: registrosPlan.periodo, estado: registrosPlan.estado, modificacionTipo: registrosPlan.modificacionTipo, modificacion: registrosPlan.modificacion, fecha: registrosPlan.enviadoEn, egresadoId: registrosPlan.egresadoId, revisado: registrosPlan.revisadoEn })
       .from(registrosPlan)
@@ -287,6 +299,14 @@ export async function cronogramaDelProceso(propuestaId: number): Promise<Cronogr
       .from(entregasObjetivo)
       .where(and(eq(entregasObjetivo.propuestaId, propuestaId), isNotNull(entregasObjetivo.modificacion))),
     versionesDelPlan(propuestaId),
+    // CC7: las solicitudes de cambio al cronograma, con quién las pidió y quién las revisó.
+    db
+      .select({ id: solicitudesCambioPlan.id, tipo: solicitudesCambioPlan.tipo, detalle: solicitudesCambioPlan.detalle, justificacion: solicitudesCambioPlan.justificacion,
+        estado: solicitudesCambioPlan.estado, respuesta: solicitudesCambioPlan.respuestaAsesor, solicitadoPor: solicitudesCambioPlan.solicitadoPor,
+        resolvio: usuarios.nombreCompleto, creada: solicitudesCambioPlan.creadaEn })
+      .from(solicitudesCambioPlan)
+      .leftJoin(usuarios, eq(usuarios.id, solicitudesCambioPlan.revisadoPor))
+      .where(eq(solicitudesCambioPlan.propuestaId, propuestaId)),
   ]);
   const nombre = new Map(datosPlan.equipo.map((i) => [i.id, i.nombre]));
   const entradas = entradasBitacora({ arbol, registros: regs, entregas });
@@ -304,10 +324,25 @@ export async function cronogramaDelProceso(propuestaId: number): Promise<Cronogr
       respuesta: null,
     };
   });
+  for (const s of solicitudes) {
+    modificaciones.push({
+      id: `cambio-plan:${s.id}`,
+      fecha: s.creada.toISOString(),
+      tipo: "Cambio al cronograma",
+      sobre: describirCambio(s.detalle as DetalleCambioPlan, datosPlan.columnas),
+      texto: s.justificacion,
+      pidio: nombre.get(s.solicitadoPor) ?? null,
+      estado: s.estado,
+      resolvio: s.estado === "pendiente" ? null : s.resolvio,
+      respuesta: s.respuesta,
+    });
+  }
   modificaciones.sort((a, b) => (b.fecha ?? "").localeCompare(a.fecha ?? ""));
   return {
     tipo: "plan",
     filas,
+    filasOriginal,
+    cambiosNodo,
     periodos,
     periodoActual,
     conProductos: ejec?.success ? ejec.datos.entregas.filter((e) => e.estado === "aprobado").map((e) => e.nodoId) : [],

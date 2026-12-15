@@ -39,7 +39,8 @@ import { getPlanTrabajo, type DatosPlan } from "./planTrabajo";
 import { notificarEquipo } from "@/lib/notificarEquipo";
 import { AUTORIDADES_ACADEMICAS } from "@/lib/informeFinal";
 import { resultadosPorObjetivo } from "@/lib/fichas/resultadosObjetivos";
-import { bloquesCronogramaComparado } from "@/lib/fichas/documentoProtocolo";
+import { bloquesCronogramaConCambios } from "@/lib/fichas/documentoCambiosPlan";
+import { modificacionesAutorizadas } from "@/lib/cambiosPlanServidor";
 import { bloquesBitacora, entradasBitacora } from "@/lib/fichas/bitacora";
 import { registrarEvento } from "@/lib/bitacora";
 import { fuentesCitadas, referenciasOrdenadas } from "@/lib/fichas/fuentes";
@@ -240,8 +241,8 @@ function bloquesAnexo(e: Espacio, anexos: Awaited<ReturnType<typeof datosAnexos>
  */
 const columnasDesarrollo = (ctx: Contexto) => (ctx.etapa.espacios.some((e) => e.elemento === "cronograma_comparado") ? undefined : ctx.plan.columnas);
 
-function bloquesCronograma(datos: Awaited<ReturnType<typeof datosResultados>>, ctx: Contexto): BloqueDocumento[] {
-  const b = bloquesCronogramaComparado(datos.arbol, ctx.plan.columnas, datos.registros);
+function bloquesCronograma(datos: Awaited<ReturnType<typeof datosResultados>>): BloqueDocumento[] {
+  const b = datos.cronograma;
   return b.length ? b : [{ tipo: "pendiente", texto: "Pendiente: el plan de trabajo todavía no tiene actividades en el cronograma." }];
 }
 
@@ -834,6 +835,14 @@ async function datosResultados(propuestaId: number, ctx: Contexto, conArchivos: 
     evidencias: evid.map((e) => ({ nodoId: reg.get(e.registroId)!.nodoId, periodo: reg.get(e.registroId)!.periodo, tipo: tipoArchivo(e.tipo), leyenda: e.leyenda, nombre: e.nombre, url: e.url, nota: nota(e.tipo, e.origen, e.fuente) })),
     entregas,
     productos: prods.map((p) => ({ objetivoId: entregas.find((e) => e.id === p.entregaId)!.nodoId, producto: p.producto, tipo: tipoArchivo(p.tipo), leyenda: p.leyenda, nombre: p.nombre, url: p.url, nota: nota(p.tipo, p.origen, p.fuente) })),
+    // CC6: el cronograma del documento; con cambios aprobados, el original, el final ejecutado y las modificaciones.
+    cronograma: bloquesCronogramaConCambios({
+      original: ctx.plan.plan.original?.arbol ?? null,
+      completo: ctx.plan.plan.completo,
+      columnas: ctx.plan.columnas,
+      registros: regs,
+      modificaciones: await modificacionesAutorizadas(propuestaId, ctx.plan.columnas),
+    }),
   };
 }
 
@@ -850,7 +859,7 @@ async function capitulosGenerados(propuestaId: number, ctx: Contexto): Promise<R
   return Object.fromEntries(espacios.map((e) => [e.id,
     e.elemento === "reporte_modificaciones" ? bloquesBitacora(bitacora)
       : e.elemento === "referencias_citadas" ? bloquesCitadas(separadas?.citadas ?? [])
-      : e.elemento === "cronograma_comparado" ? bloquesCronograma(datos, ctx)
+      : e.elemento === "cronograma_comparado" ? bloquesCronograma(datos)
       : bloquesAnexo(e, anexos, bitacora) ?? resultadosPorObjetivo({ ...datos, numero: null, columnas: columnasDesarrollo(ctx) }).bloques]));
 }
 
@@ -886,7 +895,7 @@ export async function getDocumentoInformeFinal(propuestaId: number): Promise<Res
   const { apartados, anexosCapitulo } = apartadosInformeFinal(ctx.etapa, contenidos, (e, numero) => {
     if (e.elemento === "reporte_modificaciones") return bloquesBitacora(entradasBitacora(datosRes));
     if (e.elemento === "referencias_citadas") return bloquesCitadas(separadas?.citadas ?? []);
-    if (e.elemento === "cronograma_comparado") return bloquesCronograma(datosRes, ctx);
+    if (e.elemento === "cronograma_comparado") return bloquesCronograma(datosRes);
     const anexo = bloquesAnexo(e, datosDeAnexos, entradasBitacora(datosRes));
     if (anexo) return anexo;
     generados = resultadosPorObjetivo({ ...datosRes, numero, columnas: columnasDesarrollo(ctx) });
@@ -1105,7 +1114,7 @@ export async function getCronogramaParaFirmar(propuestaId: number): Promise<Resu
       trabajo: prop.tipo === "investigacion" ? "investigación" : "proyecto",
       integrantes,
       asesor: asesor?.nombre ?? null,
-      bloques: bloquesCronograma(datos, ctx),
+      bloques: bloquesCronograma(datos),
       firmas: firmantesCronograma({ pasantia: false, integrantes: integrantes.map((i) => i.nombre), asesor: asesor?.nombre ?? null }),
     },
   };

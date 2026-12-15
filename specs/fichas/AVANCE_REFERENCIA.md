@@ -32,3 +32,23 @@
   planificados, los días que suman las fechas, la referencia, el tope y el botón «Usar N %»; el input lleva `max` y un
   aviso en rojo si se pasa del tope.
 - Pruebas: sección 58 de `scripts/fichas/verificar_fichas.ts` (10 comprobaciones).
+
+## Solo en la modalidad de proyecto (14-dic-2026, sin commit)
+
+**Lo que se pidió:** el porcentaje de referencia queda solo en proyecto. En investigación el avance ya se mide por
+los elementos del proceso de cada objetivo. La pasantía nunca lo tuvo, porque su registro es otro.
+
+**Cómo quedó:**
+- `usaReferenciaAvance(tipo)` en `src/lib/fichas/avanceReferencia.ts`: verdadero solo para `"proyecto"`.
+- `RegistroActividadProyecto`: la caja «Porcentaje de referencia» y el `max` del campo de avance solo se usan en
+  proyecto. En investigación el campo admite de 0 a 100 %.
+- `registrarActividadProyecto` (`src/app/actions/ejecucionProyecto.ts`): el tope de 2 subperíodos solo se revisa en
+  proyecto, así que el servidor tampoco lo aplica a investigación.
+- **Pruebas:** una comprobación nueva en la sección 58 de `verificar_fichas`.
+
+**Probado:**
+- tsc y lint limpios, y `verificar_fichas` «Todo en orden».
+- **En el navegador:**
+  - en la 74 (investigación), el registro de 1.1.2.1 ya no muestra la caja;
+  - en la 70 (proyecto), el registro de su actividad del período 3 la sigue mostrando.
+

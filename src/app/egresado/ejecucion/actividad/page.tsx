@@ -2,6 +2,7 @@ import { getEjecucionProyecto } from "@/app/actions/ejecucionProyecto";
 import { aplanar } from "@/lib/fichas/planTrabajo";
 import RegistroActividadProyecto from "@/components/proyecto/RegistroActividadProyecto";
 import { getEvidenciasRegistro } from "@/app/actions/evidenciasPlan";
+import { getCambiosDeBitacora } from "@/app/actions/cambiosPlan";
 
 export default async function RegistroActividadProyectoPage({ searchParams }: { searchParams: Promise<{ id?: string; nodo?: string; periodo?: string }> }) {
   const { id, nodo, periodo } = await searchParams;
@@ -13,5 +14,7 @@ export default async function RegistroActividadProyectoPage({ searchParams }: { 
   }
   const registro = res.datos.registros.find((r) => r.nodoId === nodo && r.periodo === p);
   const evidencias = registro ? await getEvidenciasRegistro(res.datos.plan.propuesta.id, [registro.id]) : [];
-  return <RegistroActividadProyecto key={`${nodo}-${p}`} datos={res.datos} nodoId={nodo} periodo={p} evidencias={evidencias} />;
+  // CC5: cambios al plan propuestos desde la bitácora de este registro.
+  const cambios = registro ? (await getCambiosDeBitacora(res.datos.plan.propuesta.id)).filter((c) => c.registroId === registro.id) : [];
+  return <RegistroActividadProyecto key={`${nodo}-${p}`} datos={res.datos} nodoId={nodo} periodo={p} evidencias={evidencias} cambiosBitacora={cambios} />;
 }

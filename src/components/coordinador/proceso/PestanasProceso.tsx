@@ -70,7 +70,7 @@ export default async function PestanasProceso({
         {pestana === "visita" && <PestanaVisita propuestaId={proceso.id} />}
         {pestana === "historico" && <Historico propuestaId={proceso.id} base={base} ver={ver} pagina={pagina ?? 1} />}
         {pestana === "comentarios" && <Comentarios propuestaId={proceso.id} base={base} ver={ver} />}
-        {pestana === "cronograma" && <Cronograma propuestaId={proceso.id} />}
+        {pestana === "cronograma" && <Cronograma propuestaId={proceso.id} base={base} ver={ver} />}
         {pestana === "avance" && <Avance proceso={proceso} />}
       </div>
     </section>

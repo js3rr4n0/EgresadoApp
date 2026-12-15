@@ -12,8 +12,11 @@ import { ajustarObjetivoPlan, enviarPlanTrabajo, guardarComentarioPlan, guardarP
 import { componentesDe, documentoSolicitado, esCronogramaInvestigacion, productosObjetivo } from "@/lib/fichas/tipos";
 import {
   aplanar, cargaPorIds, esHojaPlan, normalizarArbol, numerar, planIndividual, productosDe, responsables, totalesNodo, validarPlanEquipo, type NodoPlan, type ProblemaPlan, objetivosEspecificos,
-  actividadesPorPeriodo, periodosPlanificados, problemasPeriodos,
+  actividadesPorPeriodo, periodosPlanificados, problemasPeriodos, cambiosFrenteAlOriginal, TEXTO_CAMBIO_NODO,
 } from "@/lib/fichas/planTrabajo";
+import Etiqueta from "@/components/ui/Etiqueta";
+import CambiosPlanEquipo, { nodosConCambioPendiente } from "./CambiosPlanEquipo";
+import type { DatosCambiosPlan } from "@/app/actions/cambiosPlan";
 
 const NIVEL = ["", "Objetivo general", "Objetivo específico", "Macroactividad", "Actividad", "Subactividad"];
 const HIJO = ["", "objetivo", "macroactividad", "actividad", "subactividad", ""];
@@ -41,7 +44,7 @@ function buscarPadre(n: NodoPlan, id: string): NodoPlan | null {
 }
 const dinero = (v: number, moneda: string) => (v ? `${moneda === "USD" ? "$" : `${moneda} `}${v.toLocaleString("es-SV")}` : "");
 
-export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
+export default function PlanTrabajoEquipo({ datos, cambiosPlan }: { datos: DatosPlan; cambiosPlan?: DatosCambiosPlan | null }) {
   const router = useRouter();
   const { etapa, columnas, equipo, rol, miId } = datos;
   const [arbol, setArbol] = useState<NodoPlan>(datos.plan.arbol);
@@ -69,15 +72,30 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
   const equipoMultiple = equipo.length > 1;
   const estado = datos.plan.estado;
   const editableEstado = (rol === "lider" || rol === "integrante") && (estado === "redactando" || estado === "observado");
-  const resp = useMemo(() => responsables(arbol), [arbol]);
+  // CC2 (specs/CAMBIOS_CRONOGRAMA.md): con el plan aprobado se elige entre el cronograma actual (el original más los
+  // cambios aprobados en la ejecución, con lo quitado tachado) y el original, en solo lectura.
+  const original = estado === "aprobado" ? datos.plan.original : null;
+  const [cronograma, setCronograma] = useState<"actual" | "original">("actual");
+  const verOriginal = !!original && cronograma === "original";
+  const cambios = useMemo(
+    () => (original ? cambiosFrenteAlOriginal(original.arbol, datos.plan.completo, columnas.length) : new Map<string, never>()),
+    [original, datos.plan.completo, columnas.length],
+  );
+  // Lo que se muestra en la tabla y lo que se cuenta (períodos y carga): el actual cuenta sin lo quitado.
+  const base = verOriginal ? original!.arbol : original ? datos.plan.completo : arbol;
+  // Con el plan aprobado se cuenta lo que llega del servidor (cambia al aprobarse un cambio, CC4); al editar, el borrador.
+  const contado = verOriginal ? original!.arbol : original ? datos.plan.arbol : arbol;
+  // CC3: filas con una solicitud de cambio pendiente.
+  const porAprobar = useMemo(() => nodosConCambioPendiente(cambiosPlan), [cambiosPlan]);
+  const resp = useMemo(() => responsables(original ? datos.plan.completo : arbol), [original, datos.plan.completo, arbol]);
   // P2: además de las reglas de la ficha, cada período con al menos una actividad (respuesta 3)
   const problemas = useMemo(
     () => [...validarPlanEquipo(arbol, etapa, equipo.map((i) => i.id), columnas.length), ...problemasPeriodos(arbol, columnas)],
     [arbol, etapa, equipo, columnas],
   );
-  const conteoPeriodos = useMemo(() => actividadesPorPeriodo(arbol, columnas), [arbol, columnas]);
+  const conteoPeriodos = useMemo(() => actividadesPorPeriodo(contado, columnas), [contado, columnas]);
   const citadas = useMemo(() => fuentesCitadasPlan(arbol), [arbol]);
-  const carga = useMemo(() => cargaPorIds(arbol, equipo.map((i) => i.id), columnas.length), [arbol, equipo, columnas.length]);
+  const carga = useMemo(() => cargaPorIds(contado, equipo.map((i) => i.id), columnas.length), [contado, equipo, columnas.length]);
   // Nombre corto: primer nombre y última palabra (en equipos con nombres parecidos, la última los distingue).
   const nombre = (id: number | null | undefined) => {
     const p = equipo.find((i) => i.id === id)?.nombre.trim().split(/\s+/) ?? [];
@@ -149,7 +167,7 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
     });
   };
 
-  const mostrado = vista === 0 ? arbol : planIndividual(arbol, vista);
+  const mostrado = vista === 0 ? base : planIndividual(base, vista);
   const filas = mostrado ? aplanar(mostrado) : [];
 
   // Columna de agregar y quitar: solo para quien edita (el asesor y la lectura ganan ancho).
@@ -293,6 +311,16 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
             {etapa.presupuesto.activo ? ` Montos en ${etapa.presupuesto.moneda}.` : " Marca en qué columnas se ejecuta cada actividad."}
           </div>
           <div className="flex flex-wrap items-end gap-3">
+            {original && (
+              <div role="tablist" aria-label="Cronograma" className="inline-flex bg-gray-100 rounded-lg p-1">
+                {(["actual", "original"] as const).map((c) => (
+                  <button key={c} role="tab" type="button" aria-selected={cronograma === c} onClick={() => setCronograma(c)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold ${cronograma === c ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800"}`}>
+                    {c === "actual" ? `Actual${cambios.size ? ` · ${cambios.size} cambio${cambios.size === 1 ? "" : "s"}` : ""}` : "Original"}
+                  </button>
+                ))}
+              </div>
+            )}
             {equipoMultiple && etapa.equipo.planIndividual && (
               <div role="tablist" aria-label="Plan" className="inline-flex bg-gray-100 rounded-lg p-1">
                 {[{ id: 0, nombre: "General" }, ...equipo].map((i) => (
@@ -306,6 +334,16 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
 
           </div>
         </div>
+
+        {original && (
+          <p className="text-xs text-gray-700 border-l-4 border-l-gray-300 pl-3">
+            {verOriginal
+              ? `Cronograma original: el plan tal como lo aprobó el asesor${original.en ? ` el ${new Date(original.en).toLocaleDateString("es-SV", { day: "numeric", month: "long", year: "numeric" })}` : ""}. Solo lectura; va en el informe final junto al cronograma ejecutado.`
+              : cambios.size
+                ? "Cronograma actual: el original con los cambios aprobados durante la ejecución. Cada fila que cambió lo indica; lo quitado aparece tachado y ya no cuenta en la ejecución."
+                : "Cronograma actual: el original con los cambios aprobados durante la ejecución. Todavía no hay cambios aprobados, así que es igual al original."}
+          </p>
+        )}
 
         {/* P2: pestañas por período, siempre visibles, con cuántas actividades tiene cada uno */}
         <div className="space-y-2">
@@ -386,9 +424,10 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
                 const bordeId = marcada ? "border-l-4 border-l-estado-atencion-solido" : esObjetivo(n) ? "border-l-4 border-l-gray-400" : "border-l-4 border-l-transparent";
                 const etiquetaId = esObjetivo(n) ? "bg-gray-700 text-white" : n.nivel === 1 ? "bg-slate-700 text-white" : "text-gray-500";
                 const columnasTotales = (equipoMultiple ? 1 : 0) + visibles.length + 3 + (conAcciones ? 1 : 0);
+                const cambio = verOriginal ? undefined : cambios.get(n.id);
                 return (
                   <Fragment key={n.id}>
-                  <tr id={`plan-${n.id}`} className={`scroll-mt-24 ${claseFila}`}>
+                  <tr id={`plan-${n.id}`} className={`scroll-mt-24 ${claseFila} ${cambio === "quitado" ? "line-through text-gray-400" : ""}`}>
                     <td className={`px-3 py-2.5 align-top ${bordeId}`}>
                       {revisando ? (
                         <button type="button" onClick={() => alternar(n)} aria-pressed={seleccion.has(n.id)}
@@ -437,6 +476,8 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
                           {n.componente && opcionales.has(n.componente) && <span className="ml-1.5 text-[10px] font-normal text-gray-500">(opcional)</span>}
                         </span>
                       )}
+                      {cambio && <span className="block mt-1"><Etiqueta tono="cerrado">{TEXTO_CAMBIO_NODO[cambio]}</Etiqueta></span>}
+                      {!verOriginal && porAprobar.has(n.id) && <span className="block mt-1"><Etiqueta tono="espera">Cambio por aprobar</Etiqueta></span>}
                       {n.nivel === 2 && pideProductos !== "no" && (
                         editable ? (
                           <textarea aria-label={`Productos esperados de ${n.codigo}`} value={(n.productos ?? []).join("\n")} rows={Math.max(2, (n.productos ?? []).length)} maxLength={1500}
@@ -541,6 +582,8 @@ export default function PlanTrabajoEquipo({ datos }: { datos: DatosPlan }) {
         {vista !== 0 && !mostrado && <p className="text-sm text-muted">Este integrante todavía no tiene actividades a su cargo.</p>}
         {vista !== 0 && <p className="text-[11px] text-muted">Plan individual: el plan general filtrado por responsable. Para editar, vuelve a la vista General.</p>}
       </section>
+
+      {original && cambiosPlan && <CambiosPlanEquipo datos={datos} cambios={cambiosPlan} />}
 
       {equipoMultiple && etapa.equipo.panelCarga && (
         <section className="bg-white border border-border rounded-xl p-5 shadow-xs">

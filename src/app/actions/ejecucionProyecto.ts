@@ -20,7 +20,7 @@ import { esEtapaEjecucion, opcionesRegistro, productosObjetivo } from "@/lib/fic
 import { actividadesDelPeriodo, adelantable, aplanar, faltaParaAvance, fechaValida, responsables, validarRegistroProyecto, type ReglasRegistroProyecto } from "@/lib/fichas/planTrabajo";
 import { aISOLocal, fechaLocalDesdeISO, sumarDiasISO } from "@/lib/periodosPasantia";
 import { getPlanTrabajo, type DatosPlan } from "./planTrabajo";
-import { diasPorColumna, problemaTopeAvance, referenciaRegistro } from "@/lib/fichas/avanceReferencia";
+import { diasPorColumna, problemaTopeAvance, referenciaRegistro, usaReferenciaAvance } from "@/lib/fichas/avanceReferencia";
 import { armarInformePeriodo } from "@/lib/fichas/informePeriodo";
 import { formaDeEjecucion, type AmbitoTrabajo } from "@/lib/fechasCohorte";
 import { trabajoHabilitado } from "@/lib/reglasCohorteServidor";
@@ -288,7 +288,8 @@ export async function guardarRegistroPlan(
     if (limpio.avance !== null && (limpio.avance < 0 || limpio.avance > 100)) return { success: false, error: "El avance va de 0 a 100 %." };
     if (nodo.nivel === 5 && limpio.avance !== null && limpio.avance !== 0 && limpio.avance !== 100) return { success: false, error: "Una subactividad se registra como terminada o no terminada." };
     // Tope del avance (notas del 3-dic-2026): no más que 2 subperíodos de la actividad (o lo que cubren sus fechas).
-    if (reglas.avance) {
+    // Solo en proyecto (14-dic-2026).
+    if (reglas.avance && usaReferenciaAvance(plan.propuesta.tipo)) {
       const ref = referenciaRegistro({ nodo, periodo, registros, diasColumna: res.datos.diasColumna, granularidad: plan.etapa.granularidad, fechaInicio: limpio.fechaInicio, fechaFin: limpio.fechaFin });
       const tope = problemaTopeAvance(limpio.avance, ref);
       if (tope) return { success: false, error: tope };

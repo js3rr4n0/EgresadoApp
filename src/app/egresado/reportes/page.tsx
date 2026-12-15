@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { propuestas } from "@/lib/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import { getSeguimientoEgresado } from "@/app/actions/registrosActividad";
-import { getSolicitudesCambioEgresado, getOpcionesDestinoCambio } from "@/app/actions/cambiosActividad";
+import { getSolicitudesCambioEgresado } from "@/app/actions/cambiosActividad";
 import { verificarCierrePeriodo, getInformesMensuales } from "@/app/actions/informesMensuales";
 import { getPeriodosPropuesta } from "@/lib/habilitacionActividades";
 import {
@@ -17,8 +17,8 @@ import {
 import { validarOrigenImagen } from "@/lib/fuenteImagen";
 import { formatearFechaLarga, rangoFechasTexto, rangoSemanaISO, hoyISOElSalvador, nombreCortoInforme } from "@/lib/periodosPasantia";
 import Paginacion, { paginar } from "@/components/Paginacion";
-import SolicitudesCambioActividad from "./SolicitudesCambioActividad";
 import EnviarSemana from "./EnviarSemana";
+import { clasesBoton } from "@/components/ui/Boton";
 
 const TAMANO_PAGINA = 8;
 
@@ -118,32 +118,14 @@ export default async function SeguimientoEgresadoPage({
     );
   }
 
-  const [solicitudesRes, opcionesRes, informesRes, periodosProp] = await Promise.all([
+  const [solicitudesRes, informesRes, periodosProp] = await Promise.all([
     getSolicitudesCambioEgresado(propuestaActiva.id),
-    getOpcionesDestinoCambio(propuestaActiva.id),
     getInformesMensuales(propuestaActiva.id),
     getPeriodosPropuesta(propuestaActiva.id),
   ]);
   const solicitudes = solicitudesRes.success && solicitudesRes.solicitudes ? solicitudesRes.solicitudes : [];
-  // Sin supervisor empresarial validado: los cambios no piden su nota (EMPRESA_SUPERVISOR_FIRMANTE)
-  const sinSupervisor = await (await import("@/lib/constanciaSinSupervisorServidor")).trabajaSinSupervisor(propuestaActiva.id);
+  const pendientesCambio = solicitudes.filter((s) => s.estado === "pendiente").length;
   const informesMensualesList = informesRes.success && informesRes.informes ? informesRes.informes : [];
-  const opciones =
-    opcionesRes.success && opcionesRes.meses && opcionesRes.posicionActual && opcionesRes.actividades
-      ? {
-          meses: opcionesRes.meses,
-          posicionActual: opcionesRes.posicionActual,
-          actividades: opcionesRes.actividades,
-          eliminacionesPorMes: opcionesRes.eliminacionesPorMes ?? {},
-          maxEliminacionesPorMes: opcionesRes.maxEliminacionesPorMes ?? 1,
-        }
-      : {
-          meses: [],
-          posicionActual: { mes: res.mesActual ?? 1, semana: res.semanaActual ?? 1 },
-          actividades: [],
-          eliminacionesPorMes: {},
-          maxEliminacionesPorMes: 1,
-        };
 
   const actividadesPendientesMes = res.grupos
     .filter((g) => g.periodo === res.mesActual)
@@ -723,7 +705,17 @@ export default async function SeguimientoEgresadoPage({
         </div>
       </div>
 
-      <SolicitudesCambioActividad propuestaId={propuestaActiva.id} opciones={opciones} solicitudesIniciales={solicitudes} sinSupervisor={sinSupervisor} />
+      {/* CC8 (specs/CAMBIOS_CRONOGRAMA.md): los cambios al cronograma se piden en «Plan de trabajo», como en proyecto e investigación. */}
+      <div className="bg-white border border-border rounded-xl p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-sm font-bold text-card-dark">Cambios al cronograma</h3>
+          <p className="text-xs text-gray-600 mt-0.5">
+            Se piden en «Plan de trabajo», debajo del cronograma, y los aprueba el asesor.
+            {pendientesCambio > 0 && ` Tiene ${pendientesCambio === 1 ? "una solicitud" : `${pendientesCambio} solicitudes`} por resolver.`}
+          </p>
+        </div>
+        <Link href="/egresado/plan#cambios-cronograma" className={clasesBoton("secundario")}>Solicitar un cambio al cronograma</Link>
+      </div>
     </div>
   );
 }

@@ -3,11 +3,16 @@
 import Link from "next/link";
 import type { DatosPlan } from "@/app/actions/planTrabajo";
 import { getProtocolo } from "@/app/actions/protocolo";
+import { getCambiosPlan } from "@/app/actions/cambiosPlan";
 import PlanTrabajoEquipo from "./PlanTrabajoEquipo";
 import ProtocoloEquipo from "./ProtocoloEquipo";
 
 export default async function ProtocoloYPlan({ datos, tab, paso, consulta }: { datos: DatosPlan; tab?: string; paso?: string; consulta: string }) {
-  if (!datos.protocolo) return <PlanTrabajoEquipo key={datos.plan.estado} datos={datos} />;
+  // CC3 (specs/CAMBIOS_CRONOGRAMA.md): con el plan aprobado y la ejecución iniciada, las solicitudes de cambio al cronograma.
+  const enEjecucion = datos.plan.estado === "aprobado" && ["en_ejecucion", "finalizada"].includes(datos.propuesta.estado);
+  const cambios = enEjecucion ? await getCambiosPlan(datos.propuesta.id) : null;
+  const cambiosPlan = cambios?.success ? cambios.datos : null;
+  if (!datos.protocolo) return <PlanTrabajoEquipo key={datos.plan.estado} datos={datos} cambiosPlan={cambiosPlan} />;
   const pestana = tab === "plan" ? "plan" : "protocolo";
   const prot = await getProtocolo(datos.propuesta.id);
   const sep = consulta ? "&" : "?";
@@ -28,7 +33,7 @@ export default async function ProtocoloYPlan({ datos, tab, paso, consulta }: { d
         ))}
       </div>
       {pestana === "plan" ? (
-        <PlanTrabajoEquipo key={datos.plan.estado} datos={datos} />
+        <PlanTrabajoEquipo key={datos.plan.estado} datos={datos} cambiosPlan={cambiosPlan} />
       ) : prot.success ? (
         <ProtocoloEquipo datos={prot.datos} plan={datos} paso={Number(paso) || 1} base={href("protocolo")} />
       ) : (

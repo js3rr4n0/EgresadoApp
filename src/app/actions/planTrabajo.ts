@@ -10,7 +10,7 @@ import { comentariosVacios, leerComentariosRevision, problemasComentarios, resum
 import { AMBITO_PLAN, CLAVE_PLAN, etiquetasPlan, leerRevisionPlan, leerVersionPlan, nodosCambiados, seccionesPlan, textosCapitulos, versionPlan, type VersionPlan } from "@/lib/revision/revisionPlan";
 import { getSession } from "@/lib/session";
 import { registrarEvento } from "@/lib/bitacora";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { fichaDePropuesta } from "@/lib/fichas/fichaDePropuesta";
 import { esEtapaEjecucion, esEtapaInformeFinal, esEtapaPlan, esEtapaPropuesta, esEtapaProtocolo, type EtapaEjecucion, type EtapaPlan } from "@/lib/fichas/tipos";
@@ -18,7 +18,7 @@ import { fechaLimiteDictamen } from "@/lib/fichas/protocolo";
 import { reglaObjetivosDe, reglaUniforme, rangoObjetivos, rangoPorPersona, type RangoObjetivos } from "@/lib/fichas/objetivos";
 
 const fechaCorta = (d: Date) => d.toLocaleDateString("es-SV", { day: "numeric", month: "long", year: "numeric" });
-import { objetivosEspecificos } from "@/lib/fichas/planTrabajo";
+import { objetivosEspecificos, podarQuitados } from "@/lib/fichas/planTrabajo";
 import { cambioNoPermitido, columnasPlan, normalizarArbol, numerar, validarPlanEquipo, type NodoPlan, type ProblemaPlan, objetivosCoinciden, sincronizarObjetivos, problemasPeriodos, type ObjetivoPropuesta } from "@/lib/fichas/planTrabajo";
 import { COMPONENTES_CIERRE, COMPONENTES_INVESTIGACION, type Espacio } from "@/lib/fichas/tipos";
 import { arbolConCitas, metodologiaValida, pideMetodologia } from "@/lib/fichas/metodologiaPlan";
@@ -61,6 +61,16 @@ export interface DatosPlan {
     cambiados: string[];
     /** Asesor con el plan enviado: lo que lleva comentado (sección → texto). */
     borrador: Record<string, string> | null;
+    /**
+     * CC1 (specs/CAMBIOS_CRONOGRAMA.md): el plan tal como lo aprobó el asesor, con la fecha de la copia. null mientras
+     * no está aprobado. «arbol» es el cronograma vigente: el original más los cambios aprobados en la ejecución.
+     */
+    original: { arbol: NodoPlan; en: string | null } | null;
+    /**
+     * CC2: el vigente con lo quitado por cambios aprobados (marcado `quitado`, en su lugar y con su código), para mostrarlo
+     * tachado. «arbol» es el mismo sin lo quitado: es lo que leen la ejecución, el avance y los informes.
+     */
+    completo: NodoPlan;
   };
   /** Investigación (I3): el plan es el cronograma del protocolo y se envía y dictamina junto con él. */
   protocolo: { nombre: string; diasRevision: number; diasHabiles: boolean; fechaLimite: string | null } | null;
@@ -198,8 +208,13 @@ export async function getPlanTrabajo(propuestaId: number): Promise<Resultado<{ d
   }
 
   // Proyecto individual: no hay responsables que asignar; todo el plan es del único integrante (así lo lee la ejecución).
-  const guardado = normalizarArbol(fila.arbol as NodoPlan, etapa);
-  const arbol = equipo.length === 1 && guardado.responsable == null ? { ...guardado, responsable: equipo[0].id } : guardado;
+  const conResponsable = (a: NodoPlan) => (equipo.length === 1 && a.responsable == null ? { ...a, responsable: equipo[0].id } : a);
+  // CC2: lo quitado por un cambio aprobado sigue en el árbol (con su código) pero no en la ejecución.
+  const completo = conResponsable(normalizarArbol(fila.arbol as NodoPlan, etapa));
+  const arbol = podarQuitados(completo);
+  const original = fila.arbolOriginal
+    ? { arbol: conResponsable(normalizarArbol(fila.arbolOriginal as NodoPlan, etapa)), en: fila.originalEn?.toISOString() ?? null }
+    : null;
   const versionRevisada = leerVersionPlan(fila.comentariosRevision);
   const borrador = rol === "asesor" && fila.estado === "enviado" ? (await leerBorradorPlan(propuestaId)).secciones : null;
 
@@ -223,6 +238,8 @@ export async function getPlanTrabajo(propuestaId: number): Promise<Resultado<{ d
         versionRevisada,
         cambiados: fila.estado === "enviado" ? [...nodosCambiados(versionRevisada, arbol)] : [],
         borrador,
+        original,
+        completo,
       },
       protocolo: protocolo
         ? {
@@ -414,7 +431,11 @@ export async function revisarPlanTrabajo(propuestaId: number, decision: "aprobar
 
   await db
     .update(planesTrabajo)
-    .set({ estado: decision === "aprobar" ? "aprobado" : "observado", comentarioAsesor: texto || null, comentariosRevision: guardar, revisadoPor: datos.miId, revisadoEn: new Date() })
+    .set({
+      estado: decision === "aprobar" ? "aprobado" : "observado", comentarioAsesor: texto || null, comentariosRevision: guardar, revisadoPor: datos.miId, revisadoEn: new Date(),
+      // CC1: al aprobar se guarda la copia del original (el árbol tal como está en la base en ese momento).
+      ...(decision === "aprobar" ? { arbolOriginal: sql`${planesTrabajo.arbol}`, originalEn: new Date() } : {}),
+    })
     .where(eq(planesTrabajo.propuestaId, propuestaId));
   await db.delete(borradoresRevisionFicha).where(and(eq(borradoresRevisionFicha.propuestaId, propuestaId), eq(borradoresRevisionFicha.ambito, AMBITO_PLAN)));
   if (decision === "aprobar") {

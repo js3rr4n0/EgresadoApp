@@ -44,6 +44,16 @@ export interface NodoPlan {
   opcional?: boolean;
   /** Solo el elemento "Metodología" de un objetivo (entrega E2): el procedimiento con sus citas. Ver metodologiaPlan.ts. */
   metodologia?: { parrafos: ParrafoCitado[]; propia: boolean; fundamentacion: ParrafoCitado[] };
+  /**
+   * Cambios al cronograma (CC2, specs/CAMBIOS_CRONOGRAMA.md): nodo quitado por un cambio aprobado en la ejecución. No se
+   * borra, así conserva su código (y los siguientes el suyo), pero no cuenta en la ejecución: ver podarQuitados().
+   */
+  quitado?: boolean;
+  /**
+   * CC9 (specs/CAMBIOS_CRONOGRAMA.md §17): nodo agregado por un cambio aprobado. No cuenta en el avance de los períodos
+   * anteriores al primero en que está planificado (si no tiene avance registrado): así no baja lo que ya se informó.
+   */
+  agregado?: boolean;
 }
 
 /**
@@ -65,6 +75,61 @@ export const esHojaPlan = (n: Pick<NodoPlan, "hijos" | "nivel" | "componente">) 
 
 /** Objetivos específicos del plan (sin el bloque de preparación del informe final). */
 export const objetivosEspecificos = (raiz: NodoPlan) => raiz.hijos.filter((h) => h.nivel === 2 && !h.cierre);
+
+/**
+ * CC1 (specs/CAMBIOS_CRONOGRAMA.md): el plan tal como se aprobó. Lo leen el protocolo (documento, cronograma insertado y
+ * huella de la ratificación) y el «cronograma original». Mientras el plan no está aprobado, es el árbol que se redacta.
+ */
+export const arbolAprobado = (plan: { arbol: NodoPlan; original: { arbol: NodoPlan } | null }) => plan.original?.arbol ?? plan.arbol;
+
+/**
+ * CC2: el cronograma vigente sin los nodos quitados (ni lo que contienen). Es lo que leen la ejecución, el avance y los
+ * informes. Se aplica después de numerar, así cada nodo conserva el código que tenía en el plan aprobado.
+ */
+export function podarQuitados(n: NodoPlan): NodoPlan {
+  return { ...n, hijos: n.hijos.filter((h) => !h.quitado).map(podarQuitados) };
+}
+
+/** CC2: cómo cambió un nodo del cronograma vigente frente al original aprobado. */
+export type CambioNodo = "agregado" | "quitado" | "reprogramado" | "modificado";
+
+export const TEXTO_CAMBIO_NODO: Record<CambioNodo, string> = {
+  agregado: "Agregada por un cambio",
+  quitado: "Quitada por un cambio",
+  reprogramado: "Reprogramada por un cambio",
+  modificado: "Modificada por un cambio",
+};
+
+/**
+ * CC2: cambios de cada nodo del vigente (con los quitados) frente al original. Agregado: no estaba en el original.
+ * Quitado: marcado `quitado` (gana a «agregado»: algo agregado y luego quitado se ve quitado). Reprogramado: una hoja que cambió de columnas. Modificado: cambió el título o, en las
+ * mismas columnas, el monto. Los nodos sin cambios no aparecen.
+ */
+export function cambiosFrenteAlOriginal(original: NodoPlan, vigente: NodoPlan, columnas: number): Map<string, CambioNodo> {
+  const antes = new Map(aplanar(original).map((n) => [n.id, n]));
+  const cambios = new Map<string, CambioNodo>();
+  const planificadas = (n: NodoPlan) => Array.from({ length: columnas }, (_, i) => (n.montos[i] ?? 0) > 0).join();
+  const montos = (n: NodoPlan) => Array.from({ length: columnas }, (_, i) => n.montos[i] ?? 0).join();
+  // CC3: al agregar bajo una hoja, lo que tenía planificado pasa a una primera subactividad con su nombre. Esa primera
+  // subactividad se compara con la hoja original (no es algo agregado) y la hoja, que ahora tiene subactividades, cambió.
+  const heredada = new Map<string, NodoPlan>();
+  for (const p of aplanar(vigente)) {
+    const o = antes.get(p.id);
+    if (o && o.hijos.length === 0 && p.hijos.length > 0 && !antes.has(p.hijos[0].id) && p.hijos[0].titulo.trim() === o.titulo.trim()) {
+      heredada.set(p.hijos[0].id, o);
+      cambios.set(p.id, "modificado");
+    }
+  }
+  for (const n of aplanar(vigente)) {
+    if (cambios.has(n.id)) continue;
+    const o = antes.get(n.id) ?? heredada.get(n.id);
+    if (n.quitado) cambios.set(n.id, "quitado");
+    else if (!o) cambios.set(n.id, "agregado");
+    else if (n.hijos.length === 0 && o.hijos.length === 0 && planificadas(n) !== planificadas(o)) cambios.set(n.id, "reprogramado");
+    else if (n.titulo.trim() !== o.titulo.trim() || (n.hijos.length === 0 && o.hijos.length === 0 && montos(n) !== montos(o))) cambios.set(n.id, "modificado");
+  }
+  return cambios;
+}
 
 /**
  * Cronograma de investigación: deja cada objetivo con sus elementos del proceso, en el orden y con el nombre de la ficha,
@@ -117,7 +182,8 @@ export const productosDe = (n: Pick<NodoPlan, "productos">) => (n.productos ?? [
 export function totalesNodo(n: NodoPlan, columnas: number): number[] {
   if (n.hijos.length === 0) return Array.from({ length: columnas }, (_, i) => n.montos[i] ?? 0);
   const total = Array<number>(columnas).fill(0);
-  for (const h of n.hijos) totalesNodo(h, columnas).forEach((v, i) => (total[i] += v));
+  // CC2: lo quitado por un cambio se muestra con su monto, pero no suma en los niveles superiores.
+  for (const h of n.hijos) if (!h.quitado) totalesNodo(h, columnas).forEach((v, i) => (total[i] += v));
   return total;
 }
 
@@ -534,13 +600,20 @@ export function actividadesDelPeriodo(
  * de sus hijos (respuesta del asesor, nov-2026: sin ponderar por presupuesto). Una actividad con subactividades avanza
  * según cuántas están terminadas (cada subactividad se registra como terminada, 100, o no, 0). Así el objetivo general refleja el avance del proyecto completo, como pide el informe de avances.
  */
-export function avancePorNodo(raiz: NodoPlan, avanceHoja: Map<string, number>): Map<string, number> {
+/**
+ * `alPeriodo` (CC9): avance al cierre de ese período. Lo agregado por un cambio que todavía no empieza (planificado
+ * después y sin avance) no cuenta. Sin él, cuenta todo.
+ */
+export function avancePorNodo(raiz: NodoPlan, avanceHoja: Map<string, number>, alPeriodo?: { periodo: number; columnas: { periodo: number }[] }): Map<string, number> {
   const m = new Map<string, number>();
+  const conAvance = (n: NodoPlan): boolean => avanceHoja.has(n.id) || n.hijos.some(conAvance);
+  const primero = (n: NodoPlan): number => Math.min(...(n.hijos.length ? n.hijos.map(primero) : planificadaEn(n, alPeriodo!.columnas)), Infinity);
+  const aunNo = (n: NodoPlan) => !!alPeriodo && !!n.agregado && !conAvance(n) && primero(n) > alPeriodo.periodo;
   // Cronograma de investigación (E3): un elemento opcional sin usar (sin nada planificado ni avance) no cuenta, así
   // con los 4 elementos obligatorios cada uno vale 25 % del objetivo y, si se usa la discusión, 20 %.
   const usado = (n: NodoPlan): boolean => n.montos.some((x) => x > 0) || avanceHoja.has(n.id) || n.hijos.some(usado);
   const rec = (n: NodoPlan): number => {
-    const cuentan = n.hijos.filter((h) => !h.opcional || usado(h));
+    const cuentan = n.hijos.filter((h) => (!h.opcional || usado(h)) && !aunNo(h));
     n.hijos.filter((h) => !cuentan.includes(h)).forEach(rec);
     const v = n.hijos.length === 0 ? (avanceHoja.get(n.id) ?? 0) : cuentan.length === 0 ? 0 : cuentan.map(rec).reduce((a, b) => a + b, 0) / cuentan.length;
     m.set(n.id, Math.round(v));
@@ -667,7 +740,7 @@ export function ganttPlan(
       return si;
     };
     marcar(raiz);
-    return { avance: avancePorNodo(raiz, new Map([...ultimo].map(([k, v]) => [k, v.a]))), conArrastre };
+    return { avance: avancePorNodo(raiz, new Map([...ultimo].map(([k, v]) => [k, v.a])), { periodo: p, columnas }), conArrastre };
   });
   return nodos.map((n) => ({
     id: n.id,

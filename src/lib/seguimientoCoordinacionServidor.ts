@@ -163,7 +163,7 @@ async function cronogramaDe(propuestaId: number) {
     const planes = periodosPlanificados(n, columnas);
     avanceHoja.set(n.id, u.avance ?? (u.periodo >= (planes[planes.length - 1] ?? 1) ? 100 : 0));
   }
-  const avance = Math.round(avancePorNodo(arbol, avanceHoja).get(arbol.id) ?? 0);
+  const avance = Math.round(avancePorNodo(arbol, avanceHoja, { periodo: periodoActual, columnas }).get(arbol.id) ?? 0);
   // SC3: nombre del integrante responsable de cada actividad vencida o por cerrar
   const idsResp = [...new Set([...vencidas, ...porVencer].map((a) => a.responsable).filter((x): x is number => x != null))];
   const nombres = idsResp.length ? await db.select({ id: usuarios.id, nombre: usuarios.nombreCompleto }).from(usuarios).where(inArray(usuarios.id, idsResp)) : [];

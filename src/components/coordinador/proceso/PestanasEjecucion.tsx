@@ -171,8 +171,10 @@ const ESTADO_MODIFICACION: Record<string, { texto: string; tono: Tono }> = {
   registrada: { texto: "Registrada, en revisión", tono: "accion" },
 };
 
-export async function Cronograma({ propuestaId }: { propuestaId: number }) {
+export async function Cronograma({ propuestaId, base, ver }: { propuestaId: number; base?: string; ver?: string }) {
   const c = await cronogramaDelProceso(propuestaId);
+  // CC7: con cambios aprobados, el coordinador elige entre el cronograma actual y el original (?ver=original).
+  const verOriginal = c.tipo === "plan" && !!c.filasOriginal && ver === "original";
   if (c.tipo === "sin_plan") return <Aviso tono="espera" titulo="Todavía no hay cronograma">{c.motivo}</Aviso>;
   return (
     <div className="space-y-6">
@@ -222,13 +224,42 @@ export async function Cronograma({ propuestaId }: { propuestaId: number }) {
         <section className="space-y-3" aria-labelledby="crono">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 id="crono" className="text-sm font-bold uppercase tracking-wide text-gray-600">Cronograma: planificado y registrado</h3>
-            <span className="text-xs text-gray-600">Plan versión {c.version}{c.enEjecucion ? ` · período ${c.periodoActual} de ${c.periodos}` : ""}</span>
+            <span className="flex flex-wrap items-center gap-3">
+              {c.filasOriginal && base && (
+                <span role="tablist" aria-label="Cronograma" className="inline-flex bg-gray-100 rounded-lg p-1">
+                  {(["actual", "original"] as const).map((v) => {
+                    const activo = (v === "original") === verOriginal;
+                    return (
+                      <Link key={v} role="tab" aria-selected={activo} scroll={false} href={`${base}?pestana=cronograma${v === "original" ? "&ver=original" : ""}`}
+                        className={`px-2.5 py-1 rounded-md text-xs font-bold ${activo ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800"}`}>
+                        {v === "actual" ? `Actual · ${c.cambiosNodo.length} cambio${c.cambiosNodo.length === 1 ? "" : "s"}` : "Original"}
+                      </Link>
+                    );
+                  })}
+                </span>
+              )}
+              <span className="text-xs text-gray-600">Plan versión {c.version}{c.enEjecucion ? ` · período ${c.periodoActual} de ${c.periodos}` : ""}</span>
+            </span>
           </div>
           <p className="text-xs text-gray-600">
             La barra gris es lo planificado; el número es el avance acumulado al cierre de cada período.
             {!c.enEjecucion && " La ejecución todavía no empieza: solo se ve lo planificado."}
+            {verOriginal && " Este es el cronograma que se aprobó con el plan, antes de los cambios autorizados por el asesor."}
           </p>
-          <GanttProyecto filas={c.filas} periodos={c.periodos} periodoActual={c.periodoActual} conProductos={new Set(c.conProductos)} />
+          <GanttProyecto filas={verOriginal ? c.filasOriginal! : c.filas} periodos={c.periodos} periodoActual={c.periodoActual} conProductos={new Set(c.conProductos)} />
+          {!verOriginal && c.cambiosNodo.length > 0 && (
+            <details className="rounded-lg border border-border">
+              <summary className="cursor-pointer px-4 py-2 text-xs font-bold text-gray-700">Qué cambió frente al original · {c.cambiosNodo.length}</summary>
+              <ul className="divide-y divide-border border-t border-border">
+                {c.cambiosNodo.map((n) => (
+                  <li key={n.codigo} className="flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-sm">
+                    <span className="min-w-0 text-gray-800"><span className="font-mono text-xs text-gray-500">{n.codigo}</span> {n.titulo}</span>
+                    <Etiqueta tono={n.cambio.startsWith("Quitad") ? "cerrado" : "espera"}>{n.cambio}</Etiqueta>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </section>
       )}
 
@@ -239,7 +270,7 @@ export async function Cronograma({ propuestaId }: { propuestaId: number }) {
         <p className="text-xs text-gray-600">
           {c.tipo === "pasantia"
             ? "Cambios de actividad que pidió el egresado y cómo los resolvió el asesor."
-            : "Cambios y acontecimientos que el egresado registró en su bitácora (tiempo, recursos, alcance, metodología…). El asesor los acepta al aprobar el registro."}
+            : "Cambios al cronograma que pidió el equipo y cómo los resolvió el asesor, y los cambios y acontecimientos registrados en la bitácora (tiempo, recursos, alcance, metodología…), que el asesor acepta al aprobar el registro."}
         </p>
         {c.modificaciones.length === 0 ? (
           <p className="rounded-lg border border-dashed border-border bg-gray-50 px-4 py-3 text-sm text-gray-600">No hubo cambios al plan.</p>

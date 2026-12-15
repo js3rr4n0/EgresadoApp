@@ -18,6 +18,7 @@ import { textosModalidad } from "@/lib/fichas/textosModalidad";
 import { getArchivosEntrega } from "@/app/actions/entregasObjetivo";
 import { quienesEntregan } from "@/lib/fichas/entregasObjetivo";
 import { entradasBitacora, textoEntrada } from "@/lib/fichas/bitacora";
+import { modificacionesAutorizadas } from "@/lib/cambiosPlanServidor";
 
 const dinero = (v: number) => (v ? `$${v.toLocaleString("es-SV")}` : "");
 const fecha = (iso: string | null) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString("es-SV", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—");
@@ -59,6 +60,10 @@ export default async function InformePeriodoProyecto({ propuestaId, periodo, de,
   const resp = responsables(plan.plan.arbol);
   const bitacora = entradasBitacora({ arbol: plan.plan.arbol, registros, entregas: res.datos.entregas, periodo })
     .filter((e) => integrante === null || (e.origen === "objetivo" ? quienesEntregan(plan.plan.arbol, aplanar(plan.plan.arbol).find((n) => n.codigo === e.codigo)?.id ?? "").includes(integrante) : resp.get(aplanar(plan.plan.arbol).find((n) => n.codigo === e.codigo)?.id ?? "") === integrante));
+  // CC6: cambios al cronograma aprobados dentro de las fechas del período. La sección sale solo si el plan tuvo alguno.
+  const autorizadas = await modificacionesAutorizadas(propuestaId, plan.columnas);
+  const autorizadasPeriodo = autorizadas.filter((m) => !!p.desde && !!p.hasta && m.fecha >= p.desde && m.fecha <= p.hasta);
+  const numModificaciones = (res.datos.productos !== "no" ? 8 : 7) + (res.datos.modificaciones ? 1 : 0);
   const archivosEntregas = entregasPeriodo.length ? await getArchivosEntrega(propuestaId, entregasPeriodo.map((e) => e.id)) : [];
   const padres = new Map<string, NodoPlan>();
   for (const n of aplanar(plan.plan.arbol)) for (const h of n.hijos) padres.set(h.id, n);
@@ -293,6 +298,32 @@ export default async function InformePeriodoProyecto({ propuestaId, periodo, de,
               <p className="text-gray-500">En este período no se reportaron modificaciones a lo planificado.</p>
             ) : (
               <ol className="list-decimal pl-6 space-y-1">{bitacora.map((e, i) => <li key={i}>{textoEntrada(e)}</li>)}</ol>
+            )}
+          </section>
+        )}
+        {autorizadas.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="font-bold uppercase text-xs tracking-wide pt-4">{numModificaciones}. Modificaciones autorizadas al cronograma</h2>
+            {autorizadasPeriodo.length === 0 ? (
+              <p className="text-gray-500">En este período no se autorizaron modificaciones al cronograma.</p>
+            ) : (
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  <tr className="bg-gray-100">
+                    {["Fecha de aprobación", "Modificación", "Justificación", "Aprobada por"].map((c) => <th key={c} className="border border-gray-300 px-2 py-1 text-left">{c}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {autorizadasPeriodo.map((m, i) => (
+                    <tr key={i}>
+                      <td className="border border-gray-300 px-2 py-1 whitespace-nowrap">{fecha(m.fecha)}</td>
+                      <td className="border border-gray-300 px-2 py-1">{m.descripcion}</td>
+                      <td className="border border-gray-300 px-2 py-1">{m.justificacion}</td>
+                      <td className="border border-gray-300 px-2 py-1">{m.aprobadoPor ?? "Asesor designado"}{m.respuesta ? ` (${m.respuesta})` : ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </section>
         )}

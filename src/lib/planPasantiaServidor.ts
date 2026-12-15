@@ -8,6 +8,7 @@ import { getPeriodosPropuesta } from "@/lib/habilitacionActividades";
 import { reglasPasantiaDePropuesta } from "@/lib/reglasPasantiaPropuesta";
 import { hoyISOElSalvador, rangoSemanaISO } from "@/lib/periodosPasantia";
 import { codigoActividad } from "@/lib/revision/revisionCronograma";
+import { reconstruirOriginal } from "@/lib/cronogramaOriginalPasantia";
 
 export type CambioActividad = "agregada" | "modificada" | "pospuesta" | "reubicada";
 
@@ -36,6 +37,8 @@ export interface PlanPasantia {
   aprobacion: { fecha: string; quien: string | null } | null;
   periodos: PeriodoPlan[];
   cambios: { fecha: string; texto: string }[];
+  /** CC8: el cronograma original, reconstruido; null si no hubo cambios aprobados. */
+  original: { periodos: PeriodoPlan[]; sinDeshacer: number } | null;
 }
 
 const CAMBIO_POR_TIPO: Record<string, CambioActividad> = { modificar: "modificada", posponer: "pospuesta", reubicar: "reubicada" };
@@ -52,22 +55,23 @@ export async function planPasantiaDe(propuestaId: number): Promise<PlanPasantia 
     .from(propuestas).where(eq(propuestas.id, propuestaId));
   if (!prop || prop.tipo !== "pasantia") return null;
 
-  const [reglas, periodosBase, acts, solicitudes, [aprobada]] = await Promise.all([
+  const [reglas, periodosBase, todas, solicitudes, [aprobada]] = await Promise.all([
     reglasPasantiaDePropuesta(propuestaId),
     getPeriodosPropuesta(propuestaId),
     db.select({
       id: actividades.id, periodo: actividades.periodo, semana: actividades.semana, numero: actividades.numero,
       titulo: actividades.titulo, descripcion: actividades.descripcion, estado: registrosActividad.estado,
+      eliminada: actividades.eliminada, esNueva: actividades.esNueva,
     })
       .from(actividades)
       .leftJoin(registrosActividad, eq(registrosActividad.actividadId, actividades.id))
-      .where(and(eq(actividades.propuestaId, propuestaId), eq(actividades.eliminada, false)))
+      .where(eq(actividades.propuestaId, propuestaId))
       .orderBy(asc(actividades.periodo), asc(actividades.semana), asc(actividades.numero)),
     db.select({
       tipo: solicitudesCambioActividad.tipo, actividadId: solicitudesCambioActividad.actividadId,
       intercambioId: solicitudesCambioActividad.actividadIntercambioId,
       tituloPropuesto: solicitudesCambioActividad.tituloPropuesto, periodoDestino: solicitudesCambioActividad.periodoDestino,
-      semanaDestino: solicitudesCambioActividad.semanaDestino, revisado: solicitudesCambioActividad.revisadoEn,
+      semanaDestino: solicitudesCambioActividad.semanaDestino, revisado: solicitudesCambioActividad.revisadoEn, origen: solicitudesCambioActividad.origen,
       creada: solicitudesCambioActividad.creadaEn, titulo: actividades.titulo, descripcion: actividades.descripcion,
       periodo: actividades.periodo, semana: actividades.semana, numero: actividades.numero,
     })
@@ -81,6 +85,7 @@ export async function planPasantiaDe(propuestaId: number): Promise<PlanPasantia 
       .where(and(eq(historialEstados.propuestaId, propuestaId), like(historialEstados.a, "aprobada%")))
       .orderBy(desc(historialEstados.creadoEn)).limit(1),
   ]);
+  const acts = todas.filter((a) => !a.eliminada);
 
   // Actividades que cambiaron por una solicitud aprobada. La agregada se reconoce por su título y su lugar de destino.
   const cambioDe = new Map<number, CambioActividad>();
@@ -93,33 +98,52 @@ export async function planPasantiaDe(propuestaId: number): Promise<PlanPasantia 
   }
 
   const hoy = hoyISOElSalvador();
-  const periodos: PeriodoPlan[] = periodosBase.filter((p) => p.num <= reglas.periodos).map((p) => ({
-    numero: p.num,
-    nombre: p.nombre,
-    inicio: p.inicio,
-    fin: p.fin,
-    actual: !!p.inicio && !!p.fin && p.inicio <= hoy && hoy <= p.fin,
-    semanas: [],
-  }));
-  for (const a of acts) {
-    let p = periodos.find((x) => x.numero === a.periodo);
-    if (!p) periodos.push((p = { numero: a.periodo, nombre: `Período ${a.periodo}`, inicio: null, fin: null, actual: false, semanas: [] }));
-    let s = p.semanas.find((x) => x.semana === a.semana);
-    if (!s) {
-      const total = periodosBase.find((x) => x.num === a.periodo)?.semanas ?? a.semana;
-      const r = p.inicio && p.fin ? rangoSemanaISO(p.inicio, p.fin, a.semana, total) : null;
-      p.semanas.push((s = { semana: a.semana, inicio: r?.inicio ?? null, fin: r?.fin ?? null, actividades: [] }));
+  type Fila = { id: number; periodo: number; semana: number; numero: number; titulo: string | null; descripcion: string; estado: string | null };
+  const armar = (lista: Fila[], conCambio: boolean): PeriodoPlan[] => {
+    const periodos: PeriodoPlan[] = periodosBase.filter((p) => p.num <= reglas.periodos).map((p) => ({
+      numero: p.num,
+      nombre: p.nombre,
+      inicio: p.inicio,
+      fin: p.fin,
+      actual: !!p.inicio && !!p.fin && p.inicio <= hoy && hoy <= p.fin,
+      semanas: [],
+    }));
+    for (const a of [...lista].sort((x, y) => x.periodo - y.periodo || x.semana - y.semana || x.numero - y.numero)) {
+      let p = periodos.find((x) => x.numero === a.periodo);
+      if (!p) periodos.push((p = { numero: a.periodo, nombre: `Período ${a.periodo}`, inicio: null, fin: null, actual: false, semanas: [] }));
+      let s = p.semanas.find((x) => x.semana === a.semana);
+      if (!s) {
+        const total = periodosBase.find((x) => x.num === a.periodo)?.semanas ?? a.semana;
+        const r = p.inicio && p.fin ? rangoSemanaISO(p.inicio, p.fin, a.semana, total) : null;
+        p.semanas.push((s = { semana: a.semana, inicio: r?.inicio ?? null, fin: r?.fin ?? null, actividades: [] }));
+      }
+      s.actividades.push({
+        codigo: codigoActividad(a),
+        titulo: a.titulo || a.descripcion || "Actividad",
+        descripcion: a.titulo ? a.descripcion : "",
+        estado: a.estado ?? "pendiente",
+        cambio: conCambio ? cambioDe.get(a.id) ?? null : null,
+      });
     }
-    s.actividades.push({
-      codigo: codigoActividad(a),
-      titulo: a.titulo || a.descripcion || "Actividad",
-      descripcion: a.titulo ? a.descripcion : "",
-      estado: a.estado ?? "pendiente",
-      cambio: cambioDe.get(a.id) ?? null,
-    });
+    periodos.sort((a, b) => a.numero - b.numero);
+    for (const p of periodos) p.semanas.sort((a, b) => a.semana - b.semana);
+    return periodos;
+  };
+  const periodos = armar(acts, true);
+
+  // CC8: el original, reconstruido deshaciendo los cambios aprobados (null si no hubo cambios).
+  let original: PlanPasantia["original"] = null;
+  if (solicitudes.length > 0) {
+    const r = reconstruirOriginal(
+      todas.map((a) => ({ id: a.id, periodo: a.periodo, semana: a.semana, numero: a.numero, eliminada: a.eliminada, esNueva: !!a.esNueva, titulo: a.titulo })),
+      solicitudes.map((s) => ({ tipo: s.tipo, actividadId: s.actividadId, intercambioId: s.intercambioId, periodoDestino: s.periodoDestino, semanaDestino: s.semanaDestino, tituloPropuesto: s.tituloPropuesto, origen: s.origen, revisado: s.revisado ?? s.creada })),
+    );
+    const porId = new Map(todas.map((a) => [a.id, a]));
+    original = {
+      periodos: armar(r.actividades.map((o) => ({ ...porId.get(o.id)!, ...o, estado: null })), false),
+      sinDeshacer: r.sinDeshacer,
+    };
   }
-  periodos.sort((a, b) => a.numero - b.numero);
-  for (const p of periodos) p.semanas.sort((a, b) => a.semana - b.semana);
 
   // El texto describe el resultado: la posición de la actividad hoy, que ya refleja el cambio aplicado (11-dic-2026).
   const tituloDe = new Map(acts.map((a) => [a.id, a.titulo || a.descripcion || "actividad"]));
@@ -142,5 +166,6 @@ export async function planPasantiaDe(propuestaId: number): Promise<PlanPasantia 
     aprobacion: aprobada?.fecha ? { fecha: aprobada.fecha.toISOString(), quien: aprobada.quien } : null,
     periodos,
     cambios,
+    original,
   };
 }

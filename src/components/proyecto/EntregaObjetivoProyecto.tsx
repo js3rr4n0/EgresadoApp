@@ -13,6 +13,9 @@ import { avanceObjetivo, ESTADO_ENTREGA, problemasEntrega, quienesEntregan, revi
 import TextoRedaccion from "@/app/egresado/reportes/actividad/[actividadId]/TextoRedaccion";
 import EvidenciasActividad from "./EvidenciasActividad";
 import ModificacionCampo from "./ModificacionCampo";
+import type { CambioDeBitacora } from "@/app/actions/cambiosPlan";
+import { enlaceProponerCambio } from "@/lib/fichas/cambiosPlan";
+import { esCronogramaInvestigacion } from "@/lib/fichas/tipos";
 import { enlaceActividad } from "./EjecucionProyecto";
 
 const tarjeta = "bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-3";
@@ -20,7 +23,7 @@ const tituloTarjeta = "text-sm font-extrabold text-slate-900 uppercase tracking-
 const NIVEL_ICONO = { ok: "✓", aviso: "!", falta: "✗" } as const;
 const NIVEL_CLASE = { ok: "text-emerald-700", aviso: "text-amber-700", falta: "text-red-600" } as const;
 
-export default function EntregaObjetivoProyecto({ datos, objetivoId, archivos }: { datos: DatosEjecucion; objetivoId: string; archivos: ArchivoProductoCompleto[] }) {
+export default function EntregaObjetivoProyecto({ datos, objetivoId, archivos, cambiosBitacora = [] }: { datos: DatosEjecucion; objetivoId: string; archivos: ArchivoProductoCompleto[]; cambiosBitacora?: CambioDeBitacora[] }) {
   const router = useRouter();
   const { plan, registros } = datos;
   const arbol = plan.plan.arbol;
@@ -199,7 +202,10 @@ export default function EntregaObjetivoProyecto({ datos, objetivoId, archivos }:
       </div>
 
       {datos.modificaciones && (
-        <ModificacionCampo idBase="objetivo" tipo={modTipo} texto={modTexto} onTipo={setModTipo} onTexto={setModTexto} editable={editable} de="el objetivo" />
+        <ModificacionCampo idBase="objetivo" tipo={modTipo} texto={modTexto} onTipo={setModTipo} onTexto={setModTexto} editable={editable} de="el objetivo"
+          sinGuardar={!entrega}
+          cambios={cambiosBitacora}
+          proponer={!datos.soloLectura && !esAsesor && (propia || plan.rol === "lider") ? (t) => enlaceProponerCambio({ propuestaId: plan.propuesta.id, investigacion: esCronogramaInvestigacion(plan.etapa), tipo: t, nodoId: objetivoId, entregaId: entrega?.id }) : null} />
       )}
 
       {editable && (
