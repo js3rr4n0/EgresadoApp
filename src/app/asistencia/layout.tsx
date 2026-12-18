@@ -1,24 +1,36 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
-import DashboardHeader, { type NavItem } from "@/components/DashboardHeader";
+import { expedientes } from "@/lib/entregaExpedienteServidor";
+import MarcoPanel from "@/components/panel/MarcoPanel";
+import PanelSidebar from "@/components/panel/PanelSidebar";
+import { ICONOS_PANEL } from "@/components/panel/iconos";
 
 // CR1 (specs/CIERRE_DECANO_ASISTENCIA.md): panel de Asistencia Académica, una sola para toda la universidad. Recibe
-// los expedientes físicos y emite la constancia de recepción (CR6).
-const navItems: NavItem[] = [{ label: "Expedientes", href: "/asistencia" }];
+// los expedientes físicos y emite la constancia de recepción (CR6). Desde el 18-dic-2026 usa la barra lateral de los
+// paneles institucionales, con una sección por vista.
 
 export default async function AsistenciaLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
   if (!session || session.rol !== "asistencia_academica") redirect("/login");
+  const todos = await expedientes();
+  const pendientes = todos.filter((f) => !f.entrega).length;
+  const proximos = todos.filter((f) => !f.entrega && (f.situacion === "proximo" || f.situacion === "vencido")).length;
+
+  const items = [
+    { label: "Pendientes de entrega", href: "/asistencia", icon: ICONOS_PANEL.pendiente, contador: pendientes },
+    { label: "Próximos a vencer", href: "/asistencia/proximos", icon: ICONOS_PANEL.reloj, contador: proximos },
+    { label: "Entregados", href: "/asistencia/entregados", icon: ICONOS_PANEL.entregado, tambien: ["/asistencia/constancia"] },
+  ];
 
   return (
-    <div className="min-h-screen bg-muted-bg flex flex-col font-sans">
-      <DashboardHeader roleName="Asistencia Académica" userName={session.nombreCompleto} navItems={navItems} />
-      <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-10 py-6 lg:py-8">{children}</main>
-      <footer className="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500 no-print">
-        <div className="max-w-[1400px] mx-auto px-4">
-          Sistema de Seguimiento de Egresados - Universidad Católica de El Salvador (UNICAES) © {new Date().getFullYear()}
-        </div>
-      </footer>
-    </div>
+    <MarcoPanel
+      barra={<PanelSidebar inicio="/asistencia" items={items} />}
+      titulo="Asistencia Académica"
+      nombre={session.nombreCompleto ?? ""}
+      etiquetaRol="Asistencia Académica"
+      rolCampana="Asistencia Académica"
+    >
+      {children}
+    </MarcoPanel>
   );
 }

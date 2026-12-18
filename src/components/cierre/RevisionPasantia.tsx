@@ -65,7 +65,7 @@ export default function RevisionPasantia({ vista, propuestaId, conDocumento = tr
         </div>
       )}
 
-      {a?.estado === "pendiente" && vista.puedeResolver && <ResolverRevisionPasantia propuestaId={propuestaId} documento={vista.documento} />}
+      {a?.estado === "pendiente" && vista.puedeResolver && <ResolverRevisionPasantia propuestaId={propuestaId} />}
       {a?.estado === "aprobada" && !vista.finalizada && vista.esAsesor && <CargarDictamenPasantia propuestaId={propuestaId} />}
       {a?.estado === "rechazada" && (
         <Aviso tono="atencion" titulo="El informe final volvió al egresado para corregirlo">

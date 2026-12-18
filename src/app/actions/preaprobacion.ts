@@ -72,7 +72,7 @@ export async function resolverPreaprobacion(intentoId: number, decision: Decisio
     await registrarEvento({ propuestaId: i.propuestaId, actorId: quien.session.userId, actorRol: quien.session.rol, tipo: "preaprobacion_rechazada", descripcion: delConsejo ? "Registró el rechazo del Consejo Directivo: la propuesta volvió al egresado." : "Rechazó la propuesta institucional: volvió al egresado.", detalle: nota, referencia: `preaprobacion:${intentoId}` });
   }
 
-  revalidatePath("/decano");
+  revalidatePath("/decano", "layout");
   revalidatePath("/admin", "layout");
   revalidatePath("/egresado", "layout");
   return { success: true };

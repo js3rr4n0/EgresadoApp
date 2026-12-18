@@ -31,9 +31,10 @@ async function ultimo(propuestaId: number) {
 
 function revalidar(propuestaId: number, informeId?: number) {
   for (const r of [
-    "/decano", `/decano/pasantia/${propuestaId}`, `/admin/propuestas/${propuestaId}`, `/coordinador/propuestas/${propuestaId}`,
+    `/decano/pasantias`, `/decano/pasantia/${propuestaId}`, `/admin/propuestas/${propuestaId}`, `/coordinador/propuestas/${propuestaId}`,
     `/coordinador/seguimiento/${propuestaId}`, `/asesor/seguimiento/${propuestaId}`, "/egresado", "/egresado/informe-final", "/egresado/reportes",
   ]) revalidatePath(r);
+  revalidatePath("/decano", "layout");
   if (informeId) revalidatePath(`/asesor/seguimiento/${propuestaId}/informe/${informeId}`);
 }
 

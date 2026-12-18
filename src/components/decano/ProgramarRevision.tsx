@@ -105,14 +105,16 @@ export default function ProgramarRevision({ propuestaId, hoy, participantes, vig
             <ul className="mt-1 grid gap-1 sm:grid-cols-2">
               {participantes.map((p) => (
                 <li key={p.usuarioId}>
-                  <label className="flex items-center gap-2 text-sm text-gray-800">
+                  <label className="flex items-start gap-2 text-sm text-gray-800">
                     <input
                       type="checkbox"
+                      className="mt-1"
                       disabled={p.obligatorio}
                       checked={marcados.includes(p.usuarioId)}
                       onChange={(e) => setMarcados((m) => (e.target.checked ? [...m, p.usuarioId] : m.filter((x) => x !== p.usuarioId)))}
                     />
-                    {p.nombre} <span className="text-xs text-gray-500">{NOMBRE_PAPEL[p.papel]}{p.obligatorio ? "" : " (opcional)"}</span>
+                    {/* Nombre y papel juntos: con nombres largos, el papel ya no queda flotando a la derecha */}
+                    <span>{p.nombre} <span className="text-xs text-gray-500">· {NOMBRE_PAPEL[p.papel]}{p.obligatorio ? "" : " (opcional)"}</span></span>
                   </label>
                 </li>
               ))}

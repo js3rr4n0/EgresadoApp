@@ -745,7 +745,7 @@ export async function solicitarBajaProyectoAsesor(propuestaId: number, motivo: s
     await registrarEvento({ propuestaId, actorId: session.userId, actorRol: "asesor", tipo: "baja_solicitada", descripcion: `Pidió la baja del proceso; la resuelve ${decano ? "el Decano" : "la administración"}.`, detalle: motivo.trim(), referencia: `baja-${nueva.id}` });
 
     revalidatePath(`/asesor/propuestas/${propuestaId}`);
-    revalidatePath("/decano");
+    revalidatePath("/decano", "layout");
     return { success: true, message: decano ? "Solicitud de baja enviada al Decano de la facultad." : "Solicitud de baja enviada a la administración." };
   } catch (error: any) {
     console.error("Error al solicitar baja del proyecto:", error);

@@ -13,7 +13,7 @@ import { clasesBoton } from "@/components/ui/Boton";
 const campo = "mt-1 block w-full rounded-lg border border-border px-2 py-1.5 text-sm font-normal text-gray-900";
 
 /** Decano o administración: aprueba el informe final, o lo rechaza con justificación. */
-export function ResolverRevisionPasantia({ propuestaId, documento }: { propuestaId: number; documento: string | null }) {
+export function ResolverRevisionPasantia({ propuestaId }: { propuestaId: number }) {
   const router = useRouter();
   const [modo, setModo] = useState<null | "aprobar" | "rechazar">(null);
   const [texto, setTexto] = useState("");
@@ -27,7 +27,6 @@ export function ResolverRevisionPasantia({ propuestaId, documento }: { propuesta
         titulo="Revise el informe final y resuelva la revisión institucional"
         accion={
           <span className="flex flex-wrap gap-2">
-            {documento && <a href={documento} target="_blank" rel="noreferrer" className={clasesBoton("secundario")}>Ver el informe final</a>}
             <button type="button" className={clasesBoton("principal")} onClick={() => setModo("aprobar")}>Aprobar</button>
             <button type="button" className={clasesBoton("secundario")} onClick={() => setModo("rechazar")}>Rechazar</button>
           </span>

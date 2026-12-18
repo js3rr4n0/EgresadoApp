@@ -661,3 +661,56 @@ ese script, la consulta del número de «Gestión de Propuestas» falla, porque 
 - **De paso:** el botón «Aprobar informe final» usa la confirmación nativa del navegador. En la prueba se aceptó desde
   la consola, porque el navegador de pruebas no puede responderla; en uso normal funciona.
 - **Capturas** (`specs/capturas/cierre-decano/`): `cr9-01` a `cr9-08`.
+
+### 15.1 Revisión de diseño de los roles nuevos (18-dic-2026)
+
+- No había clases de color sueltas ni nada que lata: todo usa `Etiqueta`, `Aviso` y `clasesBoton`.
+- **Corregido según §7 del sistema de diseño** (un solo botón granate por sección):
+  - En la bandeja del Decano, «Atender» de cada fila pasa a secundario. Lo que le toca lo marca la etiqueta de estado.
+  - En Asistencia Académica, «Aplicar» del filtro y «Marcar como entregado» de cada fila pasan a secundario.
+- **Revisión de pasantía:** «Ver el informe final» salía dos veces. Queda solo el enlace de la línea «Documento».
+- **Programar la presentación:** con nombres largos, el papel («Decano») quedaba flotando a la derecha. Ahora va junto al
+  nombre.
+
+### 15.2 Barra lateral para el Decano y Asistencia Académica (18-dic-2026)
+
+**Decisión del usuario:** el Decano y Asistencia Académica son oficinas institucionales, así que usan el mismo marco que
+la administración: barra lateral y franja superior con la campana. Coordinador, asesor, egresado y auditor siguen con la
+barra superior, porque llevan los procesos.
+
+**Qué se hizo:**
+- **Componentes compartidos** en `src/components/panel/`:
+  - `PanelSidebar`: el diseño de la barra lateral del administrador, ahora para los tres paneles. Cada sección muestra
+    su número de pendientes, y sus pantallas de detalle la dejan marcada.
+  - `MarcoPanel`: la franja superior con el nombre del panel, la campana y quién inició sesión. Si falta espacio, se
+    acorta el nombre de la persona, no el del panel.
+  - `iconos`: los íconos de las secciones nuevas.
+  - `AdminSidebar` y el layout de `/admin` usan estos componentes y se ven igual que antes.
+- **Decano:** las pestañas pasan a ser páginas del menú, cada una con su número de pendientes. El menú tiene:
+  - Presentaciones de revisión (`/decano/presentaciones`)
+  - Revisión de pasantías (`/decano/pasantias`)
+  - Solicitudes de baja (`/decano/bajas`)
+  - Propuestas institucionales (`/decano/institucionales`)
+  - Dictámenes (`/decano/dictamenes`)
+
+  `/decano` abre la primera sección con algo por atender. Los enlaces viejos (`?vista=…`) llevan a su página, y
+  «Volver» en cada detalle regresa a su sección. El contenido de las secciones está en
+  `src/components/decano/SeccionesDecano.tsx`.
+- **Asistencia Académica:** el menú tiene tres páginas, con el número de pendientes y de próximos a vencer:
+  - Pendientes de entrega (`/asistencia`)
+  - Próximos a vencer (`/asistencia/proximos`)
+  - Entregados (`/asistencia/entregados`)
+
+  El buscador, los filtros y los indicadores siguen en cada página. El contenido está en
+  `src/components/asistencia/BandejaExpedientes.tsx`.
+- Las acciones del Decano y de Asistencia refrescan todo el panel, incluidos los números del menú
+  (`revalidatePath(…, "layout")`).
+
+**Pruebas:**
+- `tsc` y lint sin errores.
+- **Navegador:**
+  - Decano: `/decano` abrió «Presentaciones de revisión» y `?vista=bajas` llevó a «Solicitudes de baja». Los detalles
+    de revisión y de pasantía dejaron marcada su sección.
+  - Asistencia Académica: las tres vistas funcionan y los filtros se conservan en cada página.
+  - Administración: la barra lateral se ve igual que antes.
+- **Capturas:** de `menu-01` a `menu-06`.

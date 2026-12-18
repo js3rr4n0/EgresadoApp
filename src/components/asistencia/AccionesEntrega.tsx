@@ -19,7 +19,7 @@ export function MarcarEntregado({ propuestaId, titulo, egresados }: { propuestaI
   const [observaciones, setObservaciones] = useState("");
   return (
     <>
-      <button type="button" className={clasesBoton("principal")} onClick={() => setAbierto(true)}>Marcar como entregado</button>
+      <button type="button" className={clasesBoton("secundario")} onClick={() => setAbierto(true)}>Marcar como entregado</button>
       {abierto && (
         <DialogoConfirmar
           titulo="¿Registrar la entrega del expediente?"

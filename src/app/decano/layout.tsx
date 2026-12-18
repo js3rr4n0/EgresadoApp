@@ -1,29 +1,38 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
-import DashboardHeader, { type NavItem } from "@/components/DashboardHeader";
 import { facultadDelDecano } from "@/lib/presentacionRevisionServidor";
 import { contadoresDecano } from "@/lib/bandejaDecanoServidor";
+import MarcoPanel from "@/components/panel/MarcoPanel";
+import PanelSidebar from "@/components/panel/PanelSidebar";
+import { ICONOS_PANEL } from "@/components/panel/iconos";
 
 // CR1 (specs/CIERRE_DECANO_ASISTENCIA.md): panel del Decano, autoridad institucional de su facultad. No confundir con
-// el rol 'decanato' (administrador de facultad), que usa /admin.
+// el rol 'decanato' (administrador de facultad), que usa /admin. Desde el 18-dic-2026 usa la barra lateral de los
+// paneles institucionales, con una sección por categoría de RF-11 y su número de pendientes (CR7).
 
 export default async function DecanoLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
   if (!session || session.rol !== "decano") redirect("/login");
-  // CR7: el número junto a «Bandeja» es lo que espera su decisión (revisiones y bajas).
   const facultadId = await facultadDelDecano(session.userId);
-  const contador = facultadId ? (await contadoresDecano(facultadId)).total : 0;
-  const navItems: NavItem[] = [{ label: "Bandeja", href: "/decano", contador }];
+  const n = facultadId ? await contadoresDecano(facultadId) : null;
+
+  const items = [
+    { label: "Presentaciones de revisión", href: "/decano/presentaciones", icon: ICONOS_PANEL.presentacion, contador: n?.presentaciones, tambien: ["/decano/revision"] },
+    { label: "Revisión de pasantías", href: "/decano/pasantias", icon: ICONOS_PANEL.informe, contador: n?.pasantias, tambien: ["/decano/pasantia"] },
+    { label: "Solicitudes de baja", href: "/decano/bajas", icon: ICONOS_PANEL.baja, contador: n?.bajas },
+    { label: "Propuestas institucionales", href: "/decano/institucionales", icon: ICONOS_PANEL.institucion, contador: n?.institucionales, tambien: ["/decano/institucional", "/decano/propuesta"] },
+    { label: "Dictámenes", href: "/decano/dictamenes", icon: ICONOS_PANEL.dictamen },
+  ];
 
   return (
-    <div className="min-h-screen bg-muted-bg flex flex-col font-sans">
-      <DashboardHeader roleName="Decano" userName={session.nombreCompleto} navItems={navItems} />
-      <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-10 py-6 lg:py-8">{children}</main>
-      <footer className="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500 no-print">
-        <div className="max-w-[1400px] mx-auto px-4">
-          Sistema de Seguimiento de Egresados - Universidad Católica de El Salvador (UNICAES) © {new Date().getFullYear()}
-        </div>
-      </footer>
-    </div>
+    <MarcoPanel
+      barra={<PanelSidebar inicio="/decano" items={items} />}
+      titulo="Panel del Decano"
+      nombre={session.nombreCompleto ?? ""}
+      etiquetaRol="Decano"
+      rolCampana="Decano"
+    >
+      {children}
+    </MarcoPanel>
   );
 }

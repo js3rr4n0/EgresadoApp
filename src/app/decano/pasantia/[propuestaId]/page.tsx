@@ -22,7 +22,7 @@ export default async function RevisionPasantiaDecanoPage({ params }: { params: P
   return (
     <div className="space-y-6">
       <div>
-        <Link href="/decano" className={clasesBoton("enlace")}>← Volver a la bandeja</Link>
+        <Link href="/decano/pasantias" className={clasesBoton("enlace")}>← Volver a la revisión de pasantías</Link>
         <h1 className="mt-2 text-2xl font-bold text-gray-900">Revisión del informe final de pasantía</h1>
         <p className="mt-1 text-sm text-gray-700">{enc.titulo}</p>
         <p className="text-xs text-gray-600">

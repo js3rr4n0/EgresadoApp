@@ -42,7 +42,7 @@ import { destinatariosPropuesta } from "@/lib/notificarEquipo";
 type Resultado = { success: true } | { success: false; error: string };
 
 function revalidar(propuestaId: number) {
-  revalidatePath("/decano");
+  revalidatePath("/decano", "layout");
   revalidatePath(`/decano/revision/${propuestaId}`);
   revalidatePath(`/coordinador/propuestas/${propuestaId}`);
   revalidatePath(`/coordinador/seguimiento/${propuestaId}`);

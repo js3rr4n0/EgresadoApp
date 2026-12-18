@@ -37,7 +37,7 @@ export default async function RevisionDecanoPage({ params }: { params: Promise<{
   return (
     <div className="space-y-6">
       <div>
-        <Link href="/decano" className={clasesBoton("enlace")}>← Volver a la bandeja</Link>
+        <Link href="/decano/presentaciones" className={clasesBoton("enlace")}>← Volver a las presentaciones de revisión</Link>
         <h1 className="mt-2 text-2xl font-bold text-gray-900">Presentación de revisión</h1>
         <p className="mt-1 text-sm text-gray-700">{enc.titulo}</p>
         <p className="text-xs text-gray-600">

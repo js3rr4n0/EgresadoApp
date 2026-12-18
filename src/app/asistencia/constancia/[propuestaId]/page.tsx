@@ -15,7 +15,7 @@ export default async function ConstanciaAsistenciaPage({ params }: { params: Pro
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <Link href="/asistencia?vista=entregados" className={clasesBoton("enlace")}>← Volver a los expedientes</Link>
+        <Link href="/asistencia/entregados" className={clasesBoton("enlace")}>← Volver a los expedientes entregados</Link>
         <BotonImprimir />
       </div>
       <div className="print:hidden">

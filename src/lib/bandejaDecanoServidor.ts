@@ -130,6 +130,10 @@ export async function dictamenesDecano(facultadId: number): Promise<FilaDictamen
 }
 
 export interface ContadoresDecano {
+  /** Presentaciones de revisión (CR2) que esperan al Decano. */
+  presentaciones: number;
+  /** Informes finales de pasantía por revisar (CR5). */
+  pasantias: number;
   revisiones: number;
   bajas: number;
   institucionales: number;
@@ -139,8 +143,10 @@ export interface ContadoresDecano {
 /** Lo que espera una acción del Decano: revisiones, bajas pendientes y propuestas institucionales (CR8). */
 export async function contadoresDecano(facultadId: number): Promise<ContadoresDecano> {
   const [rev, pas, bajas, inst] = await Promise.all([bandejaRevisionDecano(facultadId), bandejaRevisionPasantiaDecano(facultadId), bajasDecano(facultadId), bandejaInstitucionalDecano(facultadId)]);
-  const revisiones = rev.filter((r) => r.accion).length + pas.filter((r) => r.accion).length;
+  const presentaciones = rev.filter((r) => r.accion).length;
+  const pasantias = pas.filter((r) => r.accion).length;
+  const revisiones = presentaciones + pasantias;
   const pendientes = bajas.filter((b) => b.estado === "pendiente").length;
   const institucionales = inst.filter((i) => i.accion).length;
-  return { revisiones, bajas: pendientes, institucionales, total: revisiones + pendientes + institucionales };
+  return { presentaciones, pasantias, revisiones, bajas: pendientes, institucionales, total: revisiones + pendientes + institucionales };
 }

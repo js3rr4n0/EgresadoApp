@@ -23,7 +23,7 @@ async function sesionAsistencia() {
 }
 
 function revalidar(propuestaId?: number) {
-  revalidatePath("/asistencia");
+  revalidatePath("/asistencia", "layout");
   revalidatePath("/egresado");
   if (propuestaId) {
     for (const r of [`/asistencia/constancia/${propuestaId}`, `/admin/propuestas/${propuestaId}`, `/coordinador/propuestas/${propuestaId}`, `/coordinador/seguimiento/${propuestaId}`]) revalidatePath(r);

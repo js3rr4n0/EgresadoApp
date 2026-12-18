@@ -20,7 +20,7 @@ export default async function PreaprobacionDecanoPage({ params }: { params: Prom
   const propuestaId = Number(crudo);
   const session = await getSession();
   if (!session || !Number.isInteger(propuestaId) || !(await esDecanoDe(session.userId, propuestaId))) redirect("/decano");
-  if (!(await esInstitucional(propuestaId))) redirect("/decano?vista=institucionales");
+  if (!(await esInstitucional(propuestaId))) redirect("/decano/institucionales");
 
   await asegurarPreaprobacion(propuestaId);
   const [enc, intentos] = await Promise.all([encabezadoProceso(propuestaId), intentosPreaprobacion(propuestaId)]);
@@ -31,7 +31,7 @@ export default async function PreaprobacionDecanoPage({ params }: { params: Prom
   return (
     <div className="space-y-6">
       <div>
-        <Link href="/decano?vista=institucionales" className={clasesBoton("enlace")}>← Volver a la bandeja</Link>
+        <Link href="/decano/institucionales" className={clasesBoton("enlace")}>← Volver a las propuestas institucionales</Link>
         <h1 className="mt-2 text-2xl font-bold text-gray-900">Preaprobación de propuesta institucional</h1>
         <p className="mt-1 text-sm text-gray-700">{enc.titulo}</p>
         <p className="text-xs text-gray-600">

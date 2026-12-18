@@ -843,7 +843,7 @@ export async function aprobarInformeMensual(informeId: number, comentario?: stri
 
     revalidatePath(`/asesor/seguimiento/${prop.id}`);
     revalidatePath(`/egresado/reportes`);
-    revalidatePath("/decano");
+    revalidatePath("/decano", "layout");
     return { success: true };
   } catch (err: any) {
     console.error("Error al aprobar informe mensual:", err);

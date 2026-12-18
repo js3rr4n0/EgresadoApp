@@ -65,7 +65,7 @@ export async function resolverBajaDecano(
     referencia: `baja-${solicitudId}`,
   });
 
-  revalidatePath("/decano");
+  revalidatePath("/decano", "layout");
   revalidatePath("/coordinador", "layout");
   revalidatePath("/admin", "layout");
   return { success: true };
