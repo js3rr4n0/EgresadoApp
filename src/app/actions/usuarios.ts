@@ -89,6 +89,20 @@ async function leerFormularioUsuario(formData: FormData, alcance: Alcance, crear
   return { nombreCompleto, correo, password, rol, activo: formData.get("activo") === "on", datos: v.datos } as const;
 }
 
+/**
+ * CR1 (specs/CIERRE_DECANO_ASISTENCIA.md): hay un solo Decano activo por facultad. Devuelve el error si la facultad ya
+ * tiene otro, o null. `excluirId` es el usuario que se está editando o activando.
+ */
+async function errorDecanoRepetido(facultadId: number | null, excluirId?: number): Promise<string | null> {
+  if (facultadId === null) return null;
+  const otros = await db
+    .select({ id: usuarios.id, nombre: usuarios.nombreCompleto })
+    .from(usuarios)
+    .where(and(eq(usuarios.rol, "decano"), eq(usuarios.activo, true), eq(usuarios.facultadId, facultadId)));
+  const otro = otros.find((u) => u.id !== excluirId);
+  return otro ? `Esa facultad ya tiene un Decano activo: ${otro.nombre}. Desactívalo antes de activar a otro.` : null;
+}
+
 /** Error de Postgres: correo repetido. */
 const correoRepetido = (e: unknown) => (e as { code?: string })?.code === "23505";
 
@@ -98,6 +112,10 @@ export async function crearUsuario(formData: FormData) {
     if ("error" in permiso) return { success: false, error: permiso.error };
     const f = await leerFormularioUsuario(formData, permiso.alcance, true);
     if ("error" in f) return { success: false, error: f.error };
+    if (f.rol === "decano" && f.activo) {
+      const repetido = await errorDecanoRepetido(f.datos.facultadId);
+      if (repetido) return { success: false, error: repetido };
+    }
 
     await db.insert(usuarios).values({
       nombreCompleto: f.nombreCompleto,
@@ -179,6 +197,13 @@ export async function toggleUserStatus(userId: number, newStatus: boolean) {
   try {
     const permiso = await permitirGestion(null, userId);
     if ("error" in permiso) return { success: false, error: permiso.error };
+    if (newStatus) {
+      const [obj] = await db.select({ rol: usuarios.rol, facultadId: usuarios.facultadId }).from(usuarios).where(eq(usuarios.id, userId));
+      if (obj?.rol === "decano") {
+        const repetido = await errorDecanoRepetido(obj.facultadId, userId);
+        if (repetido) return { success: false, error: repetido };
+      }
+    }
     await db
       .update(usuarios)
       .set({ activo: newStatus })
@@ -224,6 +249,10 @@ export async function updateUsuario(id: number, formData: FormData) {
     if ("error" in permiso) return { success: false, error: permiso.error };
     const f = await leerFormularioUsuario(formData, permiso.alcance, false);
     if ("error" in f) return { success: false, error: f.error };
+    if (f.rol === "decano" && f.activo) {
+      const repetido = await errorDecanoRepetido(f.datos.facultadId, id);
+      if (repetido) return { success: false, error: repetido };
+    }
 
     const [antes] = await db.select({ rol: usuarios.rol }).from(usuarios).where(eq(usuarios.id, id));
     if (!antes) return { success: false, error: "El usuario no existe." };

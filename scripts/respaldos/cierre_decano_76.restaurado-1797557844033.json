@@ -1,0 +1,139 @@
+{
+ "creado": "2026-12-18T01:37:02.364Z",
+ "maximos": {
+  "bitacora_eventos": 2261,
+  "historial_estados": 305,
+  "notificaciones": 619,
+  "recordatorios_seguimiento": 0,
+  "entregas_expediente": 0,
+  "presentaciones_revision": 0,
+  "revisiones_pasantia": 0
+ },
+ "usuarios": [
+  85,
+  79,
+  78,
+  110,
+  100,
+  82,
+  83,
+  84,
+  1,
+  80,
+  92,
+  93,
+  138,
+  139,
+  140,
+  141,
+  137,
+  142
+ ],
+ "informeFinal": {
+  "id": 6,
+  "propuestaId": 76,
+  "estado": "redactando",
+  "capitulos": {
+   "if_carta": {
+    "estado": "aprobado",
+    "version": 1,
+    "editando": null,
+    "enviadoEn": "2026-12-07T23:00:00.000Z",
+    "comentario": null,
+    "revisadoEn": "2026-12-09T16:00:00.000Z"
+   },
+   "if_anexos": {
+    "estado": "borrador",
+    "version": null,
+    "editando": {
+     "desde": "2026-12-11T21:16:31.343Z",
+     "nombre": "Pedro Proyecto Líder Demo",
+     "usuarioId": 82
+    },
+    "enviadoEn": null,
+    "comentario": null,
+    "revisadoEn": null
+   },
+   "if_alcance": {
+    "estado": "aprobado",
+    "version": 1,
+    "editando": null,
+    "enviadoEn": "2026-12-07T23:00:00.000Z",
+    "comentario": null,
+    "revisadoEn": "2026-12-09T16:00:00.000Z"
+   },
+   "if_objetivos": {
+    "estado": "aprobado",
+    "version": 1,
+    "editando": null,
+    "enviadoEn": "2026-12-07T23:00:00.000Z",
+    "comentario": null,
+    "revisadoEn": "2026-12-09T16:00:00.000Z"
+   },
+   "if_conclusiones": {
+    "estado": "aprobado",
+    "version": 1,
+    "editando": null,
+    "enviadoEn": "2026-12-07T23:00:00.000Z",
+    "comentario": null,
+    "revisadoEn": "2026-12-09T16:00:00.000Z"
+   },
+   "if_introduccion": {
+    "estado": "aprobado",
+    "version": 3,
+    "editando": null,
+    "enviadoEn": "2026-12-07T23:00:00.000Z",
+    "comentario": null,
+    "revisadoEn": "2026-12-09T16:00:00.000Z"
+   },
+   "if_justificacion": {
+    "estado": "aprobado",
+    "version": 1,
+    "editando": null,
+    "enviadoEn": "2026-12-07T23:00:00.000Z",
+    "comentario": null,
+    "revisadoEn": "2026-12-09T16:00:00.000Z"
+   },
+   "if_agradecimientos": {
+    "estado": "aprobado",
+    "version": 1,
+    "editando": null,
+    "enviadoEn": "2026-12-07T23:00:00.000Z",
+    "comentario": null,
+    "revisadoEn": "2026-12-09T16:00:00.000Z"
+   }
+  },
+  "huellaFinal": null,
+  "entregadoEn": null,
+  "aprobadoEn": null,
+  "comentarioFinal": null,
+  "casillasAsesor": null,
+  "documentosCierre": null,
+  "presentaciones": null,
+  "revisadoPor": null,
+  "actualizadoEn": "2026-12-11T21:16:31.343Z"
+ },
+ "propuestas": [
+  {
+   "id": 75,
+   "estado": "finalizada",
+   "impresionAutorizadaEn": "2026-12-11T04:26:21.049Z",
+   "impresionAutorizadaPor": 78,
+   "impresionDictamen": null
+  },
+  {
+   "id": 117,
+   "estado": "finalizada",
+   "impresionAutorizadaEn": "2026-12-11T19:56:37.574Z",
+   "impresionAutorizadaPor": 1,
+   "impresionDictamen": "El informe final cumple con los elementos requeridos y el cronograma firmado; se autoriza su impresión."
+  },
+  {
+   "id": 76,
+   "estado": "en_ejecucion",
+   "impresionAutorizadaEn": null,
+   "impresionAutorizadaPor": null,
+   "impresionDictamen": null
+  }
+ ]
+}

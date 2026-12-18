@@ -61,7 +61,7 @@ export default function EncabezadoProgreso({
     if (r.success) {
       setBajaAbierta(false);
       setMotivo("");
-      setMensaje({ ok: true, texto: r.message ?? "Solicitud de baja enviada a la coordinación." });
+      setMensaje({ ok: true, texto: r.message ?? "Solicitud de baja enviada al Decano de la facultad." });
     } else setMensaje({ ok: false, texto: r.error ?? "No se pudo enviar la solicitud de baja." });
   };
 
@@ -127,7 +127,7 @@ export default function EncabezadoProgreso({
             <div>
               <h2 id="titulo-baja" className="text-lg font-bold text-card-dark">Solicitar la baja del proceso</h2>
               <p className="mt-1 text-sm text-muted">
-                La solicitud llega al coordinador de la facultad, que decide si anula el proceso. Mientras tanto, el proceso sigue igual.
+                La solicitud llega al Decano de la facultad, que decide si anula el proceso; la coordinación recibe un aviso. Mientras tanto, el proceso sigue igual.
               </p>
             </div>
             <label className="block">

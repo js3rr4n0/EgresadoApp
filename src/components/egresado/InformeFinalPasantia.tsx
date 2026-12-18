@@ -23,6 +23,8 @@ import DocumentosCierre from "@/components/cierre/DocumentosCierre";
 import ElementosInformeFinal from "@/app/egresado/reportes/informe/[informeId]/ElementosInformeFinal";
 import IntroduccionInformeFinal from "@/app/egresado/reportes/informe/[informeId]/IntroduccionInformeFinal";
 import GlosarioInformeFinal from "@/app/egresado/reportes/informe/[informeId]/GlosarioInformeFinal";
+import RevisionPasantia from "@/components/cierre/RevisionPasantia";
+import { vistaRevisionPasantia } from "@/lib/revisionPasantiaServidor";
 import RequisitosEnvio from "@/app/egresado/reportes/informe/[informeId]/RequisitosEnvio";
 
 interface Elemento {
@@ -85,6 +87,8 @@ export default async function InformeFinalPasantia({ propuestaId, informeId, el 
       .where(and(eq(solicitudesCambioActividad.propuestaId, propuestaId), eq(solicitudesCambioActividad.estado, "aprobada"))),
   ]);
   const doc = reglas.documentoFinal;
+  // CR5 (specs/CIERRE_DECANO_ASISTENCIA.md): revisión institucional del Decano.
+  const institucional = await vistaRevisionPasantia(propuestaId);
   const editable = informe.estado === "redactando" || informe.estado === "observado";
   const requisito = (id: string) => res.requisitos.find((r) => r.id === id);
   const introduccion = leerIntroduccion(informe.introduccion);
@@ -158,18 +162,19 @@ export default async function InformeFinalPasantia({ propuestaId, informeId, el 
         </Aviso>
       )}
       {informe.estado === "observado" && (
-        <Aviso tono="accion" titulo="Su asesor designado pidió correcciones">
+        <Aviso tono="accion" titulo={institucional.actual?.estado === "rechazada" ? "El Decano o la administración rechazó el informe final" : "Su asesor designado pidió correcciones"}>
           <span className="whitespace-pre-wrap">{informe.comentarioAsesor || "Revise los elementos marcados."}</span> Corrija lo indicado y vuelva a enviar el informe final.
         </Aviso>
       )}
       {informe.estado === "aprobado" && (
-        <Aviso tono="hecho" titulo={prop?.estado === "finalizada" ? "Proceso finalizado con éxito: la impresión está autorizada" : "Informe final aprobado por su asesor designado"}>
+        <Aviso tono="hecho" titulo={prop?.estado === "finalizada" ? "Finalización académica: la impresión está habilitada" : "Informe final aprobado por su asesor designado"}>
           {informe.comentarioAsesor && <span className="whitespace-pre-wrap">{informe.comentarioAsesor} </span>}
           {prop?.estado === "finalizada"
             ? "El documento final ya se imprime sin marca de agua, desde «Ver documento del informe»."
-            : "Sigue la revisión del decanato y la autorización de impresión."}
+            : "Sigue la revisión institucional del Decano y, después, el dictamen final de su asesor."}
         </Aviso>
       )}
+      {informe.estado === "aprobado" && <RevisionPasantia vista={institucional} propuestaId={propuestaId} />}
 
       <EncabezadoInforme
         informe={{ id: informe.id, numero: informe.numero, estado: informe.estado, fechaLimite: informe.fechaLimite, enviadoEn: formatearFechaHoraElSalvador(informe.enviadoEn), cumplimiento: informe.cumplimiento, totalInformes }}

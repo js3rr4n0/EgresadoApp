@@ -206,7 +206,7 @@ export async function cierreDePropuesta(propuestaId: number): Promise<CierreDePr
 export async function trabajoHabilitado(propuestaId: number, ambito: AmbitoTrabajo = "trabajo"): Promise<string | null> {
   // CF5 (specs/CIERRE_PROCESO.md): con la impresión autorizada el proceso terminó y todo es de solo lectura.
   const [fin] = await db.select({ estado: propuestas.estado }).from(propuestas).where(eq(propuestas.id, propuestaId));
-  if (fin?.estado === "finalizada") return "El proceso finalizó con éxito: el trabajo es de solo lectura.";
+  if (fin?.estado === "finalizada") return "El trabajo llegó a la finalización académica: es de solo lectura.";
   const c = await cierreDePropuesta(propuestaId);
   return c ? reglaTrabajo(c, ambito, c) : null;
 }

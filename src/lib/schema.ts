@@ -78,7 +78,7 @@ export const usuarios = pgTable(
   (table) => [
     check(
       "rol_check",
-      sql`${table.rol} IN ('admin', 'decanato', 'coordinador', 'asesor', 'egresado', 'auditor')`
+      sql`${table.rol} IN ('admin', 'decanato', 'decano', 'coordinador', 'asesor', 'egresado', 'asistencia_academica', 'auditor')`
     ),
   ]
 );
@@ -123,6 +123,9 @@ export const empresas = pgTable("empresas", {
   mapaUrl: text("mapa_url"),
   habilitada: boolean("habilitada").notNull().default(true),
   verificada: boolean("verificada").notNull().default(false),
+  /** CR8 (specs/CIERRE_DECANO_ASISTENCIA.md): la universidad como actor. Una propuesta con esta «empresa» es
+   * institucional y pasa por la preaprobación del Decano. Script: scripts/crear_preaprobaciones_institucionales.ts */
+  esUniversidad: boolean("es_universidad").notNull().default(false),
   actualizadaEn: timestamp("actualizada_en", { withTimezone: true }).defaultNow(),
 });
 
@@ -777,6 +780,32 @@ export const solicitudesAsesor = pgTable(
       "estado_solicitud_asesor_check",
       sql`${table.estado} IN ('pendiente', 'aceptada', 'rechazada')`
     ),
+  ]
+);
+
+// CR8 (specs/CIERRE_DECANO_ASISTENCIA.md, RF-10): preaprobación de las propuestas institucionales (beneficiario: la
+// universidad). Cada envío abre un intento. El Decano aprueba, rechaza (la propuesta vuelve al egresado) o la remite
+// al Consejo Directivo; en ese caso registra después la resolución del Consejo. Mientras no esté aprobada, la
+// administración no asigna la propuesta. Script: scripts/crear_preaprobaciones_institucionales.ts
+export const preaprobacionesInstitucionales = pgTable(
+  "preaprobaciones_institucionales",
+  {
+    id: serial("id").primaryKey(),
+    propuestaId: integer("propuesta_id").notNull().references(() => propuestas.id, { onDelete: "cascade" }),
+    intento: integer("intento").notNull(),
+    estado: varchar("estado", { length: 12 }).notNull().default("pendiente"), // pendiente | consejo | aprobada | rechazada
+    solicitadaEn: timestamp("solicitada_en", { withTimezone: true }).notNull().defaultNow(),
+    remitidaConsejoEn: timestamp("remitida_consejo_en", { withTimezone: true }),
+    notaConsejo: text("nota_consejo"),
+    /** Quién resolvió al final: el Decano o el Consejo Directivo (lo registra el Decano). */
+    resolvio: varchar("resolvio", { length: 10 }),
+    resueltaPor: integer("resuelta_por").references(() => usuarios.id, { onDelete: "set null" }),
+    resueltaEn: timestamp("resuelta_en", { withTimezone: true }),
+    justificacion: text("justificacion"),
+  },
+  (table) => [
+    unique("preaprobaciones_institucionales_intento_unique").on(table.propuestaId, table.intento),
+    check("preaprobaciones_institucionales_estado_check", sql`${table.estado} IN ('pendiente', 'consejo', 'aprobada', 'rechazada')`),
   ]
 );
 
@@ -1755,4 +1784,123 @@ export const ratificacionesInformeFinal = pgTable(
     momento: timestamp("momento", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [unique("ratificaciones_informe_final_propuesta_usuario").on(table.propuestaId, table.usuarioId)]
+);
+
+// ─────────────────────────── Presentación de revisión (specs/CIERRE_DECANO_ASISTENCIA.md, CR2–CR3) ───────────────────────────
+// Script: scripts/crear_presentaciones_revision.ts. Cada intento es un registro propio: un rechazo no borra nada y el
+// siguiente intento empieza de nuevo (RF-04, RN-12). La lógica pura está en lib/presentacionRevision.ts.
+
+export const presentacionesRevision = pgTable(
+  "presentaciones_revision",
+  {
+    id: serial("id").primaryKey(),
+    propuestaId: integer("propuesta_id").notNull().references(() => propuestas.id, { onDelete: "cascade" }),
+    intento: integer("intento").notNull(),
+    // solicitada | programada | confirmada | realizada (evidencias enviadas) | aprobada | rechazada | cancelada
+    estado: varchar("estado", { length: 20 }).notNull().default("solicitada"),
+    solicitadaEn: timestamp("solicitada_en", { withTimezone: true }).notNull().defaultNow(),
+    /** null: la creó el sistema al aprobar el informe final; si no, el asesor que pidió una nueva fecha. */
+    solicitadaPor: integer("solicitada_por").references(() => usuarios.id),
+    confirmadaEn: timestamp("confirmada_en", { withTimezone: true }),
+    /** El Decano la confirmó sin todas las respuestas; la nota explica por qué. */
+    confirmadaManual: boolean("confirmada_manual").notNull().default(false),
+    notaConfirmacion: text("nota_confirmacion"),
+    // CR3: evidencias del asesor y resolución del Decano o el Administrador
+    evidencias: jsonb("evidencias"),
+    realizadaEl: varchar("realizada_el", { length: 10 }),
+    observacionesEvidencias: text("observaciones_evidencias"),
+    evidenciasEnviadasEn: timestamp("evidencias_enviadas_en", { withTimezone: true }),
+    resueltaPor: integer("resuelta_por").references(() => usuarios.id),
+    resueltaEn: timestamp("resuelta_en", { withTimezone: true }),
+    justificacion: text("justificacion"),
+    actualizadoEn: timestamp("actualizado_en", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("presentaciones_revision_intento").on(table.propuestaId, table.intento),
+    check("presentaciones_revision_estado_check", sql`${table.estado} IN ('solicitada', 'programada', 'confirmada', 'realizada', 'aprobada', 'rechazada', 'cancelada')`),
+  ]
+);
+
+// CR5 (specs/CIERRE_DECANO_ASISTENCIA.md, RF-19): revisión institucional del informe final de pasantía. Cada vez que el
+// asesor aprueba el informe final se abre un intento; el Decano o la administración lo aprueba o lo rechaza con
+// justificación. Con el intento aprobado, el asesor carga el dictamen final (finalización académica). El número de
+// intento es la versión del documento (RF-20). Script: scripts/crear_revisiones_pasantia.ts
+export const revisionesPasantia = pgTable(
+  "revisiones_pasantia",
+  {
+    id: serial("id").primaryKey(),
+    propuestaId: integer("propuesta_id").notNull().references(() => propuestas.id, { onDelete: "cascade" }),
+    informeId: integer("informe_id").notNull().references(() => informesMensuales.id, { onDelete: "cascade" }),
+    intento: integer("intento").notNull(),
+    estado: varchar("estado", { length: 20 }).notNull().default("pendiente"), // pendiente | aprobada | rechazada
+    solicitadaEn: timestamp("solicitada_en", { withTimezone: true }).notNull().defaultNow(),
+    resueltaPor: integer("resuelta_por").references(() => usuarios.id),
+    resueltaEn: timestamp("resuelta_en", { withTimezone: true }),
+    justificacion: text("justificacion"),
+    /** { url, nombre, subidoEn, subidoPor }: dictamen final firmado que carga el asesor (solo en el intento aprobado). */
+    dictamen: jsonb("dictamen"),
+    actualizadoEn: timestamp("actualizado_en", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("revisiones_pasantia_intento").on(table.propuestaId, table.intento),
+    check("revisiones_pasantia_estado_check", sql`${table.estado} IN ('pendiente', 'aprobada', 'rechazada')`),
+  ]
+);
+
+// CR6 (specs/CIERRE_DECANO_ASISTENCIA.md, RF-14 a RF-18 y RN-11): entrega del expediente físico a Asistencia Académica.
+// Una por proceso; con ella el proceso queda «Finalizado exitosamente» (cierre administrativo). Guarda quién recibió,
+// cuándo, los egresados y el número de constancia. Script: scripts/crear_entregas_expediente.ts
+export const entregasExpediente = pgTable("entregas_expediente", {
+  id: serial("id").primaryKey(),
+  propuestaId: integer("propuesta_id").notNull().unique().references(() => propuestas.id, { onDelete: "cascade" }),
+  /** «CR-2026-0001»: correlativo por año. */
+  numeroConstancia: varchar("numero_constancia", { length: 20 }).notNull().unique(),
+  recibidoPor: integer("recibido_por").notNull().references(() => usuarios.id),
+  recibidoEn: timestamp("recibido_en", { withTimezone: true }).notNull().defaultNow(),
+  /** Nombre de quien entregó físicamente (un egresado o alguien en su nombre). */
+  entregadoPor: varchar("entregado_por", { length: 200 }).notNull(),
+  /** Copia de los egresados y del trabajo al recibir: { egresados: { id, nombre, carnet }[], titulo, modalidad, carrera }. */
+  datos: jsonb("datos").notNull(),
+  observaciones: text("observaciones"),
+});
+
+/** Convocatorias de un intento. Al reprogramar se crea una nueva y la anterior queda en el historial (vigente = false). */
+export const convocatoriasRevision = pgTable(
+  "convocatorias_revision",
+  {
+    id: serial("id").primaryKey(),
+    presentacionId: integer("presentacion_id").notNull().references(() => presentacionesRevision.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    fecha: varchar("fecha", { length: 10 }).notNull(), // YYYY-MM-DD
+    hora: varchar("hora", { length: 5 }).notNull(), // HH:MM
+    modalidad: varchar("modalidad", { length: 12 }).notNull(), // presencial | virtual
+    lugar: varchar("lugar", { length: 200 }).notNull(), // sala, o enlace de la reunión virtual
+    observaciones: text("observaciones"),
+    creadaPor: integer("creada_por").notNull().references(() => usuarios.id),
+    creadaEn: timestamp("creada_en", { withTimezone: true }).notNull().defaultNow(),
+    vigente: boolean("vigente").notNull().default(true),
+  },
+  (table) => [
+    unique("convocatorias_revision_version").on(table.presentacionId, table.version),
+    check("convocatorias_revision_modalidad_check", sql`${table.modalidad} IN ('presencial', 'virtual')`),
+  ]
+);
+
+/** Respuesta de cada participante convocado. */
+export const respuestasConvocatoria = pgTable(
+  "respuestas_convocatoria",
+  {
+    id: serial("id").primaryKey(),
+    convocatoriaId: integer("convocatoria_id").notNull().references(() => convocatoriasRevision.id, { onDelete: "cascade" }),
+    usuarioId: integer("usuario_id").notNull().references(() => usuarios.id, { onDelete: "cascade" }),
+    papel: varchar("papel", { length: 20 }).notNull(), // decano | administrador | coordinador | asesor | egresado
+    respuesta: varchar("respuesta", { length: 10 }).notNull().default("pendiente"), // pendiente | aceptada | rechazada
+    motivo: text("motivo"),
+    respondidaEn: timestamp("respondida_en", { withTimezone: true }),
+  },
+  (table) => [
+    unique("respuestas_convocatoria_usuario").on(table.convocatoriaId, table.usuarioId),
+    check("respuestas_convocatoria_papel_check", sql`${table.papel} IN ('decano', 'administrador', 'coordinador', 'asesor', 'egresado')`),
+    check("respuestas_convocatoria_respuesta_check", sql`${table.respuesta} IN ('pendiente', 'aceptada', 'rechazada')`),
+  ]
 );

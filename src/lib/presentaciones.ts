@@ -10,6 +10,8 @@ export interface CitaPresentacion {
   lugar: string;
   fijadaEn: string;
   fijadaPor: number;
+  /** CR4 (RF-06): a quién va dirigida la presentación pública. */
+  publico?: string;
 }
 
 export interface DictamenFinalizacion {
@@ -30,6 +32,9 @@ export interface Presentaciones {
 export const TAMANO_MAXIMO_DICTAMEN = 5 * 1024 * 1024;
 export const TIPOS_DICTAMEN = ["application/pdf", "image/png", "image/jpeg"];
 export const MAX_LUGAR = 200;
+/** CR4: público objetivo de la presentación pública. */
+export const MIN_PUBLICO_OBJETIVO = 5;
+export const MAX_PUBLICO_OBJETIVO = 300;
 
 function esCita(v: unknown): v is CitaPresentacion {
   const c = v as CitaPresentacion;

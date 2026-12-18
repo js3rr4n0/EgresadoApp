@@ -150,3 +150,11 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--foreground);
 }
+
+/* CR6 (specs/CIERRE_DECANO_ASISTENCIA.md): la clase no-print (encabezado y pie de los paneles) no sale al imprimir,
+   por ejemplo la constancia de recepción. */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

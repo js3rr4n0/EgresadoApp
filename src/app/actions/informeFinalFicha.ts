@@ -10,6 +10,7 @@
 import { fechaISOElSalvador } from "@/lib/periodosPasantia";
 import { leerPresentaciones } from "@/lib/presentaciones";
 import { bloquesRegistro, leerRegistro } from "@/lib/presentacionPublica";
+import { anexosRevisionAprobada } from "@/lib/presentacionRevisionServidor";
 import { trabajoHabilitado } from "@/lib/reglasCohorteServidor";
 import crypto from "crypto";
 import { db } from "@/lib/db";
@@ -62,6 +63,7 @@ import { getEjecucionProyecto } from "./ejecucionProyecto";
 import { vistaDocumentosCierre } from "@/lib/documentosCierreServidor";
 import { faltantesCierre, firmantesCronograma, leerDocumentosCierre, NOMBRE_DOCUMENTO_CIERRE, sinVerificarCierre } from "@/lib/documentosCierre";
 import type { DocumentoCierreVista } from "@/components/cierre/DocumentosCierre";
+import { asegurarSolicitudRevision } from "@/lib/presentacionRevisionServidor";
 
 const MAX_TEXTO = 200_000;
 const ESTADOS_PROPUESTA = ["en_ejecucion", "finalizada"];
@@ -795,6 +797,8 @@ export async function revisarInformeFinal(propuestaId: number, decision: "aproba
   if (decision === "aprobar") {
     await db.update(informesFinalesFicha).set({ estado: "aprobado", aprobadoEn: new Date(), comentarioFinal: texto, revisadoPor: ctx.plan.miId, actualizadoEn: new Date() }).where(eq(informesFinalesFicha.propuestaId, propuestaId));
     await notificarEquipo(propuestaId, "informe_final", `El asesor aprobó el ${ctx.etapa.nombre.toLowerCase()}: ${texto}`);
+    // CR2 (specs/CIERRE_DECANO_ASISTENCIA.md): la solicitud de presentación de revisión llega a la bandeja del Decano.
+    await asegurarSolicitudRevision(propuestaId);
   } else {
     for (const e of ctx.etapa.espacios) if (ctx.estados[e.id]) ctx.estados[e.id] = { ...ctx.estados[e.id], estado: "observado", comentario: texto };
     await guardarEstados(propuestaId, ctx.estados, { estado: "redactando", huellaFinal: null, entregadoEn: null, comentarioFinal: texto, revisadoPor: ctx.plan.miId });
@@ -926,6 +930,8 @@ export async function getDocumentoInformeFinal(propuestaId: number): Promise<Res
   const anexos: AnexoDocumento[] = [
     ...generados.anexos,
     ...anexosCapitulo.map((a) => ({ etiqueta: "", descripcion: a.nombre, tipo: "documento" as const, url: a.url, nombre: a.nombre, actividad: null, nota: null })),
+    // CR4 (RF-09): la presentación de revisión aprobada, antes de la pública.
+    ...(await anexosRevisionAprobada(propuestaId)),
     ...anexosPublica,
     ...anexosCierre,
   ].map((a, i) => ({ ...a, etiqueta: `Anexo ${i + 1}` }));

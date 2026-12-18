@@ -1,11 +1,15 @@
 "use client";
 
 // CF4 (specs/CIERRE_PROCESO.md): registro de la presentación pública. El líder (o quien trabaja solo) lo llena después
-// de presentar y lo envía a la coordinación; el resto del equipo, el asesor y la coordinación lo ven de solo lectura.
-// Sistema de diseño §7.
+// de presentar y lo envía; el resto del equipo, el asesor y la coordinación lo ven de solo lectura.
+// CR4 (specs/CIERRE_DECANO_ASISTENCIA.md, RF-08): se envía al asesor, que lo aprueba (finalización académica: se habilita
+// la impresión) o lo devuelve con observaciones. Sistema de diseño §7.
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { enviarRegistroPublica, guardarRegistroPublica, quitarImagenRegistro, subirImagenesRegistro } from "@/app/actions/presentaciones";
+import { autorizarImpresion, devolverPresentacionPublica } from "@/app/actions/autorizacionImpresion";
+import { DICTAMEN_MAX, OBSERVACION_MIN } from "@/lib/impresionFinal";
+import DialogoConfirmar from "@/components/ui/DialogoConfirmar";
 import {
   DESCRIPCION_MAX,
   DESCRIPCION_MIN,
@@ -39,7 +43,7 @@ export default function RegistroPresentacionPublica({ propuestaId, registro, mod
   const etiqueta = autorizada
     ? <Etiqueta tono="hecho">En el documento final</Etiqueta>
     : enviado
-    ? <Etiqueta tono={modo === "coordinador" ? "accion" : "espera"}>{modo === "coordinador" ? "Revise y autorice la impresión" : "Enviada a la coordinación"}</Etiqueta>
+    ? <Etiqueta tono={modo === "asesor" ? "accion" : "espera"}>{modo === "asesor" ? "Revísela y apruébela" : "Enviada al asesor"}</Etiqueta>
     : <Etiqueta tono={modo === "lider" ? "accion" : "espera"}>{modo === "lider" ? "Llénela después de presentar" : "En preparación por el equipo"}</Etiqueta>;
 
   return (
@@ -54,9 +58,10 @@ export default function RegistroPresentacionPublica({ propuestaId, registro, mod
           : "Datos, fotografías, preguntas y lista de asistencia de la presentación. Entran en los anexos del documento final."}
       </p>
       {registro.observacion && !enviado && (
-        <div className="mt-3"><Aviso tono="atencion" titulo="Observaciones de la coordinación">{registro.observacion}</Aviso></div>
+        <div className="mt-3"><Aviso tono="atencion" titulo="Observaciones del asesor">{registro.observacion}</Aviso></div>
       )}
       {editable ? <Formulario propuestaId={propuestaId} registro={registro} hoy={hoy} /> : <Lectura registro={registro} modo={modo} />}
+      {modo === "asesor" && enviado && !autorizada && <AprobacionAsesor propuestaId={propuestaId} />}
     </section>
   );
 }
@@ -161,11 +166,11 @@ function Formulario({ propuestaId, registro, hoy }: { propuestaId: number; regis
         ) : cambios ? (
           <Aviso tono="atencion" titulo="Guarde los cambios antes de enviar" />
         ) : (
-          <Aviso tono="accion" titulo="Lista para enviar">Al enviarla ya no se puede editar; la coordinación la revisa y autoriza la impresión.</Aviso>
+          <Aviso tono="accion" titulo="Lista para enviar">Al enviarla ya no se puede editar; el asesor la revisa y, al aprobarla, se habilita la impresión del documento final.</Aviso>
         )}
         <button type="button" disabled={envio.pendiente || faltan.length > 0 || cambios} className={clasesBoton("principal")}
           onClick={() => envio.ejecutar(() => enviarRegistroPublica(propuestaId))}>
-          {envio.pendiente ? "Enviando…" : "Enviar a la coordinación"}
+          {envio.pendiente ? "Enviando…" : "Enviar al asesor"}
         </button>
         {envio.error && <Aviso tono="urgente" titulo={envio.error} />}
       </div>
@@ -251,6 +256,66 @@ function Lectura({ registro, modo }: { registro: RegistroPublica; modo: Modo }) 
       )}
       <Imagenes propuestaId={0} clave="fotos" titulo="Fotografías" ayuda="" imagenes={registro.fotos} editable={false} />
       <Imagenes propuestaId={0} clave="asistencia" titulo="Lista de asistencia" ayuda="" imagenes={registro.asistencia} editable={false} />
+    </div>
+  );
+}
+
+/** CR4 (RF-08, RN-07): el asesor aprueba el registro (finalización académica) o lo devuelve con observaciones. */
+function AprobacionAsesor({ propuestaId }: { propuestaId: number }) {
+  const router = useRouter();
+  const [comentario, setComentario] = useState("");
+  const [confirmar, setConfirmar] = useState(false);
+  const [devolviendo, setDevolviendo] = useState(false);
+  const [observacion, setObservacion] = useState("");
+  const { error, pendiente, ejecutar } = useAccion();
+  const campo = "mt-1 block w-full rounded-lg border border-border px-2 py-1.5 text-sm font-normal text-gray-900";
+  return (
+    <div className="mt-4 space-y-3 border-t border-border pt-4">
+      <Aviso tono="accion" titulo="Apruebe la presentación pública o devuélvala">
+        Al aprobarla, el proceso llega a la finalización académica: el documento final sale sin marca de agua y el trabajo queda de solo lectura.
+      </Aviso>
+      {!devolviendo ? (
+        <>
+          <label className="block text-xs font-bold text-gray-700">Comentario (opcional)
+            <textarea rows={2} maxLength={DICTAMEN_MAX} value={comentario} onChange={(e) => setComentario(e.target.value)} className={campo} />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={pendiente} className={clasesBoton("principal")} onClick={() => setConfirmar(true)}>Aprobar la presentación pública</button>
+            <button type="button" disabled={pendiente} className={clasesBoton("secundario")} onClick={() => setDevolviendo(true)}>Devolver con observaciones</button>
+          </div>
+        </>
+      ) : (
+        <div className="space-y-2 rounded-lg border border-border bg-gray-50 p-3">
+          <label className="block text-xs font-bold text-gray-700">Qué debe corregir el equipo
+            <textarea rows={3} maxLength={DICTAMEN_MAX} value={observacion} onChange={(e) => setObservacion(e.target.value)} className={campo}
+              placeholder="Por ejemplo: falta la segunda página de la lista de asistencia." />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={pendiente || observacion.trim().length < OBSERVACION_MIN} className={clasesBoton("principal")}
+              onClick={() => ejecutar(() => devolverPresentacionPublica(propuestaId, observacion), () => { setDevolviendo(false); setObservacion(""); })}>
+              {pendiente ? "Devolviendo…" : "Devolver al equipo"}
+            </button>
+            <button type="button" className={clasesBoton("secundario")} onClick={() => setDevolviendo(false)}>Cancelar</button>
+          </div>
+        </div>
+      )}
+      {error && <Aviso tono="urgente" titulo={error} />}
+      {confirmar && (
+        <DialogoConfirmar
+          titulo="¿Aprobar la presentación pública?"
+          subtitulo="Finalización académica"
+          textoConfirmar="Sí, aprobar"
+          onCerrar={() => setConfirmar(false)}
+          onConfirmar={async () => {
+            const r = await autorizarImpresion(propuestaId, comentario);
+            if (!r.success) return r.error;
+            router.refresh();
+            return null;
+          }}
+        >
+          <p>El documento final saldrá sin marca de agua y la propuesta quedará <strong>finalizada</strong>: el equipo y usted ya no podrán modificar el trabajo.</p>
+        </DialogoConfirmar>
+      )}
     </div>
   );
 }

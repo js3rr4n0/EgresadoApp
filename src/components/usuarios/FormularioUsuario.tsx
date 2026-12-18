@@ -204,7 +204,9 @@ export default function FormularioUsuario({
               <p className="mt-1 text-xs text-gray-600">
                 {rol === "coordinador"
                   ? "Coordina todas las carreras de su facultad. Si en una cohorte solo coordina algunas, se define en «Configuración de cohortes»."
-                  : "Su cohorte y cómo se organiza la facultad se definen en «Configuración de cohortes»."}
+                  : rol === "decano"
+                    ? "Cada facultad tiene un solo Decano activo. Recibe las solicitudes de autorización de esa facultad."
+                    : "Su cohorte y cómo se organiza la facultad se definen en «Configuración de cohortes»."}
               </p>
             </div>
           )}

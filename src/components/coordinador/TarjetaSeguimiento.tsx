@@ -62,8 +62,8 @@ export default function TarjetaSeguimiento({ p, diasPlazo, enDetalle = false }: 
         {/* Estado del trabajo y de quién es el proceso */}
         <div className="min-w-0 space-y-1.5">
           <div className="space-y-1">
-            <Etiqueta tono={tono}>{p.finalizado ? "Finalizado con éxito" : NOMBRE_SEMAFORO[p.semaforo]}</Etiqueta>
-            <p className={`text-xs font-semibold ${p.finalizado || p.semaforo === "a_tiempo" ? "text-gray-700" : CLASES_TONO[tono].texto}`}>{p.finalizado ? "Impresión del documento final autorizada" : p.motivo}</p>
+            <Etiqueta tono={tono}>{p.finalizado ? "Finalización académica" : NOMBRE_SEMAFORO[p.semaforo]}</Etiqueta>
+            <p className={`text-xs font-semibold ${p.finalizado || p.semaforo === "a_tiempo" ? "text-gray-700" : CLASES_TONO[tono].texto}`}>{p.finalizado ? "Impresión del documento final habilitada" : p.motivo}</p>
           </div>
           <p className="pt-1 text-[11px] font-bold uppercase tracking-wide text-gray-500">
             {NOMBRE_MODALIDAD[p.tipo] ?? p.tipo} · N.º {p.id} · Cohorte {p.cohorte}

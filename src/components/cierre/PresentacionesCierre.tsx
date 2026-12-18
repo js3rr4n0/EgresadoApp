@@ -5,12 +5,14 @@
 // presentación pública; el equipo ve las dos fechas y lo que sigue. Sistema de diseño §7.
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { fijarPresentacionRevision, programarPresentacionPublica, quitarDictamenFinalizacion, subirDictamenFinalizacion } from "@/app/actions/presentaciones";
-import { MAX_LUGAR, textoCita, type CitaPresentacion, type PasoPresentaciones, type Presentaciones } from "@/lib/presentaciones";
+import { programarPresentacionPublica, quitarDictamenFinalizacion, subirDictamenFinalizacion } from "@/app/actions/presentaciones";
+import { MAX_LUGAR, MAX_PUBLICO_OBJETIVO, textoCita, type CitaPresentacion, type PasoPresentaciones, type Presentaciones } from "@/lib/presentaciones";
 import Etiqueta from "@/components/ui/Etiqueta";
 import Aviso from "@/components/ui/Aviso";
 import { clasesBoton } from "@/components/ui/Boton";
 import type { Tono } from "@/lib/tonos";
+import type { VistaRevision } from "@/lib/presentacionRevisionServidor";
+import ConvocatoriaRevision from "./ConvocatoriaRevision";
 
 type Modo = "coordinador" | "asesor" | "egresado";
 
@@ -23,13 +25,15 @@ export interface DatosPresentaciones {
   hoy: string;
   /** CF4: el equipo ya envió el registro de la presentación pública (la agenda ya no cambia). */
   registroEnviado?: boolean;
+  /** CR2: la presentación de revisión con el Decano. */
+  revision?: VistaRevision;
 }
 
 const ETIQUETA_PASO: Record<Exclude<PasoPresentaciones, "sin_aprobar">, Record<Modo, { texto: string; tono: Tono }>> = {
   revision: {
-    coordinador: { texto: "Fije la presentación de revisión", tono: "accion" },
-    asesor: { texto: "Espera a la coordinación", tono: "espera" },
-    egresado: { texto: "Espera a la coordinación", tono: "espera" },
+    coordinador: { texto: "Espera al Decano", tono: "espera" },
+    asesor: { texto: "Espera al Decano", tono: "espera" },
+    egresado: { texto: "Espera al Decano", tono: "espera" },
   },
   asesor: {
     coordinador: { texto: "Espera al asesor", tono: "espera" },
@@ -46,7 +50,21 @@ const ETIQUETA_PASO: Record<Exclude<PasoPresentaciones, "sin_aprobar">, Record<M
 export default function PresentacionesCierre({ datos, modo }: { datos: DatosPresentaciones; modo: Modo }) {
   if (datos.paso === "sin_aprobar") return null;
   const { presentaciones: p } = datos;
-  const etiqueta = ETIQUETA_PASO[datos.paso][modo];
+  const intento = datos.revision?.intento ?? null;
+  // CR2: con la convocatoria enviada, a quien no ha respondido le toca confirmar su asistencia.
+  const enConvocatoria = datos.paso === "revision" && intento?.estado === "programada";
+  const conRechazo = !!intento?.convocatorias.find((c) => c.vigente)?.resumen.rechazadas;
+  // CR3: después de la presentación, evidencias, resolución y nuevo intento.
+  const enRevision = datos.paso === "revision" ? intento?.estado : null;
+  const esAsesor = !!datos.revision?.esAsesor;
+  const etiqueta: { texto: string; tono: Tono } =
+    enRevision === "confirmada" ? (esAsesor ? { texto: "Envíe las evidencias de la revisión", tono: "accion" } : { texto: "Espera las evidencias del asesor", tono: "espera" })
+      : enRevision === "realizada" ? (datos.revision?.puedeResolver ? { texto: "Apruebe o rechace la revisión", tono: "accion" } : { texto: "Espera la aprobación de la revisión", tono: "espera" })
+      : enRevision === "rechazada" ? (esAsesor ? { texto: "Solicite una nueva fecha de revisión", tono: "accion" } : { texto: "Revisión rechazada", tono: "atencion" })
+      : enConvocatoria && conRechazo ? { texto: "Espera una nueva fecha del Decano", tono: "espera" }
+      : enConvocatoria && datos.revision?.miRespuesta?.respuesta === "pendiente" ? { texto: "Confirme su asistencia", tono: "accion" }
+      : enConvocatoria ? { texto: "Esperando respuestas a la convocatoria", tono: "espera" }
+      : ETIQUETA_PASO[datos.paso][modo];
   const publicaEditable = modo === "asesor" && !!p.revision && !!p.dictamen && !datos.registroEnviado;
 
   return (
@@ -61,19 +79,10 @@ export default function PresentacionesCierre({ datos, modo }: { datos: DatosPres
       </p>
 
       <ol className="mt-4 space-y-4">
-        <Paso numero={1} titulo="Presentación de revisión" quien="La coordinación la fija" hecho={!!p.revision}>
-          {p.revision ? <p className="text-sm text-gray-800">{textoCita(p.revision)}.</p> : <p className="text-xs text-gray-600">Todavía sin fecha.</p>}
-          {modo === "coordinador" && !p.publica && (
-            <FormularioCita
-              propuestaId={datos.propuestaId}
-              inicial={p.revision}
-              minimo={datos.hoy}
-              boton={p.revision ? "Cambiar la presentación de revisión" : "Fijar la presentación de revisión"}
-              principal={!p.revision}
-              guardar={fijarPresentacionRevision}
-              aviso="Se avisa al equipo y al asesor."
-            />
-          )}
+        <Paso numero={1} titulo="Presentación de revisión" quien="El Decano la programa y la aprueba" hecho={!!p.revision}>
+          {intento && datos.revision
+            ? <ConvocatoriaRevision vista={datos.revision} esEquipo={modo === "egresado"} propuestaId={datos.propuestaId} hoy={datos.hoy} />
+            : p.revision ? <p className="text-sm text-gray-800">{textoCita(p.revision)}.</p> : <p className="text-xs text-gray-600">Todavía sin fecha.</p>}
         </Paso>
 
         <Paso numero={2} titulo="Dictamen aprobado de finalización" quien="El asesor lo sube firmado" hecho={!!p.dictamen}>
@@ -81,7 +90,7 @@ export default function PresentacionesCierre({ datos, modo }: { datos: DatosPres
             <p className="text-sm text-gray-800">
               <a href={`/api/informe-final/${datos.propuestaId}/dictamen`} target="_blank" rel="noreferrer" className={clasesBoton("enlace")}>{p.dictamen.nombre}</a>
             </p>
-          ) : <p className="text-xs text-gray-600">{p.revision ? "Todavía no se sube." : "Se sube después de fijar la presentación de revisión."}</p>}
+          ) : <p className="text-xs text-gray-600">{p.revision ? "Todavía no se sube." : "Se sube después de aprobar la presentación de revisión."}</p>}
           {modo === "asesor" && p.revision && (
             !datos.registroEnviado && <Dictamen propuestaId={datos.propuestaId} hay={!!p.dictamen} puedeQuitar={!p.publica} hayTextoAprobacion={datos.hayTextoAprobacion} />
           )}
@@ -89,6 +98,7 @@ export default function PresentacionesCierre({ datos, modo }: { datos: DatosPres
 
         <Paso numero={3} titulo="Presentación pública" quien="El asesor la programa" hecho={!!p.publica}>
           {p.publica ? <p className="text-sm text-gray-800">{textoCita(p.publica)}.</p> : <p className="text-xs text-gray-600">Todavía sin fecha.</p>}
+          {p.publica?.publico && <p className="text-xs text-gray-700">Público objetivo: {p.publica.publico}</p>}
           {publicaEditable && (
             <FormularioCita
               propuestaId={datos.propuestaId}
@@ -98,6 +108,7 @@ export default function PresentacionesCierre({ datos, modo }: { datos: DatosPres
               principal={!p.publica}
               guardar={programarPresentacionPublica}
               aviso="Se avisa al equipo y a la coordinación."
+              conPublico
             />
           )}
         </Paso>
@@ -142,19 +153,22 @@ function useAccion() {
   return { error, pendiente, ejecutar };
 }
 
-function FormularioCita({ propuestaId, inicial, minimo, boton, principal, guardar, aviso }: {
+function FormularioCita({ propuestaId, inicial, minimo, boton, principal, guardar, aviso, conPublico = false }: {
   propuestaId: number;
   inicial?: CitaPresentacion;
   minimo: string;
   boton: string;
   principal: boolean;
-  guardar: (id: number, d: { fecha: string; hora: string; lugar: string }) => Promise<{ success: boolean; error?: string }>;
+  guardar: (id: number, d: { fecha: string; hora: string; lugar: string; publico?: string }) => Promise<{ success: boolean; error?: string }>;
   aviso: string;
+  /** CR4 (RF-06): pide el público objetivo (presentación pública). */
+  conPublico?: boolean;
 }) {
   const [abierto, setAbierto] = useState(!inicial);
   const [fecha, setFecha] = useState(inicial?.fecha ?? "");
   const [hora, setHora] = useState(inicial?.hora ?? "");
   const [lugar, setLugar] = useState(inicial?.lugar ?? "");
+  const [publico, setPublico] = useState(inicial?.publico ?? "");
   const { error, pendiente, ejecutar } = useAccion();
 
   if (!abierto) {
@@ -166,7 +180,7 @@ function FormularioCita({ propuestaId, inicial, minimo, boton, principal, guarda
       className="space-y-2 rounded-lg border border-border bg-gray-50 p-3"
       onSubmit={(e) => {
         e.preventDefault();
-        ejecutar(() => guardar(propuestaId, { fecha, hora, lugar }), () => setAbierto(false));
+        ejecutar(() => guardar(propuestaId, conPublico ? { fecha, hora, lugar, publico } : { fecha, hora, lugar }), () => setAbierto(false));
       }}
     >
       <div className="grid gap-2 sm:grid-cols-[10rem_8rem_1fr]">
@@ -180,6 +194,11 @@ function FormularioCita({ propuestaId, inicial, minimo, boton, principal, guarda
           <input type="text" required maxLength={MAX_LUGAR} value={lugar} onChange={(e) => setLugar(e.target.value)} placeholder="Por ejemplo: Auditorio 2, edificio A" className={campo} />
         </label>
       </div>
+      {conPublico && (
+        <label className="block text-xs font-bold text-gray-700">Público objetivo
+          <input type="text" required maxLength={MAX_PUBLICO_OBJETIVO} value={publico} onChange={(e) => setPublico(e.target.value)} placeholder="Por ejemplo: docentes y estudiantes de la carrera, personal de la institución beneficiada" className={campo} />
+        </label>
+      )}
       {error && <Aviso tono="urgente" titulo={error} />}
       <div className="flex flex-wrap items-center gap-2">
         <button type="submit" disabled={pendiente} className={clasesBoton(principal ? "principal" : "secundario")}>{pendiente ? "Guardando…" : boton}</button>

@@ -26,7 +26,7 @@ export default async function SolicitudesPage({ searchParams }: { searchParams: 
         <div>
           <h1 className="text-2xl font-bold text-gray-800">Solicitudes</h1>
           <p className="text-sm text-muted mt-1">
-            Bajas y cambios de asesor (también los atiende la coordinación) y correcciones de datos que piden los egresados
+            Bajas (las resuelve el Decano; aquí, solo si la facultad no tiene Decano), cambios de asesor (también los atiende la coordinación) y correcciones de datos que piden los egresados
             (nombre o carnet).
           </p>
         </div>

@@ -151,6 +151,9 @@ export async function getPlanTrabajo(propuestaId: number): Promise<Resultado<{ d
   // Rol Auditor (specs/ROL_AUDITOR.md): solo lectura y solo de un trabajo concluido en una cohorte cerrada (AU3: lo
   // necesita para armar el Word del informe final de su expediente).
   if (session.rol === "auditor" && !(await puedeVerExpediente(propuestaId))) return { success: false, error: "No autorizado" };
+  // CR1 (specs/CIERRE_DECANO_ASISTENCIA.md): esta función da lectura a cualquier otro rol. El Decano y Asistencia
+  // Académica no la tienen hasta que sus entregas definan su alcance (el Decano, solo su facultad).
+  if (session.rol === "decano" || session.rol === "asistencia_academica") return { success: false, error: "No autorizado" };
   const [prop] = await db.select().from(propuestas).where(eq(propuestas.id, propuestaId));
   if (!prop) return { success: false, error: "La propuesta no existe." };
 

@@ -2,6 +2,8 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { cartasAceptacion, documentosPropuesta } from "@/lib/schema";
 import { ARCHIVOS_PROCESO, puedeVerProceso } from "@/lib/procesoCoordinadorServidor";
+import { getSession } from "@/lib/session";
+import { esDecanoDe } from "@/lib/presentacionRevisionServidor";
 
 // SC4 (specs/SEGUIMIENTO_COORDINADOR_AJUSTES.md): abre un archivo subido del proceso (carta, propuesta firmada,
 // dictámenes, plan firmado) para la coordinación, sin cargar el archivo completo en la página de pestañas.
@@ -9,7 +11,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pro
   const { propuestaId, tipo } = await params;
   const id = Number(propuestaId);
   if (!Number.isInteger(id) || !ARCHIVOS_PROCESO[tipo]) return new Response("Documento no válido.", { status: 400 });
-  if (!(await puedeVerProceso(id))) return new Response("No tienes acceso a este proceso.", { status: 403 });
+  // CR7: el Decano consulta los dictámenes de su facultad
+  const session = await getSession();
+  const decano = session?.rol === "decano" && (await esDecanoDe(session.userId, id));
+  if (!decano && !(await puedeVerProceso(id))) return new Response("No tienes acceso a este proceso.", { status: 403 });
 
   const [fila] =
     tipo === "carta"

@@ -8,13 +8,19 @@ export const NOMBRE_ROL: Record<string, string> = {
   asesor: "Asesor",
   egresado: "Egresado",
   auditor: "Auditor",
+  decano: "Decano",
+  asistencia_academica: "Asistencia Académica",
 };
 
-/** Todos los roles, en el orden de las listas. 'auditor' solo lee expedientes concluidos (specs/ROL_AUDITOR.md, AU1). */
-export const ROLES = ["admin", "decanato", "coordinador", "asesor", "egresado", "auditor"] as const;
+/**
+ * Todos los roles, en el orden de las listas. 'auditor' solo lee expedientes concluidos (specs/ROL_AUDITOR.md, AU1).
+ * 'decano' (uno por facultad) y 'asistencia_academica' (una para toda la universidad) son las autoridades del cierre
+ * (specs/CIERRE_DECANO_ASISTENCIA.md, CR1). Ojo: 'decanato' es el administrador de facultad, no el Decano.
+ */
+export const ROLES = ["admin", "decanato", "decano", "coordinador", "asesor", "egresado", "asistencia_academica", "auditor"] as const;
 
 /** Roles que solo el superadministrador puede crear o editar. */
-export const ROLES_SOLO_SUPERADMIN = ["admin", "decanato", "auditor"];
+export const ROLES_SOLO_SUPERADMIN = ["admin", "decanato", "decano", "asistencia_academica", "auditor"];
 
 export const nombreRol = (rol: string | null | undefined) => (rol ? NOMBRE_ROL[rol] ?? rol : "—");
 

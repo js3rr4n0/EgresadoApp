@@ -25,10 +25,13 @@ import {
   informesPrimerContacto,
   informesVisita,
   planesTrabajo,
+  entregasExpediente,
   propuestas,
+  revisionesPasantia,
   supervisores,
   usuarios,
 } from "@/lib/schema";
+import { leerDictamenPasantia } from "@/lib/revisionPasantia";
 import { trabajaSinSupervisor } from "@/lib/constanciaSinSupervisorServidor";
 import { getSession } from "@/lib/session";
 import { fichaDePropuesta } from "@/lib/fichas/fichaDePropuesta";
@@ -308,9 +311,9 @@ export async function documentosDelProceso(propuestaId: number, etapas: EtapaTra
       if (final?.estado === "aprobado") {
         const pres = leerPresentaciones(final.presentaciones);
         const cita = (clave: string, nombre: string, c: typeof pres.revision, quien: string): DocumentoProceso => c
-          ? { clave, nombre, estado: "Programada", tono: "hecho", fecha: c.fijadaEn, queFecha: "Fijada", abrir: null, texto: `${textoCita(c)}.` }
+          ? { clave, nombre, estado: clave === "presentacion_revision" ? "Aprobada" : "Programada", tono: "hecho", fecha: c.fijadaEn, queFecha: clave === "presentacion_revision" ? "Aprobada" : "Fijada", abrir: null, texto: `${textoCita(c)}.` }
           : pendiente(clave, nombre, null, hoy, quien);
-        cierre.push(cita("presentacion_revision", "Presentación de revisión", pres.revision, "La fija la coordinación (arriba, en «Presentación de resultados»)."));
+        cierre.push(cita("presentacion_revision", "Presentación de revisión", pres.revision, "La programa el Decano y se aprueba con las evidencias del asesor."));
         cierre.push(pres.dictamen
           ? { clave: "dictamen_finalizacion", nombre: "Dictamen aprobado de finalización", estado: "Subido", tono: "hecho", fecha: pres.dictamen.subidoEn, queFecha: "Subido", abrir: `/api/informe-final/${propuestaId}/dictamen` }
           : pendiente("dictamen_finalizacion", "Dictamen aprobado de finalización", null, hoy, "Lo sube firmado el asesor."));
@@ -326,13 +329,42 @@ export async function documentosDelProceso(propuestaId: number, etapas: EtapaTra
     }
   }
 
+  // CR5 (specs/CIERRE_DECANO_ASISTENCIA.md): revisión institucional del informe final de pasantía y dictamen final.
+  let dictamenPasantia: { id: number; subidoEn: string } | null = null;
+  if (pasantia) {
+    const [r] = await db.select().from(revisionesPasantia).where(eq(revisionesPasantia.propuestaId, propuestaId)).orderBy(desc(revisionesPasantia.intento)).limit(1);
+    if (r) {
+      const estado = r.estado === "aprobada" ? "Aprobada" : r.estado === "rechazada" ? "Rechazada" : "En revisión";
+      cierre.push({
+        clave: "revision_institucional", nombre: `Revisión institucional (versión ${r.intento})`, estado,
+        tono: r.estado === "aprobada" ? "hecho" : r.estado === "rechazada" ? "atencion" : "espera",
+        fecha: (r.resueltaEn ?? r.solicitadaEn).toISOString(), queFecha: r.resueltaEn ? "Resuelta" : "Llegó", abrir: null,
+        ...(r.justificacion ? { texto: r.justificacion } : {}),
+      });
+      const d = leerDictamenPasantia(r.dictamen);
+      if (d) dictamenPasantia = { id: r.id, subidoEn: d.subidoEn };
+    }
+  }
+
   // CF5 (specs/CIERRE_PROCESO.md): la autorización de impresión y el dictamen final, cuando el proceso finalizó.
-  if (prop.impresionAutorizadaEn) {
+  if (dictamenPasantia) {
+    cierre.push({
+      clave: "autorizacion_impresion", nombre: "Dictamen final (finalización académica)",
+      estado: "Cargado", tono: "hecho", fecha: dictamenPasantia.subidoEn, queFecha: "Cargado", abrir: `/api/revision-pasantia/${dictamenPasantia.id}/dictamen`,
+    });
+  } else if (prop.impresionAutorizadaEn) {
     cierre.push({
       clave: "autorizacion_impresion", nombre: pasantia ? "Dictamen final y autorización de impresión" : "Autorización de impresión",
       estado: "Proceso finalizado", tono: "hecho", fecha: iso(prop.impresionAutorizadaEn), queFecha: "Autorizada", abrir: null,
       ...(prop.impresionDictamen ? { texto: prop.impresionDictamen } : {}),
     });
+  }
+  // CR6 (specs/CIERRE_DECANO_ASISTENCIA.md): entrega del expediente físico a Asistencia Académica (cierre administrativo).
+  if (prop.impresionAutorizadaEn) {
+    const [e] = await db.select().from(entregasExpediente).where(eq(entregasExpediente.propuestaId, propuestaId));
+    cierre.push(e
+      ? { clave: "entrega_expediente", nombre: "Entrega del expediente físico", estado: "Finalizado exitosamente", tono: "hecho", fecha: e.recibidoEn.toISOString(), queFecha: "Recibido", abrir: null, texto: `Constancia ${e.numeroConstancia}. Entregó: ${e.entregadoPor}.` }
+      : pendiente("entrega_expediente", "Entrega del expediente físico", null, hoy, "El egresado lo entrega en Asistencia Académica."));
   }
   const grupos: GrupoDocumentos[] = [grupoPropuesta, grupoPlan, { clave: "ejecucion", nombre: "Ejecución", documentos: ejecucion }];
   if (cierre.length) grupos.push({ clave: "cierre", nombre: "Informe final", documentos: cierre });

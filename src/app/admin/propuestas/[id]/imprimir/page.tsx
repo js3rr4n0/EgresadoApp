@@ -34,7 +34,7 @@ export default async function AdminPrintPropuestaPage({
   searchParams?: Promise<{ ganttOnly?: string; gantt?: string; embebido?: string }>;
 }) {
   const session = await getSession();
-  if (!session || (session.rol !== "admin" && session.rol !== "decanato" && session.rol !== "coordinador" && session.rol !== "asesor" && session.rol !== "egresado")) {
+  if (!session || (session.rol !== "admin" && session.rol !== "decanato" && session.rol !== "coordinador" && session.rol !== "asesor" && session.rol !== "egresado" && session.rol !== "decano")) {
     redirect("/login");
   }
 
@@ -51,6 +51,11 @@ export default async function AdminPrintPropuestaPage({
   const [propData] = await db.select().from(propuestas).where(eq(propuestas.id, pId)).limit(1);
   if (!propData) return notFound();
   if (session.rol === "egresado" && propData.egresadoId !== session.userId) return notFound();
+  // CR8: el Decano, solo las propuestas de su facultad
+  if (session.rol === "decano") {
+    const { esDecanoDe } = await import("@/lib/presentacionRevisionServidor");
+    if (!(await esDecanoDe(session.userId, pId))) return notFound();
+  }
 
   const propuesta = propData;
   const isProyecto = propuesta.tipo === "proyecto";
@@ -152,7 +157,7 @@ export default async function AdminPrintPropuestaPage({
   const today = new Date();
   const options: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" };
   const formattedDate = `SANTA ANA, ${today.toLocaleDateString("es-SV", options).toUpperCase()}`;
-  const backUrl = session.rol === "coordinador" ? "/coordinador" : (session.rol === "decanato" ? "/decanato/propuestas" : (session.rol === "asesor" ? "/asesor" : session.rol === "egresado" ? "/egresado/plan" : `/admin/propuestas/${propuesta.id}`));
+  const backUrl = session.rol === "decano" ? `/decano/institucional/${propuesta.id}` : session.rol === "coordinador" ? "/coordinador" : (session.rol === "decanato" ? "/decanato/propuestas" : (session.rol === "asesor" ? "/asesor" : session.rol === "egresado" ? "/egresado/plan" : `/admin/propuestas/${propuesta.id}`));
 
   if (isGanttOnly) {
     const allPeriods = Array.from(new Set(actividadesList.map((act) => act.periodo)));

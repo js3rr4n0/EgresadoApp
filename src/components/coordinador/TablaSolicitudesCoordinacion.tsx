@@ -55,8 +55,9 @@ export default function TablaSolicitudesCoordinacion({
         <div>
           <h2 className="font-bold text-card-dark">Bajas y cambios de asesor</h2>
           <p className="text-xs text-muted">
-            Las atienden el coordinador de la propuesta o la administración; cuando uno la resuelve, deja de estar pendiente para el
-            otro y queda quién lo hizo.
+            Los cambios de asesor los atienden el coordinador de la propuesta o la administración; cuando uno lo resuelve, deja
+            de estar pendiente para el otro y queda quién lo hizo. Las bajas las resuelve el Decano de la facultad (la
+            administración, si la facultad no tiene Decano).
           </p>
         </div>
         {porAtender ? (

@@ -392,7 +392,7 @@ async function cargarMapa(origen: string | undefined, coordenadas: string | null
   }
 }
 
-export async function generarInformeWord(d: InformeCompilado, opciones: { origen?: string; marcaAgua?: boolean } = {}): Promise<Buffer> {
+export async function generarInformeWord(d: InformeCompilado, opciones: { origen?: string; marcaAgua?: boolean; version?: string } = {}): Promise<Buffer> {
   const contenido: (Paragraph | Table)[] = [];
   const portada = portadaWord(d.portada, await cargarLogo(160));
 
@@ -400,7 +400,7 @@ export async function generarInformeWord(d: InformeCompilado, opciones: { origen
   if (d.esFinal && d.documentoFinal) {
     const mapa = await cargarMapa(opciones.origen, d.documentoFinal.empresa.coordenadas);
     // CF2: sin la autorización de impresión, el informe final lleva marca de agua.
-    return empaquetar(d, [...portada, ...autoridadesWord(d.documentoFinal)], contenidoFinal(d, d.documentoFinal, mapa), !!opciones.marcaAgua);
+    return empaquetar(d, [...portada, ...autoridadesWord(d.documentoFinal)], contenidoFinal(d, d.documentoFinal, mapa), !!opciones.marcaAgua, opciones.version);
   }
 
   // ── Datos generales ──
@@ -549,7 +549,7 @@ export function estiloIndice(id: string, name: string, sangria: number, bold: bo
 }
 
 /** Arma el documento: hojas preliminares en una sección sin número de página y el contenido numerado al pie, a la derecha. */
-async function empaquetar(d: InformeCompilado, preliminares: Paragraph[], contenido: (Paragraph | Table | TableOfContents)[], marcaAgua = false) {
+async function empaquetar(d: InformeCompilado, preliminares: Paragraph[], contenido: (Paragraph | Table | TableOfContents)[], marcaAgua = false, version?: string) {
   const pagina = {
     size: { width: PAGINA.ancho, height: PAGINA.alto },
     margin: { top: PAGINA.margenOtros, right: PAGINA.margenOtros, bottom: PAGINA.margenOtros, left: PAGINA.margenIzq },
@@ -561,7 +561,11 @@ async function empaquetar(d: InformeCompilado, preliminares: Paragraph[], conten
     ...(marcaAgua ? { headers: { default: await encabezadoMarcaAgua() } } : {}),
     footers: {
       default: new Footer({
-        children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ children: [PageNumber.CURRENT], font: FUENTE, size: TAMANO_TEXTO })] })],
+        children: [
+          // CR5 (specs/CIERRE_DECANO_ASISTENCIA.md, RF-20): versión del documento final («Borrador» o «Definitiva»).
+          ...(version ? [new Paragraph({ children: [new TextRun({ text: version, font: FUENTE, size: 18, color: "555555" })] })] : []),
+          new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ children: [PageNumber.CURRENT], font: FUENTE, size: TAMANO_TEXTO })] }),
+        ],
       }),
     },
     children: contenido,
@@ -580,6 +584,7 @@ async function empaquetar(d: InformeCompilado, preliminares: Paragraph[], conten
   const documento = new Document({
     creator: "Sistema de Procesos de Graduación - UNICAES",
     title: nombreInforme(d.informe.numero, (d as { totalInformes?: number }).totalInformes),
+    ...(version ? { subject: version } : {}),
     // El índice de contenidos es un campo: Word lo actualiza (con sus números de página) al abrir el documento.
     features: { updateFields: true },
     styles: {

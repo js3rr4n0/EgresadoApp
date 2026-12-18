@@ -34,6 +34,8 @@ interface Empresa {
   organigramaUrl: string | null;
   mapaUrl: string | null;
   habilitada: boolean;
+  /** CR8: la universidad como actor (propuesta institucional). */
+  esUniversidad?: boolean;
 }
 
 interface Sucursal {
@@ -156,8 +158,19 @@ export default function DatosEmpresarialesForm({
     return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   };
 
+  // CR8 (specs/CIERRE_DECANO_ASISTENCIA.md): la universidad se elige aparte, como actor, no en el buscador
+  const universidad = empresas.find((e) => e.esUniversidad && e.habilitada) ?? null;
+  const esInstitucional = !!selectedEmpresa?.esUniversidad;
+  const elegirUniversidad = () => {
+    if (!universidad || isLocked) return;
+    setSelectedEmpresaId(universidad.id);
+    setSelectedSucursalId(null);
+    setSearchQuery(universidad.nombre);
+    setIsDropdownOpen(false);
+  };
+
   const options: any[] = [];
-  empresas.forEach(emp => {
+  empresas.filter((emp) => !emp.esUniversidad).forEach(emp => {
     const searchMatriz = removeAccents(emp.nombre.toLowerCase());
     options.push({ type: 'matriz', id: emp.id, empresaId: emp.id, nombre: emp.nombre, label: `${emp.nombre} (Matriz)`, search: searchMatriz, habilitada: emp.habilitada });
     const empSucursales = sucursales.filter(s => s.empresaId === emp.id);
@@ -334,7 +347,35 @@ export default function DatosEmpresarialesForm({
   return (
     <div className="space-y-6">
       <div className="space-y-5">
-        <div>
+        {universidad && (
+          <fieldset className="space-y-2">
+            <legend className="mb-1.5 block text-sm font-bold text-foreground">¿Quién es el beneficiario del trabajo?</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {[
+                { id: "externa", titulo: "Una empresa o institución", detalle: "Busca la empresa en el catálogo o solicita su registro.", activo: !esInstitucional },
+                { id: "universidad", titulo: "La universidad", detalle: "Proyecto institucional: antes de la administración, lo preaprueba el Decano.", activo: esInstitucional },
+              ].map((o) => (
+                <label key={o.id} className={`flex cursor-pointer gap-2 rounded-lg border p-3 text-sm ${o.activo ? "border-identidad bg-identidad-suave" : "border-border bg-white hover:bg-gray-50"} ${isLocked ? "cursor-not-allowed opacity-70" : ""}`}>
+                  <input type="radio" name="beneficiario" className="mt-0.5 accent-[var(--identidad)]" checked={o.activo} disabled={isLocked}
+                    onChange={() => (o.id === "universidad" ? elegirUniversidad() : cambiarEmpresa())} />
+                  <span>
+                    <span className="block font-bold text-gray-900">{o.titulo}</span>
+                    <span className="block text-xs text-gray-600">{o.detalle}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
+        {esInstitucional && (
+          <Aviso tono="espera" titulo={`Beneficiario: ${selectedEmpresa?.nombre}`}>
+            Su propuesta será institucional. Al enviarla, el Decano de su facultad la preaprueba, la rechaza o la remite al Consejo
+            Directivo; después sigue la revisión de la administración como cualquier otra propuesta.
+          </Aviso>
+        )}
+
+        <div className={esInstitucional ? "hidden" : ""}>
           <label className="block text-sm font-bold text-foreground mb-1.5">
             Nombre de la empresa o institución <span className="text-identidad">*</span>
           </label>

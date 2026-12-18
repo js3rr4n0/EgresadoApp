@@ -48,8 +48,10 @@ export async function solicitudesCoordinacion(session: SessionPayload): Promise<
       egresado: b.estudianteNombre,
       asesor: b.asesorNombre,
       motivo: b.motivo,
-      estadoTexto: NOMBRE_ESTADO_BAJA[b.estado] ?? b.estado,
-      porAtender: b.estado === "pendiente",
+      // CR7 (respuesta 10): la baja la resuelve el Decano; el coordinador la consulta. La administración la puede
+      // resolver si la facultad no tiene Decano.
+      estadoTexto: b.estado === "pendiente" && session.rol !== "admin" ? "Pendiente: la resuelve el Decano" : NOMBRE_ESTADO_BAJA[b.estado] ?? b.estado,
+      porAtender: b.estado === "pendiente" && session.rol === "admin",
       respuesta: b.respuestaCoordinador,
       resueltoPor: b.resueltoPor ?? null,
     })),

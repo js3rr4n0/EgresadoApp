@@ -11,6 +11,8 @@ import RevisionInformeClient from "./RevisionInformeClient";
 import DocumentosCierre from "@/components/cierre/DocumentosCierre";
 import { vistaDocumentosCierre } from "@/lib/documentosCierreServidor";
 import { NOMBRE_DOCUMENTO_CIERRE, sinVerificarCierre } from "@/lib/documentosCierre";
+import RevisionPasantia from "@/components/cierre/RevisionPasantia";
+import { asegurarRevisionPasantia, vistaRevisionPasantia } from "@/lib/revisionPasantiaServidor";
 
 export default async function RevisionInformePage({
   params,
@@ -54,8 +56,16 @@ export default async function RevisionInformePage({
   const carta = leerCartaFinalizacion(res.informe.cartaFinalizacion);
   // CF1 (specs/CIERRE_PROCESO.md): cronograma final firmado que el asesor verifica.
   const cierre = esInformeFinal(res.informe.numero, reglas.periodos) ? await vistaDocumentosCierre(res.informe.propuestaId) : null;
+  // CR5 (specs/CIERRE_DECANO_ASISTENCIA.md): revisión institucional del Decano y dictamen final.
+  let institucional: React.ReactNode = null;
+  if (cierre) {
+    await asegurarRevisionPasantia(res.informe.propuestaId);
+    const vista = await vistaRevisionPasantia(res.informe.propuestaId);
+    institucional = <RevisionPasantia vista={vista} propuestaId={res.informe.propuestaId} />;
+  }
   return (
     <RevisionInformeClient
+      institucional={institucional}
       cierre={cierre && cierre.documentos.length > 0 ? {
         nodo: (
           <section className="bg-white border border-border rounded-2xl p-5 shadow-sm space-y-3">

@@ -39,7 +39,7 @@ export default async function SolicitudesCoordinadorPage({ searchParams }: { sea
   return (
     <div className="space-y-6">
       <EncabezadoCoordinacion titulo="Solicitudes">
-        Bajas, cambios de asesor y solicitudes de empresa de las propuestas de tu coordinación. Aprobar una baja anula la propuesta; aprobar un cambio de asesor envía la solicitud al nuevo asesor y, al aceptarla, la propuesta pasa a él con todo su trabajo.
+        Bajas, cambios de asesor y solicitudes de empresa de las propuestas de tu coordinación. Las bajas las resuelve el Decano de la facultad: aquí las consultas y recibes un aviso de su decisión. Aprobar un cambio de asesor envía la solicitud al nuevo asesor y, al aceptarla, la propuesta pasa a él con todo su trabajo.
       </EncabezadoCoordinacion>
 
       <TablaSolicitudesCoordinacion filas={filas} base="/coordinador/solicitudes" sp={sp} rutaPropuesta={(id) => `/coordinador/propuestas/${id}`} />

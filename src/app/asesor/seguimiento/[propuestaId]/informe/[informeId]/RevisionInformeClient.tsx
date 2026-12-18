@@ -26,7 +26,10 @@ export default function RevisionInformeClient({
   cartaFinal,
   casillasFinal,
   cierre,
+  institucional,
 }: {
+  /** CR5: revisión institucional del Decano y dictamen final (solo en el informe final aprobado). */
+  institucional?: React.ReactNode;
   /** CF1: documentos firmados del cierre y los que faltan por verificar (solo en el informe final). */
   cierre?: { nodo: React.ReactNode; sinVerificar: string[] } | null;
   /** R4: casillas del informe final que marca el asesor (lo que el sistema no puede comprobar). */
@@ -138,6 +141,8 @@ export default function RevisionInformeClient({
       {error && <div className="p-4 bg-red-50 text-red-700 border border-red-200 rounded-xl text-xs font-bold">{error}</div>}
 
       <EncabezadoInforme informe={informe} periodo={periodo} />
+
+      {institucional}
 
       {visita.requerida && (
         <div

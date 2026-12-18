@@ -87,6 +87,8 @@ export async function contadoresMenu(a: Alcance): Promise<Record<string, number>
         eq(propuestas.estado, "enviada"),
         a.superadmin ? undefined : eq(usuarios.facultadId, a.facultadId!),
         sql`not exists (select 1 from solicitudes_asesor s where s.propuesta_id = ${propuestas.id} and s.estado in ('pendiente', 'aceptada'))`,
+        // CR8: las institucionales esperan primero la preaprobación del Decano
+        sql`not exists (select 1 from preaprobaciones_institucionales pi where pi.propuesta_id = ${propuestas.id} and pi.estado in ('pendiente', 'consejo'))`,
       ),
     );
   c["/admin/propuestas"] = Number(prop?.n ?? 0);

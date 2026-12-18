@@ -25,7 +25,7 @@ export interface RegistroPublica {
   asistencia: ImagenRegistro[];
   actualizadoEn: string | null;
   actualizadoPor: number | null;
-  /** Enviada a la coordinación; mientras tanto se puede editar. CF5 la devuelve con observaciones o autoriza. */
+  /** Enviada al asesor (CR4); mientras tanto se puede editar. El asesor la devuelve con observaciones o la aprueba. */
   enviadoEn: string | null;
   enviadoPor: number | null;
   /** CF5: observaciones de la coordinación al devolverla. */

@@ -3,6 +3,8 @@ import { iniciarEjecucionesPendientes } from "@/lib/inicioEjecucionServidor";
 import InicioEjecucion from "@/components/inicioEjecucion/InicioEjecucion";
 import AvisoCierre from "@/components/cierre/AvisoCierre";
 import AvisoFinalizado from "@/components/cierre/AvisoFinalizado";
+import AvisoPreaprobacion from "@/components/preaprobacion/AvisoPreaprobacion";
+import { bloqueoPreaprobacion } from "@/lib/preaprobacionServidor";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { documentosEgresado, propuestas, solicitudesAsesor, usuarios, empresas, supervisores, historialEstados, cartasAceptacion } from "@/lib/schema";
@@ -27,7 +29,7 @@ import { ESTADOS_CAMBIO_PERMITIDO } from "@/lib/cambioAsesor";
 
 /** Subtítulo del panel según el momento del proceso (10-dic-2026: antes decía «enviada a revisión» también en ejecución). */
 function subtituloPanel(estado: string | undefined, tipo: string | undefined): string {
-  if (estado === "finalizada") return "Su proceso de graduación finalizó con éxito. Aquí ve los datos oficiales y el recorrido completo.";
+  if (estado === "finalizada") return "Su trabajo llegó a la finalización académica. Aquí ve los datos oficiales y el recorrido completo.";
   if (estado === "en_ejecucion")
     return tipo === "pasantia"
       ? "Su pasantía está en ejecución. Aquí ve los datos oficiales y el avance del proceso; sus actividades y sus informes están en «Ejecución del trabajo»."
@@ -158,13 +160,19 @@ export default async function EgresadoLandingPage() {
     // T2: los mensajes por estado pasaron al mapa de la propuesta (lib/mapaPropuestaServidor.ts)
   }
 
+  // CR8: propuesta institucional que todavía espera la preaprobación del Decano (o del Consejo Directivo)
+  const enPreaprobacion = activeSubmittedProp?.estado === "enviada" && !activeSubmittedProp.observaciones
+    ? await bloqueoPreaprobacion(activeSubmittedProp.id)
+    : null;
   // T1: estado de la propuesta enviada, en palabras y con su tono (acción del egresado, en proceso o logrado)
   const estadoResumen: { texto: string; tono: TonoEstado } = !activeSubmittedProp
     ? { texto: "", tono: "proceso" }
+    : enPreaprobacion
+      ? { texto: "En preaprobación institucional", tono: "proceso" }
     : activeSubmittedProp.observaciones
       ? { texto: "Ajustes solicitados", tono: "accion" }
       : activeSubmittedProp.estado === "finalizada"
-        ? { texto: "Finalizado con éxito", tono: "ok" }
+        ? { texto: "Finalización académica", tono: "ok" }
       : activeSubmittedProp.estado === "en_ejecucion"
         ? { texto: "En ejecución", tono: "ok" }
         : activeSubmittedProp.estado === "primer_contacto_completado"
@@ -240,6 +248,7 @@ export default async function EgresadoLandingPage() {
           <AvisoCierre propuestaId={activeSubmittedProp.id} paraEgresado />
           {/* CF5: proceso finalizado con éxito */}
           <AvisoFinalizado propuestaId={activeSubmittedProp.id} />
+          <AvisoPreaprobacion propuestaId={activeSubmittedProp.id} />
         </div>
       )}
       {activeSubmittedProp && (

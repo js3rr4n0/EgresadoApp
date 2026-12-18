@@ -10,6 +10,7 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { historialEstados, planesTrabajo, propuestas, rechazosPropuesta, solicitudesAsesor, usuarios } from "@/lib/schema";
 import { reglaDePropuesta } from "@/lib/asignacionServidor";
+import { asegurarPreaprobacion, esInstitucional, intentosPreaprobacion } from "@/lib/preaprobacionServidor";
 
 export type EstadoPaso = "hecho" | "actual" | "accion" | "pendiente";
 
@@ -90,6 +91,38 @@ export async function mapaPropuesta(propuestaId: number): Promise<PasoMapa[]> {
     eventos: eventosEnvio,
     hecho: true,
   });
+
+  // 1b. CR8 (specs/CIERRE_DECANO_ASISTENCIA.md): propuesta institucional, preaprobación del Decano antes de la
+  //     administración. Cada intento con su remisión al Consejo y su resolución.
+  let preaprobacionPendiente = false;
+  if (await esInstitucional(propuestaId)) {
+    if (estado === "enviada") await asegurarPreaprobacion(propuestaId);
+    const intentos = (await intentosPreaprobacion(propuestaId)).reverse();
+    const actual = intentos[intentos.length - 1];
+    const eventos: EventoPaso[] = [];
+    for (const i of intentos) {
+      if (i.remitidaConsejoEn) eventos.push({ fecha: i.remitidaConsejoEn, texto: `Remitida al Consejo Directivo: ${i.notaConsejo ?? ""}` });
+      if (i.estado === "rechazada" && i.resueltaEn)
+        eventos.push({ fecha: i.resueltaEn, texto: `Rechazada (${i.resolvio === "consejo" ? "Consejo Directivo" : "Decano"}): ${i.justificacion ?? ""}`, alerta: true });
+    }
+    agregar({
+      clave: "preaprobacion",
+      titulo: "Preaprobación institucional del Decano",
+      fecha: actual?.estado === "aprobada" ? actual.resueltaEn : null,
+      detalle: !actual
+        ? "El beneficiario es la universidad: al enviarla, la preaprueba el Decano."
+        : actual.estado === "aprobada"
+          ? `Aprobada por ${actual.resolvio === "consejo" ? "el Consejo Directivo" : "el Decano"}.`
+          : actual.estado === "consejo"
+            ? "Remitida al Consejo Directivo; se espera su resolución."
+            : actual.estado === "pendiente"
+              ? "El Decano revisa la propuesta: la preaprueba, la rechaza o la remite al Consejo Directivo."
+              : "Rechazada: ajuste la propuesta y vuelva a enviarla.",
+      eventos,
+      hecho: actual?.estado === "aprobada" || (!!actual && !alcanzo(["enviada", "redactando"])),
+    });
+    preaprobacionPendiente = !pasos[pasos.length - 1].hecho;
+  }
 
   // 2. Revisión de requisitos y asignación de coordinador (sin coordinador: la administración revisa y asigna asesor)
   const coordAsignado = ultimo("coordinador_asignado");
@@ -190,6 +223,11 @@ export async function mapaPropuesta(propuestaId: number): Promise<PasoMapa[]> {
 
   // Un paso posterior hecho implica que los anteriores también (aunque no haya fecha registrada)
   for (let i = pasos.length - 2; i >= 0; i--) if (pasos[i + 1].hecho) pasos[i].hecho = true;
+  // CR8: sin la preaprobación, nada de lo que sigue cuenta como hecho (datos de un ciclo anterior)
+  if (preaprobacionPendiente) {
+    const i = pasos.findIndex((x) => x.clave === "preaprobacion");
+    for (let j = i; j < pasos.length; j++) pasos[j].hecho = false;
+  }
 
   // El primer paso sin hacer es el actual, con lo que está pasando y, si le toca al egresado, la acción
   const actual = pasos.findIndex((x) => !x.hecho);
@@ -197,6 +235,8 @@ export async function mapaPropuesta(propuestaId: number): Promise<PasoMapa[]> {
     if (hecho) return { ...x, estado: "hecho" };
     if (i !== actual) return { ...x, estado: "pendiente" };
     switch (x.clave) {
+      case "preaprobacion":
+        return { ...x, estado: "actual" };
       case "requisitos":
         return { ...x, estado: "actual", detalle: "La administración revisa que los documentos y la carta sean los correctos para asignar un docente asesor." };
       case "coordinador":

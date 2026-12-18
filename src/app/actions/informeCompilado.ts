@@ -40,6 +40,8 @@ import { visitaRealizada, type FotoVisita, type Respuestas } from "@/lib/formula
 import { notaImagen, letraImagen } from "@/lib/fuenteImagen";
 import { leerDatosCita, segmentosCitaApa, textoCitaApa, type SegmentoCita } from "@/lib/citaApa";
 import { puedeVerExpediente } from "@/lib/expedienteAuditorServidor";
+import { esDecanoDe } from "@/lib/presentacionRevisionServidor";
+import { puedeVerProceso } from "@/lib/procesoCoordinadorServidor";
 
 export async function getInformeCompilado(informeId: number) {
   try {
@@ -59,7 +61,11 @@ export async function getInformeCompilado(informeId: number) {
     const isAdmin = session.rol === "admin" || session.rol === "coordinador";
     // AU3 (specs/ROL_AUDITOR.md): el auditor, solo si el trabajo concluyó en una cohorte cerrada.
     const isAuditor = session.rol === "auditor" && !!(await puedeVerExpediente(prop.id));
-    if (!isOwner && !isAsesor && !isAdmin && !isAuditor) {
+    // CR5 (specs/CIERRE_DECANO_ASISTENCIA.md): el Decano de la facultad y la administración de facultad, para la revisión
+    // institucional del informe final de pasantía.
+    const isDecano = session.rol === "decano" && (await esDecanoDe(session.userId, prop.id));
+    const isDecanato = session.rol === "decanato" && (await puedeVerProceso(prop.id));
+    if (!isOwner && !isAsesor && !isAdmin && !isAuditor && !isDecano && !isDecanato) {
       return { success: false, error: "No tiene permisos sobre este informe." };
     }
 

@@ -16,6 +16,8 @@ import { trabajoHabilitado } from "@/lib/reglasCohorteServidor";
 import { hoyISOElSalvador } from "@/lib/periodosPasantia";
 import {
   leerPresentaciones,
+  MAX_PUBLICO_OBJETIVO,
+  MIN_PUBLICO_OBJETIVO,
   textoCita,
   TAMANO_MAXIMO_DICTAMEN,
   TIPOS_DICTAMEN,
@@ -81,32 +83,9 @@ async function avisarCoordinador(prop: typeof propuestas.$inferSelect, mensaje: 
   await db.insert(notificaciones).values({ usuarioId: prop.coordinadorId, tipo: "presentaciones", mensaje, leida: false, creadoEn: new Date() });
 }
 
-/** Coordinador: fecha, hora y lugar de la presentación de revisión. Se puede cambiar mientras la pública no esté programada. */
-export async function fijarPresentacionRevision(propuestaId: number, datos: { fecha: string; hora: string; lugar: string }): Promise<Resultado> {
-  try {
-    const ctx = await contexto(propuestaId, "coordinacion");
-    if ("error" in ctx) return { success: false, error: ctx.error };
-    if (ctx.p.publica) return { success: false, error: "La presentación pública ya está programada: la de revisión ya no se cambia." };
-    const error = validarCita(datos, hoyISOElSalvador());
-    if (error) return { success: false, error };
-    const cita = { fecha: datos.fecha, hora: datos.hora, lugar: datos.lugar.trim(), fijadaEn: new Date().toISOString(), fijadaPor: ctx.usuarioId };
-    const cambio = !!ctx.p.revision;
-    await guardar(ctx, { ...ctx.p, revision: cita });
-    const texto = textoCita(cita);
-    await registrarEvento({
-      propuestaId, actorId: ctx.usuarioId, actorRol: ctx.rol === "admin" ? "admin" : "coordinador", tipo: "presentacion_revision_fijada",
-      descripcion: `${cambio ? "Cambió" : "Fijó"} la presentación de revisión: ${texto}.`, referencia: "presentacion:revision",
-    });
-    const mensaje = `${cambio ? "Cambió la fecha de" : "Se fijó"} la presentación de revisión de «${ctx.prop.titulo}»: ${texto}.`;
-    await notificarEquipo(propuestaId, "presentaciones", mensaje);
-    await avisarAsesor(ctx.prop, mensaje);
-    revalidar(propuestaId);
-    return { success: true };
-  } catch (e) {
-    console.error("fijarPresentacionRevision:", e);
-    return { success: false, error: "No se pudo guardar la presentación de revisión." };
-  }
-}
+// CF3: aquí el coordinador fijaba la presentación de revisión (fijarPresentacionRevision). Desde CR2
+// (specs/CIERRE_DECANO_ASISTENCIA.md) la programa el Decano con una convocatoria (actions/presentacionRevision.ts) y el
+// coordinador solo participa y consulta (respuesta 4).
 
 /** Asesor: sube el dictamen aprobado de finalización (PDF o imagen, firmado). */
 export async function subirDictamenFinalizacion(propuestaId: number, formData: FormData): Promise<Resultado> {
@@ -115,7 +94,7 @@ export async function subirDictamenFinalizacion(propuestaId: number, formData: F
     if ("error" in ctx) return { success: false, error: ctx.error };
     const bloqueo = await trabajoHabilitado(propuestaId, "informe_final");
     if (bloqueo) return { success: false, error: bloqueo };
-    if (!ctx.p.revision) return { success: false, error: "Primero la coordinación fija la presentación de revisión." };
+    if (!ctx.p.revision) return { success: false, error: "Primero se aprueba la presentación de revisión." };
     if (leerRegistro(ctx.p.registro)?.enviadoEn) return { success: false, error: "El registro de la presentación pública ya se envió." };
     const archivo = formData.get("archivo");
     if (!(archivo instanceof File) || archivo.size === 0) return { success: false, error: "Elija el archivo del dictamen." };
@@ -149,26 +128,30 @@ export async function quitarDictamenFinalizacion(propuestaId: number): Promise<R
 }
 
 /** Asesor: programa (o cambia) la presentación pública. Necesita el dictamen; no antes de la presentación de revisión. */
-export async function programarPresentacionPublica(propuestaId: number, datos: { fecha: string; hora: string; lugar: string }): Promise<Resultado> {
+export async function programarPresentacionPublica(propuestaId: number, datos: { fecha: string; hora: string; lugar: string; publico?: string }): Promise<Resultado> {
   try {
     const ctx = await contexto(propuestaId, "asesor");
     if ("error" in ctx) return { success: false, error: ctx.error };
     const bloqueo = await trabajoHabilitado(propuestaId, "informe_final");
     if (bloqueo) return { success: false, error: bloqueo };
-    if (!ctx.p.revision) return { success: false, error: "Primero la coordinación fija la presentación de revisión." };
+    if (!ctx.p.revision) return { success: false, error: "Primero se aprueba la presentación de revisión." };
     if (!ctx.p.dictamen) return { success: false, error: "Suba primero el dictamen aprobado de finalización." };
     if (leerRegistro(ctx.p.registro)?.enviadoEn) return { success: false, error: "El equipo ya envió el registro de la presentación pública." };
     const hoy = hoyISOElSalvador();
     const desde = ctx.p.revision.fecha > hoy ? ctx.p.revision.fecha : hoy;
     const error = validarCita(datos, desde, desde === hoy ? "hoy" : "la presentación de revisión");
     if (error) return { success: false, error };
-    const cita = { fecha: datos.fecha, hora: datos.hora, lugar: datos.lugar.trim(), fijadaEn: new Date().toISOString(), fijadaPor: ctx.usuarioId };
+    // CR4 (RF-06): el público objetivo.
+    const publico = (datos.publico ?? "").trim();
+    if (publico.length < MIN_PUBLICO_OBJETIVO) return { success: false, error: "Indique el público objetivo de la presentación." };
+    if (publico.length > MAX_PUBLICO_OBJETIVO) return { success: false, error: `El público objetivo admite hasta ${MAX_PUBLICO_OBJETIVO} caracteres.` };
+    const cita = { fecha: datos.fecha, hora: datos.hora, lugar: datos.lugar.trim(), publico, fijadaEn: new Date().toISOString(), fijadaPor: ctx.usuarioId };
     const cambio = !!ctx.p.publica;
     await guardar(ctx, { ...ctx.p, publica: cita });
     const texto = textoCita(cita);
     await registrarEvento({
       propuestaId, actorId: ctx.usuarioId, actorRol: "asesor", tipo: "presentacion_publica_programada",
-      descripcion: `${cambio ? "Cambió" : "Programó"} la presentación pública: ${texto}.`, referencia: "presentacion:publica",
+      descripcion: `${cambio ? "Cambió" : "Programó"} la presentación pública: ${texto}. Público objetivo: ${publico}.`, referencia: "presentacion:publica",
     });
     const mensaje = `${cambio ? "Cambió la fecha de" : "Se programó"} la presentación pública de «${ctx.prop.titulo}»: ${texto}.`;
     await notificarEquipo(propuestaId, "presentaciones", mensaje + (cambio ? "" : " Después de presentar, llene la sección «Presentación pública»."));
@@ -196,7 +179,7 @@ async function contextoLider(propuestaId: number): Promise<{ ctx: Contexto; regi
   const p = leerPresentaciones(fila.presentaciones);
   if (!p.revision || !p.dictamen || !p.publica) return { error: "La presentación pública todavía no está programada." };
   const registro = leerRegistro(p.registro) ?? registroVacio(p.publica);
-  if (registro.enviadoEn) return { error: "La presentación pública ya se envió a la coordinación." };
+  if (registro.enviadoEn) return { error: "La presentación pública ya se envió al asesor." };
   const bloqueo = await trabajoHabilitado(propuestaId, "informe_final");
   if (bloqueo) return { error: bloqueo };
   return { ctx: { usuarioId: session.userId, rol: "egresado", prop, filaId: fila.id, p }, registro };
@@ -260,7 +243,7 @@ export async function quitarImagenRegistro(propuestaId: number, clave: ClaveImag
   return { success: true };
 }
 
-/** Envía el registro a la coordinación, que revisa y autoriza la impresión (CF5). */
+/** Envía el registro al asesor, que lo aprueba (finalización académica) o lo devuelve (CR4, RF-08). */
 export async function enviarRegistroPublica(propuestaId: number): Promise<Resultado> {
   try {
     const r = await contextoLider(propuestaId);
@@ -272,10 +255,9 @@ export async function enviarRegistroPublica(propuestaId: number): Promise<Result
       propuestaId, actorId: r.ctx.usuarioId, actorRol: "egresado", tipo: "presentacion_publica_enviada",
       descripcion: `Envió el registro de la presentación pública (${r.registro.fotos.length} fotografías, ${r.registro.preguntas.length} preguntas).`, referencia: "presentacion:registro",
     });
-    const mensaje = `El equipo de «${r.ctx.prop.titulo}» envió el registro de la presentación pública. Revíselo para autorizar la impresión.`;
-    await avisarCoordinador(r.ctx.prop, mensaje);
-    await avisarAsesor(r.ctx.prop, `El equipo de «${r.ctx.prop.titulo}» envió el registro de la presentación pública a la coordinación.`);
-    await notificarEquipo(propuestaId, "presentaciones", `Se envió a la coordinación el registro de la presentación pública de «${r.ctx.prop.titulo}».`);
+    await avisarAsesor(r.ctx.prop, `El equipo de «${r.ctx.prop.titulo}» envió el registro de la presentación pública. Revíselo para aprobarlo o devolverlo.`);
+    await avisarCoordinador(r.ctx.prop, `El equipo de «${r.ctx.prop.titulo}» envió el registro de la presentación pública al asesor.`);
+    await notificarEquipo(propuestaId, "presentaciones", `Se envió al asesor el registro de la presentación pública de «${r.ctx.prop.titulo}».`);
     revalidar(propuestaId);
     return { success: true };
   } catch (e) {

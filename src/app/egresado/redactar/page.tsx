@@ -416,10 +416,13 @@ export default async function EgresadoPage({
               </div>
               <div>
                 <h3 className="font-extrabold text-amber-950 text-base flex items-center gap-2">
-                  <span>{isMultiUserFlow ? "Observaciones del Docente Asesor sobre la propuesta" : "Observaciones del Docente Asesor sobre el Plan de Trabajo"}</span>
+                  {/* CR8: el rechazo de la preaprobación institucional usa estas mismas observaciones */}
+                  <span>{propuesta.observaciones.startsWith("Preaprobación institucional rechazada") ? "Preaprobación institucional rechazada" : isMultiUserFlow ? "Observaciones del Docente Asesor sobre la propuesta" : "Observaciones del Docente Asesor sobre el Plan de Trabajo"}</span>
                 </h3>
                 <p className="text-xs text-amber-900 font-medium mt-0.5">
-                  {revisionAsesor
+                  {propuesta.observaciones.startsWith("Preaprobación institucional rechazada")
+                    ? <>Ajuste la propuesta (o elija una empresa como beneficiaria) y haga clic en <strong>Reenviar Propuesta Ajustada</strong>. Si sigue siendo institucional, vuelve a la preaprobación del Decano.</>
+                    : revisionAsesor
                     ? <>El docente asesor comentó los pasos marcados con 💬 en el menú: ábrelos, ajústalos y haz clic en <strong>Reenviar Propuesta Ajustada</strong> al terminar.</>
                     : <>El docente asesor solicitó las correcciones detalladas abajo. Modifica el plan en esta pantalla y haz clic en <strong>Reenviar Propuesta Ajustada</strong> al terminar.</>}
                 </p>

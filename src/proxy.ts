@@ -8,6 +8,8 @@
  *   /asesor/**   → only role 'asesor'
  *   /egresado/** → only role 'egresado'
  *   /auditor/**  → only role 'auditor' (read-only; the auditor is also kept out of every other page)
+ *   /decano/**     → only role 'decano' (CIERRE_DECANO_ASISTENCIA.md, CR1; not the same as 'decanato')
+ *   /asistencia/** → only role 'asistencia_academica' (CR1)
  *   /login       → public (redirects to dashboard if already logged in)
  */
 import { NextResponse } from "next/server";
@@ -25,9 +27,14 @@ const ROLE_PATHS: Record<string, string> = {
   asesor: "/asesor",
   egresado: "/egresado",
   auditor: "/auditor",
+  decano: "/decano",
+  asistencia_academica: "/asistencia",
 };
 
-const PROTECTED_PREFIXES = ["/admin", "/decanato", "/coordinador", "/asesor", "/egresado", "/auditor"];
+const PROTECTED_PREFIXES = ["/admin", "/decanato", "/decano", "/coordinador", "/asesor", "/egresado", "/auditor", "/asistencia"];
+
+/** La ruta es el prefijo o está debajo de él: «/decanato» no está bajo «/decano». */
+const bajo = (path: string, prefijo: string) => path === prefijo || path.startsWith(prefijo + "/");
 const PUBLIC_PATHS = ["/login", "/"];
 
 async function getSessionFromCookie(
@@ -54,9 +61,7 @@ export async function proxy(request: NextRequest) {
   const session = await getSessionFromCookie(request);
 
   // Check if this is a protected route
-  const isProtected = PROTECTED_PREFIXES.some((prefix) =>
-    path.startsWith(prefix)
-  );
+  const isProtected = PROTECTED_PREFIXES.some((prefix) => bajo(path, prefix));
   const isPublic = PUBLIC_PATHS.includes(path);
 
   // Protected route without session → redirect to login
@@ -85,7 +90,7 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(new URL("/admin", request.url));
     }
     const allowedPrefix = ROLE_PATHS[session.rol];
-    if (!allowedPrefix || !path.startsWith(allowedPrefix)) {
+    if (!allowedPrefix || !bajo(path, allowedPrefix)) {
       // Wrong role → redirect to their own dashboard
       const correctPath = ROLE_PATHS[session.rol] || "/login";
       return NextResponse.redirect(new URL(correctPath, request.url));

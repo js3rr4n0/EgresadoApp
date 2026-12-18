@@ -10,6 +10,8 @@ import DocumentoFinal from "./DocumentoFinal";
 import CronogramaParaFirmar from "./CronogramaParaFirmar";
 import { AvisoImpresion, CapaMarcaAgua } from "@/components/cierre/MarcaAgua";
 import { estadoImpresion } from "@/lib/impresionFinalServidor";
+import { versionDocumentoPasantia } from "@/lib/revisionPasantiaServidor";
+import { textoVersion } from "@/lib/revisionPasantia";
 
 const ESTADO_INFORME: Record<string, string> = {
   redactando: "Borrador (no enviado)",
@@ -44,12 +46,16 @@ export default async function InformeCompiladoPrintPage({ params, searchParams }
   const soloCronograma = (await searchParams).solo === "cronograma" && esFinal && !!d.documentoFinal;
   // CF2 (specs/CIERRE_PROCESO.md): el informe final lleva marca de agua hasta que la impresión se autorice.
   const impresion = esFinal && !soloCronograma ? await estadoImpresion(d.propuesta.id) : null;
+  // CR5 (specs/CIERRE_DECANO_ASISTENCIA.md, RF-20): versión del documento final, en pantalla y al pie de cada página.
+  const version = impresion ? textoVersion(await versionDocumentoPasantia(d.propuesta.id)) : null;
 
   const volverHrefPorRol: Record<string, string> = {
     egresado: "/egresado/reportes",
     asesor: `/asesor/seguimiento/${d.propuesta.id}`,
     coordinador: "/coordinador/seguimiento",
     admin: "/coordinador/seguimiento",
+    decano: `/decano/pasantia/${d.propuesta.id}`,
+    decanato: `/admin/propuestas/${d.propuesta.id}`,
   };
   const volverHref = volverHrefPorRol[session.rol] || "/";
 
@@ -83,6 +89,7 @@ export default async function InformeCompiladoPrintPage({ params, searchParams }
             font-size: 12pt;
           }
         }
+        ${version ? `@page { @bottom-left { content: "${version}"; font-family: "Times New Roman", Times, serif; font-size: 9pt; color: #555; } }` : ""}
         /* La portada no lleva número de página (sí cuenta en la numeración). */
         @page :first {
           @bottom-right { content: none; }
@@ -197,7 +204,7 @@ export default async function InformeCompiladoPrintPage({ params, searchParams }
         </div>
         <p className="mt-3 text-[11px] text-slate-500 font-semibold">
           Estado del informe: {ESTADO_INFORME[informe.estado] || informe.estado}. Documento generado automáticamente a partir de las
-          actividades registradas en el sistema.
+          actividades registradas en el sistema.{version && <> Documento: <strong>{version}</strong>.</>}
         </p>
         {impresion && <div className="mt-3"><AvisoImpresion estado={impresion} /></div>}
       </div>

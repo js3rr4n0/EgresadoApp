@@ -8,7 +8,7 @@ import { cartasAceptacion, detallesProyecto, empresas, propuestas, solicitudesEm
 import { UMBRAL_FORTALEZA } from "@/lib/fortaleza";
 
 export interface Requisito {
-  clave: "empresa" | "fortaleza" | "actores" | "carta" | "firmas" | "sin_supervisor";
+  clave: "empresa" | "fortaleza" | "actores" | "carta" | "firmas" | "sin_supervisor" | "preaprobacion";
   titulo: string;
   cumple: boolean;
   /** Qué se revisó o qué falta. */
@@ -137,6 +137,20 @@ export async function requisitosAsignacion(propuestaId: number): Promise<Requisi
         titulo: "Sin supervisor empresarial",
         cumple: c.estado === "validada",
         detalle: c.estado === "validada" ? "Validado por decanato sin supervisor empresarial." : "La solicitud de trabajar sin supervisor espera la aprobación de la administración.",
+      });
+    }
+  }
+
+  // 7. CR8 (specs/CIERRE_DECANO_ASISTENCIA.md): la propuesta institucional necesita la preaprobación del Decano
+  {
+    const { bloqueoPreaprobacion, esInstitucional } = await import("@/lib/preaprobacionServidor");
+    if (await esInstitucional(propuestaId)) {
+      const bloqueo = await bloqueoPreaprobacion(propuestaId);
+      requisitos.push({
+        clave: "preaprobacion",
+        titulo: "Preaprobación institucional",
+        cumple: !bloqueo,
+        detalle: bloqueo ?? "El beneficiario es la universidad y el Decano la preaprobó.",
       });
     }
   }

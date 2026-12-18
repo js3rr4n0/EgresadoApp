@@ -21,10 +21,8 @@ export async function contadoresCoordinador(session: SessionPayload): Promise<Co
         .select({ n: count() })
         .from(propuestas)
         .where(and(eq(propuestas.coordinadorId, session.userId), eq(propuestas.estado, "coordinador_asignado"), isNull(propuestas.asesorId))),
-      db
-        .select({ n: count() })
-        .from(solicitudesBaja)
-        .where(and(admin ? undefined : eq(solicitudesBaja.coordinadorId, session.userId), eq(solicitudesBaja.estado, "pendiente"))),
+      // CR7: las bajas las resuelve el Decano; solo la administración las cuenta (puede resolverlas si falta el Decano)
+      admin ? db.select({ n: count() }).from(solicitudesBaja).where(eq(solicitudesBaja.estado, "pendiente")) : Promise.resolve([{ n: 0 }]),
       cambiosPorAtender(session),
     ]);
     // Solicitudes de empresa de sus propuestas (sin las de la carta), solo para el coordinador

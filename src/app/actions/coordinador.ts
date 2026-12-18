@@ -23,7 +23,9 @@ import { eq, and, desc, asc, inArray, isNotNull, or, isNull } from "drizzle-orm"
 import { getSession } from "@/lib/session";
 import { idsAsesoresDeFacultad } from "@/lib/facultadesAsesorServidor";
 import { revalidatePath } from "next/cache";
-import { notificarEquipo } from "@/lib/notificarEquipo";
+import { decanoDePropuesta } from "@/lib/presentacionRevisionServidor";
+import { registrarEvento } from "@/lib/bitacora";
+import { resolverBajaDecano } from "@/app/actions/bajaDecano";
 import { puedeAprobarse } from "@/lib/reglasCohorteServidor";
 import { opcionesAsesor, reglaDePropuesta, prioridadPorEmpresa } from "@/lib/asignacionServidor";
 import { motivoPrioridad, pesoPrioridad } from "@/lib/prioridadAsesor";
@@ -717,27 +719,34 @@ export async function solicitarBajaProyectoAsesor(propuestaId: number, motivo: s
       return { success: false, error: "No se encontró un coordinador asignado para recibir la solicitud." };
     }
 
+    // CR7: no se piden dos bajas a la vez
+    const [abierta] = await db.select({ id: solicitudesBaja.id }).from(solicitudesBaja).where(and(eq(solicitudesBaja.propuestaId, propuestaId), eq(solicitudesBaja.estado, "pendiente"))).limit(1);
+    if (abierta) return { success: false, error: "Ya hay una solicitud de baja pendiente para este proceso." };
+
     // Insert cancellation request
-    await db.insert(solicitudesBaja).values({
+    const [nueva] = await db.insert(solicitudesBaja).values({
       propuestaId,
       asesorId: session.userId,
       coordinadorId: coordinadorTargetId,
       motivo: motivo.trim(),
       estado: "pendiente",
       creadaEn: new Date(),
-    });
+    }).returning({ id: solicitudesBaja.id });
 
-    // Notify Coordinator
-    await db.insert(notificaciones).values({
-      usuarioId: coordinadorTargetId,
-      tipo: "solicitud_baja_proyecto",
-      mensaje: `El asesor de la propuesta #${prop.id} (${prop.titulo || "Sin Título"}) ha solicitado DAR DE BAJA el proyecto.`,
-      leida: false,
-      creadoEn: new Date(),
-    });
+    // CR7 (respuesta 10): la resuelve el Decano de la facultad; el coordinador solo recibe un aviso. Sin Decano, la
+    // resuelve la administración.
+    const decano = await decanoDePropuesta(propuestaId);
+    const resolutores = decano ? [decano.id] : (await db.select({ id: usuarios.id }).from(usuarios).where(and(eq(usuarios.rol, "admin"), eq(usuarios.activo, true)))).map((u) => u.id);
+    const titulo = prop.titulo || "Sin título";
+    await db.insert(notificaciones).values([
+      ...resolutores.map((usuarioId) => ({ usuarioId, tipo: "solicitud_baja_proyecto", mensaje: `El asesor pide la baja del proceso N.º ${prop.id} («${titulo}»). Revísela en la bandeja.`, leida: false, creadoEn: new Date() })),
+      { usuarioId: coordinadorTargetId, tipo: "solicitud_baja_proyecto", mensaje: `El asesor pidió la baja del proceso N.º ${prop.id} («${titulo}»). La resuelve ${decano ? "el Decano" : "la administración"}; se le avisará la decisión.`, leida: false, creadoEn: new Date() },
+    ]);
+    await registrarEvento({ propuestaId, actorId: session.userId, actorRol: "asesor", tipo: "baja_solicitada", descripcion: `Pidió la baja del proceso; la resuelve ${decano ? "el Decano" : "la administración"}.`, detalle: motivo.trim(), referencia: `baja-${nueva.id}` });
 
     revalidatePath(`/asesor/propuestas/${propuestaId}`);
-    return { success: true, message: "Solicitud de baja enviada al coordinador exitosamente." };
+    revalidatePath("/decano");
+    return { success: true, message: decano ? "Solicitud de baja enviada al Decano de la facultad." : "Solicitud de baja enviada a la administración." };
   } catch (error: any) {
     console.error("Error al solicitar baja del proyecto:", error);
     return { success: false, error: "Error interno: " + error.message };
@@ -809,85 +818,19 @@ export async function getSolicitudesBajaCoordinador() {
 }
 
 /**
- * Coordinator approves or rejects a cancellation request ("Dar de baja proyecto")
+ * Resolver una solicitud de baja desde «Solicitudes» de la administración. CR7 (respuesta 10): las resuelve el Decano
+ * de la facultad (actions/bajaDecano.ts); aquí solo el superadministrador, para facultades sin Decano. El coordinador
+ * y el administrador de facultad solo las consultan.
  */
 export async function responderSolicitudBajaCoordinador(
   solicitudBajaId: number,
   decision: "aprobada" | "rechazada",
   respuesta?: string
-) {
-  try {
-    const session = await getSession();
-    if (!session || (session.rol !== "coordinador" && session.rol !== "admin" && session.rol !== "decanato")) {
-      return { success: false, error: "No autorizado" };
-    }
-
-    const isAdmin = session.rol === "admin";
-
-    const [solBaja] = await db
-      .select()
-      .from(solicitudesBaja)
-      .where(
-        isAdmin
-          ? eq(solicitudesBaja.id, solicitudBajaId)
-          : and(
-              eq(solicitudesBaja.id, solicitudBajaId),
-              eq(solicitudesBaja.coordinadorId, session.userId)
-            )
-      )
-      .limit(1);
-
-    if (!solBaja) return { success: false, error: "Solicitud de baja no encontrada." };
-    // D8: la puede atender el coordinador o la administración; la primera respuesta vale
-    if (solBaja.estado !== "pendiente") return { success: false, error: "La solicitud ya fue atendida." };
-
-    await db
-      .update(solicitudesBaja)
-      .set({
-        estado: decision,
-        respuestaCoordinador: respuesta?.trim() || null,
-        respondidoEn: new Date(),
-      })
-      .where(eq(solicitudesBaja.id, solicitudBajaId));
-
-    if (decision === "aprobada") {
-      // Set proposal state to 'anulada'
-      await db
-        .update(propuestas)
-        .set({ estado: "anulada" })
-        .where(eq(propuestas.id, solBaja.propuestaId));
-
-      // Notify Advisor & Student
-      const [prop] = await db.select().from(propuestas).where(eq(propuestas.id, solBaja.propuestaId)).limit(1);
-      if (prop) {
-        await notificarEquipo(prop.id, "proyecto_anulado", `Tu propuesta "${prop.titulo || "N/A"}" ha sido DADA DE BAJA / ANULADA por solicitud académica.`);
-
-        await db.insert(notificaciones).values({
-          usuarioId: solBaja.asesorId,
-          tipo: "solicitud_baja_aprobada",
-          mensaje: `La solicitud de baja para la propuesta "${prop.titulo || "N/A"}" ha sido APROBADA.`,
-          leida: false,
-          creadoEn: new Date(),
-        });
-      }
-    }
-
-    try {
-      await db.insert(bajasResueltas).values({ solicitudBajaId, resueltoPor: session.userId }).onConflictDoNothing();
-    } catch (e) {
-      console.warn("No se registró quién resolvió la baja (¿falta scripts/crear_cambio_asesor.ts?):", e);
-    }
-
-    revalidatePath("/coordinador", "layout");
-    revalidatePath("/admin", "layout");
-    return {
-      success: true,
-      message: decision === "aprobada" ? "El proyecto ha sido dado de baja (anulado) exitosamente." : "La solicitud de baja fue rechazada.",
-    };
-  } catch (error: any) {
-    console.error("Error al responder solicitud de baja:", error);
-    return { success: false, error: "Error interno: " + error.message };
-  }
+): Promise<{ success: boolean; error?: string; message?: string }> {
+  const session = await getSession();
+  if (!session || session.rol !== "admin") return { success: false, error: "Las bajas las resuelve el Decano de la facultad." };
+  const r = await resolverBajaDecano(solicitudBajaId, decision, respuesta ?? "");
+  return r.success ? { success: true, message: decision === "aprobada" ? "Se aprobó la baja: el proceso quedó anulado." : "La solicitud de baja fue rechazada." } : r;
 }
 
 /**

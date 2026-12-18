@@ -58,7 +58,7 @@ export default function ResolverBaja({
                 <p className="whitespace-pre-wrap text-sm text-gray-800">{motivo}</p>
               </div>
               <label className="block">
-                <span className="text-xs font-bold text-gray-700">Respuesta (opcional)</span>
+                <span className="text-xs font-bold text-gray-700">Respuesta (obligatoria si rechaza)</span>
                 <textarea
                   value={respuesta}
                   onChange={(e) => setRespuesta(e.target.value)}

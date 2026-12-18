@@ -1,6 +1,7 @@
 "use server";
 
 import { vistaDocumentosCierre } from "@/lib/documentosCierreServidor";
+import { asegurarRevisionPasantia } from "@/lib/revisionPasantiaServidor";
 import { NOMBRE_DOCUMENTO_CIERRE, sinVerificarCierre } from "@/lib/documentosCierre";
 import { fechaEntregaInforme as entregaConMargen } from "@/lib/entregaInforme";
 import { trabajoHabilitadoInformeMensual } from "@/lib/reglasCohorteServidor";
@@ -837,8 +838,12 @@ export async function aprobarInformeMensual(informeId: number, comentario?: stri
       });
     }
 
+    // CR5 (specs/CIERRE_DECANO_ASISTENCIA.md): el informe final aprobado pasa a la revisión institucional del Decano.
+    await asegurarRevisionPasantia(prop.id);
+
     revalidatePath(`/asesor/seguimiento/${prop.id}`);
     revalidatePath(`/egresado/reportes`);
+    revalidatePath("/decano");
     return { success: true };
   } catch (err: any) {
     console.error("Error al aprobar informe mensual:", err);

@@ -33,6 +33,12 @@ export async function reviewPropuesta(
     if (!propuesta) return { success: false, error: "Propuesta no encontrada" };
 
     const estadoAnterior = propuesta.estado;
+    // CR8: una propuesta institucional no avanza sin la preaprobación del Decano (rechazarla sí se puede)
+    if (estado !== estadoAnterior && estado !== "rechazada") {
+      const { bloqueoPreaprobacion } = await import("@/lib/preaprobacionServidor");
+      const bloqueo = await bloqueoPreaprobacion(propuestaId);
+      if (bloqueo) return { success: false, error: bloqueo };
+    }
     // F3: fecha límite de aprobación de la cohorte (o aprobación fuera de fecha autorizada).
     if (estado === "aprobada" && estadoAnterior !== "aprobada") {
       const fueraDeFecha = await puedeAprobarse(propuestaId);

@@ -1,6 +1,8 @@
 // Qué datos pide cada rol al crear o editar un usuario (specs/SUPERADMIN_AJUSTES.md, U3). Módulo puro: lo usan el
 // formulario (para mostrar los campos) y las acciones del servidor (para validarlos).
-//   - Superadministrador y Auditor: solo los datos personales.
+//   - Superadministrador, Auditor y Asistencia Académica: solo los datos personales (Asistencia Académica es una
+//     sola para toda la universidad).
+//   - Decano: la facultad; hay uno activo por facultad (specs/CIERRE_DECANO_ASISTENCIA.md, CR1).
 //   - Administrador de facultad y Coordinador: la facultad. Sus carreras y cohortes se definen en «Configuración de
 //     cohortes»; en su estado base el coordinador coordina todas las carreras de su facultad.
 //   - Asesor: una o varias facultades y las carreras que atiende en ellas.
@@ -13,7 +15,9 @@ export type CamposRol = "ninguno" | "facultad" | "asesor" | "egresado";
 export const CAMPOS_ROL: Record<string, CamposRol> = {
   admin: "ninguno",
   auditor: "ninguno",
+  asistencia_academica: "ninguno",
   decanato: "facultad",
+  decano: "facultad",
   coordinador: "facultad",
   asesor: "asesor",
   egresado: "egresado",
@@ -27,6 +31,8 @@ export const AYUDA_ROL: Record<string, string> = {
   asesor: "Asesora trabajos en una o varias facultades.",
   egresado: "Hace su trabajo de graduación.",
   auditor: "Consulta, en solo lectura, los expedientes concluidos.",
+  decano: "Autoriza las etapas institucionales de su facultad: presentaciones de revisión, dictámenes y bajas.",
+  asistencia_academica: "Recibe los expedientes físicos de toda la universidad y emite la constancia de recepción.",
 };
 
 export interface DatosRol {

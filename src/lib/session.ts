@@ -6,7 +6,7 @@ import "server-only";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 
-export type UserRole = "admin" | "decanato" | "coordinador" | "asesor" | "egresado" | "auditor";
+export type UserRole = "admin" | "decanato" | "decano" | "coordinador" | "asesor" | "egresado" | "asistencia_academica" | "auditor";
 
 export interface SessionPayload {
   userId: number;
@@ -102,6 +102,8 @@ export function getDashboardPath(rol: UserRole): string {
     asesor: "/asesor",
     egresado: "/egresado",
     auditor: "/auditor", // solo lectura: expedientes de trabajos concluidos (specs/ROL_AUDITOR.md)
+    decano: "/decano", // autoridad institucional del cierre (specs/CIERRE_DECANO_ASISTENCIA.md, CR1)
+    asistencia_academica: "/asistencia", // recepción de expedientes físicos (CR1)
   };
   return paths[rol];
 }

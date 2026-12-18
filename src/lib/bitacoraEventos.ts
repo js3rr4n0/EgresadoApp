@@ -28,6 +28,33 @@ export const TIPOS_EVENTO = {
   presentacion_revision_fijada: "Presentación de revisión fijada",
   dictamen_finalizacion_subido: "Dictamen de finalización subido",
   presentacion_publica_programada: "Presentación pública programada",
+  // CR2 (specs/CIERRE_DECANO_ASISTENCIA.md): presentación de revisión con el Decano
+  presentacion_revision_solicitada: "Presentación de revisión solicitada",
+  presentacion_revision_programada: "Presentación de revisión programada",
+  presentacion_revision_reprogramada: "Presentación de revisión reprogramada",
+  convocatoria_revision_respondida: "Respuesta a la convocatoria de revisión",
+  presentacion_revision_confirmada: "Presentación de revisión confirmada",
+  // CR3: evidencias y resolución de la revisión
+  presentacion_revision_evidencias: "Evidencias de la presentación de revisión enviadas",
+  presentacion_revision_aprobada: "Presentación de revisión aprobada",
+  presentacion_revision_rechazada: "Presentación de revisión rechazada",
+  // CR5: revisión institucional de la pasantía
+  revision_pasantia_solicitada: "Revisión institucional solicitada",
+  revision_pasantia_aprobada: "Revisión institucional aprobada",
+  revision_pasantia_rechazada: "Revisión institucional rechazada",
+  dictamen_final_pasantia: "Dictamen final cargado",
+  // CR8: preaprobación de propuestas institucionales
+  preaprobacion_solicitada: "Preaprobación institucional solicitada",
+  preaprobacion_aprobada: "Propuesta institucional preaprobada",
+  preaprobacion_rechazada: "Preaprobación institucional rechazada",
+  preaprobacion_consejo: "Remitida al Consejo Directivo",
+  // CR7: solicitudes de baja que resuelve el Decano
+  baja_solicitada: "Solicitud de baja",
+  baja_aprobada: "Baja aprobada (proceso anulado)",
+  baja_rechazada: "Baja rechazada",
+  // CR6: entrega del expediente físico
+  expediente_entregado: "Expediente físico entregado",
+  recordatorio_entrega: "Recordatorio de entrega del expediente",
   // CF4: registro de la presentación pública
   presentacion_publica_borrador: "Registro de la presentación pública",
   presentacion_publica_enviada: "Presentación pública enviada",
@@ -62,6 +89,9 @@ export const ACTORES: Record<string, string> = {
   asesor: "Asesor",
   coordinador: "Coordinación",
   admin: "Administración",
+  decanato: "Administración",
+  decano: "Decano",
+  asistencia_academica: "Asistencia Académica",
   sistema: "Sistema",
 };
 

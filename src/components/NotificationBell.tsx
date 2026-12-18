@@ -15,7 +15,8 @@ export default function NotificationBell({ roleName }: NotificationBellProps) {
   const [pendingCount, setPendingCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
 
-  const isAdminOrDecan = roleName?.toLowerCase().includes("admin") || roleName?.toLowerCase().includes("decan");
+  // Superadministrador y administrador de facultad ('decanato'). El Decano (CR1) no: no revisa solicitudes de empresa.
+  const isAdminOrDecan = roleName?.toLowerCase().includes("admin") || roleName?.toLowerCase().includes("decanato");
 
   const loadNotifications = async () => {
     const res = await getNotificacionesUsuario();

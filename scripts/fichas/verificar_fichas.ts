@@ -6,6 +6,9 @@
 //   3. La validación detecta los errores típicos.
 // Uso: npx tsx scripts/fichas/verificar_fichas.ts
 import { readFileSync } from "fs";
+import { textoVersion } from "../../src/lib/revisionPasantia";
+import { numeroConstancia, porcentaje, situacionEntrega } from "../../src/lib/entregaExpediente";
+import { accionPreaprobacion, bloqueaAsignacion, validarTextoPreaprobacion } from "../../src/lib/preaprobacion";
 import path from "path";
 import { definicionBase, VALORES_FASE1_COPIADOS as V } from "../../src/lib/fichas/fichasBase";
 import { problemasPartes, tieneFormaDeDefinicion, validarDefinicion } from "../../src/lib/fichas/validar";
@@ -2655,7 +2658,13 @@ detecta("metodología por objetivo con el elemento opcional", investigacionConCa
     // CF2 (specs/CIERRE_PROCESO.md): pasos hasta la autorización de impresión.
     const pas = pasosImpresion("pasantia", { informe_aprobado: true });
     const inv = pasosImpresion("investigacion", {});
-    comprobar("CF2: pasantía, dos pasos (asesor y decanato); proyecto e investigación, cinco con las presentaciones", pas.length === 2 && pas[0].hecho && !pas[1].hecho && pas[1].texto.includes("decanato") && inv.length === 5 && inv.every((p) => !p.hecho) && inv[4].paso === "autorizacion");
+    // CR5 (specs/CIERRE_DECANO_ASISTENCIA.md): en pasantía, revisión institucional del Decano y dictamen final del asesor.
+    comprobar("CF2 y CR5: pasantía, tres pasos (asesor, revisión institucional y dictamen); proyecto e investigación, cinco con las presentaciones", pas.length === 3 && pas[0].hecho && !pas[1].hecho && pas[1].paso === "revision_institucional" && pas[2].texto.includes("dictamen final") && inv.length === 5 && inv.every((p) => !p.hecho) && inv[4].paso === "autorizacion");
+    // CR8: preaprobación institucional (rechazar y remitir piden texto; solo «aprobada» deja asignar).
+    comprobar("CR8: preaprobación pide justificación al rechazar y nota al remitir; solo aprobada deja asignar", validarTextoPreaprobacion("aprobada", "") === null && validarTextoPreaprobacion("rechazada", "corto") !== null && validarTextoPreaprobacion("consejo", "x".repeat(20)) === null && validarTextoPreaprobacion("consejo", "") !== null && !bloqueaAsignacion(null) && !bloqueaAsignacion("aprobada") && bloqueaAsignacion("pendiente") && bloqueaAsignacion("consejo") && bloqueaAsignacion("rechazada") && accionPreaprobacion("consejo") !== null && accionPreaprobacion("aprobada") === null);
+    // CR6: situación de la entrega del expediente y número de constancia.
+    comprobar("CR6: entrega pendiente, próxima a vencer (15 días), vencida y entregada; número de constancia", situacionEntrega(false, "2027-01-31", "2026-12-17").situacion === "pendiente" && situacionEntrega(false, "2027-01-01", "2026-12-17").dias === 15 && situacionEntrega(false, "2027-01-01", "2026-12-17").situacion === "proximo" && situacionEntrega(false, "2026-12-15", "2026-12-17").situacion === "vencido" && situacionEntrega(false, "2026-12-15", "2026-12-17").dias === 2 && situacionEntrega(true, "2026-12-15", "2026-12-17").situacion === "entregado" && situacionEntrega(false, null, "2026-12-17").situacion === "sin_fecha" && numeroConstancia(2026, 7) === "CR-2026-0007" && porcentaje(1, 3) === 33 && porcentaje(0, 0) === 0);
+    comprobar("CR5: versión del documento, borrador y definitiva", textoVersion({ numero: 2, definitiva: false }) === "Versión 2 · Borrador" && textoVersion({ numero: 1, definitiva: true }) === "Versión 1 · Definitiva");
   }
 
   {

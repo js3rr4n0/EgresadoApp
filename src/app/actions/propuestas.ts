@@ -441,6 +441,10 @@ export async function enviarPropuesta(id: number) {
     console.log("PDF snapshot record creation handled:", err);
   }
 
+  // CR8: si el beneficiario es la universidad, pasa primero por la preaprobación del Decano
+  const { asegurarPreaprobacion } = await import("@/lib/preaprobacionServidor");
+  await asegurarPreaprobacion(id);
+
   revalidatePath("/egresado");
   revalidatePath("/egresado/redactar");
   return { success: true };
@@ -510,6 +514,10 @@ export async function reenviarPropuestaAjustada(id: number) {
   } catch (err) {
     console.log("Adjusted PDF snapshot record creation handled:", err);
   }
+
+  // CR8: una propuesta institucional rechazada en la preaprobación vuelve a pasar por el Decano
+  const { asegurarPreaprobacion } = await import("@/lib/preaprobacionServidor");
+  await asegurarPreaprobacion(id);
 
   revalidatePath("/egresado");
   revalidatePath("/egresado/redactar");
